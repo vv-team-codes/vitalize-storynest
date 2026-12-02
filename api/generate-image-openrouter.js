@@ -132,49 +132,63 @@ async function handleSubmit(req, res, key) {
   entry.lastAt = Date.now();
   perIp.set(ip, entry);
 
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(function () { controller.abort(); }, 55000);
-    let upstream;
-    try {
-      upstream = await fetch(PROVIDER_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + key,
-          'HTTP-Referer': 'https://ekiddy.com',
-          'X-Title': 'ekiddy',
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          prompt: prompt + NO_TEXT_SUFFIX,
-        }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-    if (!upstream.ok) {
-      // Clean error only, never the upstream body (it can name
-      // providers/models). 402 = the free limit is reached.
-      console.error('image service upstream HTTP', upstream.status);
-      if (upstream.status === 429 || upstream.status === 402) {
-        return send(res, 429, { error: 'limit' });
-      }
-      return send(res, 502, { error: 'unavailable' });
-    }
-    const data = await upstream.json();
-    const b64 = data && Array.isArray(data.data) && data.data[0] && data.data[0].b64_json;
-    if (typeof b64 !== 'string' || !b64) {
-      return send(res, 502, { error: 'unavailable' });
-    }
-    globalCount += 1;
-    const id = storeJob('data:image/png;base64,' + b64);
-    return send(res, 200, { job_id: id });
-  } catch (e) {
-    console.error('image service submit error', e && e.name ? e.name : 'unknown');
-    return send(res, 502, { error: 'unavailable' });
+  // Image order: OpenAI (ChatGPT image model) first when its key is
+  // set, then the OpenRouter model as fallback.
+  const attempts = [];
+  if (process.env.OPENAI_API_KEY) {
+    const ar = typeof body.aspect_ratio === 'string' ? body.aspect_ratio : '16:9';
+    const size = ar === '9:16' ? '1024x1536' : (ar === '1:1' ? '1024x1024' : '1536x1024');
+    attempts.push({
+      url: 'https://api.openai.com/v1/images/generations',
+      key: process.env.OPENAI_API_KEY,
+      headers: {},
+      payload: { model: 'gpt-image-2.6-flare', prompt: prompt + NO_TEXT_SUFFIX, size: size, quality: 'low' },
+    });
   }
+  attempts.push({
+    url: PROVIDER_URL,
+    key: key,
+    headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
+    payload: { model: MODEL, prompt: prompt + NO_TEXT_SUFFIX },
+  });
+
+  let sawLimit = false;
+  for (let a = 0; a < attempts.length; a++) {
+    const att = attempts[a];
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(function () { controller.abort(); }, 55000);
+      let upstream;
+      try {
+        const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + att.key };
+        const names = Object.keys(att.headers);
+        for (let i = 0; i < names.length; i++) headers[names[i]] = att.headers[names[i]];
+        upstream = await fetch(att.url, {
+          method: 'POST',
+          headers: headers,
+          body: JSON.stringify(att.payload),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!upstream.ok) {
+        console.error('image service upstream HTTP', upstream.status);
+        if (upstream.status === 429 || upstream.status === 402) sawLimit = true;
+        continue;
+      }
+      const data = await upstream.json();
+      const b64 = data && Array.isArray(data.data) && data.data[0] && data.data[0].b64_json;
+      if (typeof b64 !== 'string' || !b64) continue;
+      globalCount += 1;
+      const id = storeJob('data:image/png;base64,' + b64);
+      return send(res, 200, { job_id: id });
+    } catch (e) {
+      console.error('image service submit error', e && e.name ? e.name : 'unknown');
+    }
+  }
+  if (sawLimit) return send(res, 429, { error: 'limit' });
+  return send(res, 502, { error: 'unavailable' });
 }
 
 async function handleStatus(req, res) {
@@ -193,7 +207,7 @@ async function handleStatus(req, res) {
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 200, { ok: true });
   const key = process.env[KEY_ENV];
-  if (!key) return send(res, 503, { error: 'not-configured' });
+  if (!key && !process.env.OPENAI_API_KEY) return send(res, 503, { error: 'not-configured' });
   if (req.method === 'POST') return handleSubmit(req, res, key);
   if (req.method === 'GET') {
     const url = new URL(req.url || '', 'http://localhost');

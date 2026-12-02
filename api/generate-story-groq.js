@@ -72,8 +72,15 @@
  */
 'use strict';
 
-// Fallback order for stories: Groq -> OpenRouter -> Gemini -> OpenAI.
+// Brain order for stories: OpenAI (ChatGPT) first, then free fallbacks.
 const STORY_PROVIDERS = [
+  {
+    name: 'openai',
+    url: 'https://api.openai.com/v1/chat/completions',
+    model: 'gpt-4o-mini',
+    keyEnv: 'OPENAI_API_KEY',
+    headers: {},
+  },
   {
     name: 'groq',
     url: 'https://api.groq.com/openai/v1/chat/completions',
@@ -122,6 +129,11 @@ const STORY_PROVIDERS = [
     keyEnv: 'GEMINI_API_KEY',
     headers: {},
   },
+];
+
+// Vision-capable providers only, for picture descriptions:
+// Gemini -> OpenRouter -> OpenAI. (Groq has no vision model.)
+const VISION_PROVIDERS = [
   {
     name: 'openai',
     url: 'https://api.openai.com/v1/chat/completions',
@@ -129,11 +141,6 @@ const STORY_PROVIDERS = [
     keyEnv: 'OPENAI_API_KEY',
     headers: {},
   },
-];
-
-// Vision-capable providers only, for picture descriptions:
-// Gemini -> OpenRouter -> OpenAI. (Groq has no vision model.)
-const VISION_PROVIDERS = [
   {
     name: 'gemini',
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
@@ -147,13 +154,6 @@ const VISION_PROVIDERS = [
     model: 'google/gemma-4-31b-it:free',
     keyEnv: 'OPENROUTER_API_KEY',
     headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
-  },
-  {
-    name: 'openai',
-    url: 'https://api.openai.com/v1/chat/completions',
-    model: 'gpt-4o-mini',
-    keyEnv: 'OPENAI_API_KEY',
-    headers: {},
   },
 ];
 
