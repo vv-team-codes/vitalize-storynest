@@ -93,6 +93,29 @@ const STORY_PROVIDERS = [
     headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
   },
   {
+    // Extra free models: the Google free models are often
+    // rate-limited upstream, so the chain keeps going.
+    name: 'openrouter-2',
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+    keyEnv: 'OPENROUTER_API_KEY',
+    headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
+  },
+  {
+    name: 'openrouter-3',
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'google/gemma-4-26b-a4b-it:free',
+    keyEnv: 'OPENROUTER_API_KEY',
+    headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
+  },
+  {
+    name: 'openrouter-4',
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'baidu/ernie-5.5-flash-preview:free',
+    keyEnv: 'OPENROUTER_API_KEY',
+    headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
+  },
+  {
     name: 'gemini',
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     model: 'gemini-2.5-flash',

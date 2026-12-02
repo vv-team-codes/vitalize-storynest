@@ -54,7 +54,7 @@
 'use strict';
 
 const PROVIDER_URL = 'https://openrouter.ai/api/v1/images';
-const MODEL = 'recraft/recraft-v4.1-flash-v2:free';
+const MODEL = 'recraft/recraft-v4.1-flash-v2'; // paid, $0.007/image — the :free variant was removed by the provider (Dec 2026)
 const KEY_ENV = 'OPENROUTER_API_KEY';
 const GLOBAL_DAY_LIMIT = 40; // free-tier model — keep small
 const PER_IP_DAY_LIMIT = 6; // one 6-page book per IP per day
