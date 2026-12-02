@@ -1,0 +1,373 @@
+import React, { useMemo, useState } from 'react';
+import {
+  BookOpen,
+  BookText,
+  Copy,
+  Download,
+  Film,
+  MessageSquareMore,
+  MoreVertical,
+  Music,
+  Plus,
+  Search,
+  Share2,
+  Trash2,
+} from 'lucide-react';
+import { EmptyState } from '../components/common/EmptyState';
+import { ImageNotReady } from '../components/common/ImageProcessing';
+import { Modal } from '../components/common/Modal';
+import { useEkiddy } from '../context/EkiddyContext';
+import { downloadTextFile } from '../engines/mediaEngine';
+import type { EkiddyProject, ProjectStatus, ProjectType } from '../types/ekiddy';
+
+type SectionTab = 'all' | 'recent' | 'draft' | 'completed';
+
+export const ProjectsPage: React.FC = () => {
+  const {
+    projects,
+    navigate,
+    openProjectInStudio,
+    deleteProject,
+    duplicateProject,
+    toggleShareToLibrary,
+    setReaderProject,
+  } = useEkiddy();
+
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | ProjectType>('all');
+  const [sectionTab, setSectionTab] = useState<SectionTab>('all');
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const sorted = [...projects].sort(
+      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+    );
+    return sorted.filter((p) => {
+      const matchType = typeFilter === 'all' || p.type === typeFilter;
+      const matchStatus =
+        sectionTab === 'all' ||
+        sectionTab === 'recent' ||
+        (sectionTab === 'draft' && p.status === 'draft') ||
+        (sectionTab === 'completed' && p.status === 'completed');
+      const matchQuery = !q || p.title.toLowerCase().includes(q) || p.idea.toLowerCase().includes(q);
+      return matchType && matchStatus && matchQuery;
+    });
+  }, [projects, query, typeFilter, sectionTab]);
+
+  const countByStatus = (status: ProjectStatus) => projects.filter((p) => p.status === status).length;
+
+  const handleExportProject = (p: EkiddyProject) => {
+    downloadTextFile(
+      `${p.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`,
+      JSON.stringify(p, null, 2),
+      'application/json'
+    );
+    setOpenMenuId(null);
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--section-gap)' }}>
+      {/* Quick Create Bar */}
+      <section className="card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+        <div>
+          <h2 className="section-title">Create Something New</h2>
+          <p className="section-subtitle">Start any project type and return to it anytime.</p>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('story')}>
+            <Plus size={14} /> Story
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('book')}>
+            <Plus size={14} /> Picture Book
+          </button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('animation')}>
+            <Plus size={14} /> Animation
+          </button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('music')}>
+            <Plus size={14} /> Song
+          </button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('comic')}>
+            <Plus size={14} /> Comic
+          </button>
+        </div>
+      </section>
+
+      {/* Search, Category Filter & Recent / Draft / Completed Tabs */}
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center' }}>
+          <div style={{ position: 'relative', flex: '1 1 240px', minWidth: 0 }}>
+            <Search
+              size={17}
+              style={{
+                position: 'absolute',
+                left: 14,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: 'var(--color-text-secondary)',
+              }}
+            />
+            <input
+              aria-label="Search projects"
+              className="input"
+              style={{ paddingLeft: '2.4rem' }}
+              placeholder="Search projects by title or idea..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+
+          <select
+            aria-label="Filter by category"
+            className="select"
+            style={{ width: 'auto', minWidth: 165 }}
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as 'all' | ProjectType)}
+          >
+            <option value="all">All categories ({projects.length})</option>
+            <option value="story">Stories</option>
+            <option value="book">Picture Books</option>
+            <option value="animation">Animations</option>
+            <option value="music">Music Videos</option>
+            <option value="comic">Comics</option>
+          </select>
+        </div>
+
+        <div className="tabs-bar" role="tablist">
+          {(
+            [
+              { id: 'all', label: `All (${projects.length})` },
+              { id: 'recent', label: 'Recent' },
+              { id: 'draft', label: `Drafts (${countByStatus('draft')})` },
+              { id: 'completed', label: `Completed (${countByStatus('completed')})` },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={sectionTab === t.id}
+              className={`tab-btn ${sectionTab === t.id ? 'active' : ''}`}
+              onClick={() => setSectionTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Project Grid */}
+      {projects.length === 0 ? (
+        <EmptyState
+          title="No projects yet — create your first one"
+          description="Every story, picture book, animation, song, and comic you create appears here automatically."
+          action={
+            <button type="button" className="btn btn-primary" onClick={() => navigate('book')}>
+              <BookOpen size={17} />
+              Create a Picture Book
+            </button>
+          }
+          secondaryAction={
+            <button type="button" className="btn btn-outline" onClick={() => navigate('story')}>
+              <BookText size={17} />
+              Write a Story
+            </button>
+          }
+        />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title="No projects match this filter"
+          description="Try switching to All or clearing your search query."
+          action={
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => {
+                setQuery('');
+                setTypeFilter('all');
+                setSectionTab('all');
+              }}
+            >
+              Show All Projects
+            </button>
+          }
+        />
+      ) : (
+        <div className="grid-auto-cards">
+          {filtered.map((proj) => {
+            const thumb = proj.pages?.[0]?.illustrationSvgDataUrl;
+
+            const TypeIcon =
+              proj.type === 'book'
+                ? BookOpen
+                : proj.type === 'animation'
+                  ? Film
+                  : proj.type === 'music'
+                    ? Music
+                    : proj.type === 'comic'
+                      ? MessageSquareMore
+                      : BookText;
+
+            return (
+              <article
+                key={proj.id}
+                className="card card-interactive"
+                style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}
+              >
+                {thumb ? (
+                  <img
+                    src={thumb}
+                    alt={proj.title}
+                    style={{ width: '100%', aspectRatio: '16 / 10', objectFit: 'cover', borderRadius: 'var(--radius-md)' }}
+                  />
+                ) : (
+                  <ImageNotReady aspectRatio="16 / 10" note="Picture not ready yet." />
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.45rem' }}>
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    <span className="badge badge-primary">
+                      <TypeIcon size={12} />
+                      {proj.type}
+                    </span>
+                    <span className={`badge ${proj.status === 'completed' ? 'badge-success' : 'badge-yellow'}`}>
+                      {proj.status}
+                    </span>
+                  </div>
+
+                  <div style={{ position: 'relative' }}>
+                    <button
+                      type="button"
+                      className="btn-icon"
+                      style={{ width: 34, height: 34, minHeight: 34 }}
+                      aria-label={`Actions for ${proj.title}`}
+                      onClick={() => setOpenMenuId((cur) => (cur === proj.id ? null : proj.id))}
+                    >
+                      <MoreVertical size={16} />
+                    </button>
+
+                    {openMenuId === proj.id && (
+                      <div
+                        className="card"
+                        style={{
+                          position: 'absolute',
+                          right: 0,
+                          top: 'calc(100% + 0.35rem)',
+                          width: 190,
+                          padding: '0.45rem',
+                          zIndex: 25,
+                          boxShadow: 'var(--shadow-lg)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.25rem',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ justifyContent: 'flex-start' }}
+                          onClick={() => {
+                            duplicateProject(proj.id);
+                            setOpenMenuId(null);
+                          }}
+                        >
+                          <Copy size={14} /> Duplicate
+                        </button>
+                        {(proj.type === 'book' || proj.type === 'story') && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ justifyContent: 'flex-start' }}
+                            onClick={() => {
+                              toggleShareToLibrary(proj.id);
+                              setOpenMenuId(null);
+                            }}
+                          >
+                            <Share2 size={14} /> {proj.sharedToLibrary ? 'Unshare Library' : 'Share to Library'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ justifyContent: 'flex-start' }}
+                          onClick={() => handleExportProject(proj)}
+                        >
+                          <Download size={14} /> Export JSON
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ justifyContent: 'flex-start', color: 'var(--color-danger)' }}
+                          onClick={() => {
+                            setConfirmDeleteId(proj.id);
+                            setOpenMenuId(null);
+                          }}
+                        >
+                          <Trash2 size={14} /> Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <h3 style={{ fontSize: '1.03rem', fontWeight: 800 }}>{proj.title}</h3>
+                <p style={{ fontSize: '0.82rem', color: 'var(--color-text-secondary)', flex: 1 }}>
+                  {proj.idea || 'Saved project'}
+                </p>
+
+                <div style={{ fontSize: '0.74rem', color: 'var(--color-text-secondary)' }}>
+                  Updated {new Date(proj.updatedAt).toLocaleDateString()}
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    style={{ flex: 1 }}
+                    onClick={() => openProjectInStudio(proj)}
+                  >
+                    Open Studio
+                  </button>
+                  {proj.pages && proj.pages.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setReaderProject(proj)}
+                    >
+                      Read
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        open={Boolean(confirmDeleteId)}
+        onClose={() => setConfirmDeleteId(null)}
+        title="Delete Project?"
+        subtitle="This removes the project permanently from browser storage."
+      >
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
+          <button type="button" className="btn btn-outline" onClick={() => setConfirmDeleteId(null)}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => {
+              if (confirmDeleteId) deleteProject(confirmDeleteId);
+              setConfirmDeleteId(null);
+            }}
+          >
+            Delete Project
+          </button>
+        </div>
+      </Modal>
+    </div>
+  );
+};

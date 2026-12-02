@@ -1,0 +1,166 @@
+// Real pictures through the site's own image service (a serverless
+// proxy). The browser never sees a provider name, a model name, or any
+// key. Pictures are made one page at a time, then stored with the book.
+// If the service is not configured, needs a higher plan, is out of
+// credits, or busy, every call returns a clean error state and the
+// caller keeps the built-in illustration for that page.
+
+const IMAGE_SERVICE_URL = 'https://vitalize-storynest.vercel.app/api/generate-image-openrouter';
+
+export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-plan' | 'cancelled';
+
+export interface RealImageRequest {
+  prompt: string;
+  aspectRatio?: '16:9' | '4:3' | '3:2' | '1:1' | '9:16';
+  seed?: number;
+}
+
+export async function submitRealImage(
+  req: RealImageRequest
+): Promise<{ jobId: string } | { error: RealImageError }> {
+  try {
+    const res = await fetch(IMAGE_SERVICE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: req.prompt,
+        aspect_ratio: req.aspectRatio || '16:9',
+        ...(req.seed !== undefined ? { seed: req.seed } : {}),
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.status === 503) return { error: 'not-configured' };
+    if (res.status === 402) return { error: 'paid-plan' };
+    if (res.status === 429) return { error: 'limit' };
+    if (!res.ok || !data || typeof data.job_id !== 'string') return { error: 'unavailable' };
+    return { jobId: data.job_id };
+  } catch {
+    return { error: 'unavailable' };
+  }
+}
+
+export interface RealImagePollResult {
+  status: 'completed' | 'failed' | 'pending';
+  progress?: number;
+  image?: string;
+}
+
+async function pollOnce(jobId: string): Promise<RealImagePollResult | { error: RealImageError }> {
+  try {
+    const res = await fetch(
+      `${IMAGE_SERVICE_URL}?action=status&id=${encodeURIComponent(jobId)}`
+    );
+    const data = await res.json().catch(() => null);
+    if (res.status === 503) return { error: 'not-configured' };
+    if (res.status === 402) return { error: 'paid-plan' };
+    if (res.status === 429) return { error: 'limit' };
+    if (!res.ok || !data) return { error: 'unavailable' };
+    if (data.status === 'completed' && typeof data.image === 'string') {
+      return { status: 'completed', progress: 100, image: data.image };
+    }
+    if (data.status === 'failed') {
+      return { status: 'failed' };
+    }
+    return {
+      status: 'pending',
+      progress: typeof data.progress === 'number' ? data.progress : undefined,
+    };
+  } catch {
+    return { error: 'unavailable' };
+  }
+}
+
+export async function waitForRealImage(
+  jobId: string,
+  onProgress: (pct: number) => void,
+  isCancelled: () => boolean,
+  timeoutMs = 180000
+): Promise<{ image: string } | { error: RealImageError | 'failed' }> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (isCancelled()) return { error: 'cancelled' };
+    const r = await pollOnce(jobId);
+    if ('error' in r) return { error: r.error };
+    if (r.status === 'completed' && r.image) return { image: r.image };
+    if (r.status === 'failed') return { error: 'failed' };
+    onProgress(r.progress ?? 0);
+    await new Promise((resolve) => window.setTimeout(resolve, 2000));
+  }
+  return { error: 'unavailable' };
+}
+
+export function realImageErrorText(error: RealImageError | 'failed'): string {
+  switch (error) {
+    case 'not-configured':
+      return 'Real pictures are not set up on the service yet.';
+    case 'paid-plan':
+      return "Real pictures need a higher service plan — the book's illustrations still work.";
+    case 'limit':
+      return "Real pictures are out of credits for now — the book's illustrations still work.";
+    case 'cancelled':
+      return 'Real picture generation was cancelled.';
+    case 'failed':
+      return "A real picture failed to render — the book's illustration still works.";
+    default:
+      return "Real pictures are unavailable right now — the book's illustrations still work.";
+  }
+}
+
+// Downscale a picture data URL to a compact JPEG data URL so saved
+// books stay small. Keeps the aspect ratio; never upscales.
+export function downscaleDataUrl(dataUrl: string, maxSide = 1024): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('no canvas');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    img.onerror = () => reject(new Error('could not read image'));
+    img.src = dataUrl;
+  });
+}
+
+// Downscale a user picture file to a small JPEG data URL so the
+// picture-idea upload stays light. Keeps the aspect ratio; never
+// upscales.
+export function downscaleImage(file: File, maxSide = 768): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('no canvas');
+        ctx.drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        reject(e);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('could not read image'));
+    };
+    img.src = url;
+  });
+}

@@ -1,0 +1,190 @@
+// The site's story brain — a serverless proxy that turns a story idea
+// into a finished picture book. The browser never sees a provider
+// name, a model name, or any key. If the service is not configured,
+// out of credits, or busy, every call returns null and the caller
+// falls back silently to the built-in story engine — generation
+// always works, with or without the service.
+import type { CharacterBible } from '../types/ekiddy';
+
+const STORY_BRAIN_URL = 'https://vitalize-storynest.vercel.app/api/generate-story-groq';
+
+export interface RemoteStoryPage {
+  text: string;
+  imagePrompt: string;
+  videoPrompt: string;
+  dialogue: string;
+}
+
+export interface RemoteStory {
+  title: string;
+  pages: RemoteStoryPage[];
+}
+
+export interface StoryBrainInput {
+  idea: string;
+  ageGroup: string;
+  storyType: string;
+  pages: number;
+  language?: string;
+  hero?: string;
+  character?: string;
+  picture?: string;
+}
+
+// What the picture service says about a dropped picture: what it
+// shows, a story idea for it, a Character Bible line for its
+// character, and the closest art style.
+export interface PictureDescription {
+  description: string;
+  idea: string;
+  character: string;
+  style: string;
+  // Motion prompt for a short clip that starts from the picture
+  // (the story service writes it; older answers may not have it).
+  videoPrompt?: string;
+}
+
+function validatePictureDescription(data: unknown): PictureDescription | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Record<string, unknown>;
+  const description = cleanStr(d.description, 600);
+  const idea = cleanStr(d.idea, 300);
+  const character = cleanStr(d.character, 600);
+  const style = cleanStr(d.style, 40);
+  if (!description || !idea || !character || !style) return null;
+  const videoPrompt = cleanStr(d.videoPrompt, 400);
+  return { description, idea, character, style, ...(videoPrompt ? { videoPrompt } : {}) };
+}
+
+// Ask the story service to describe a dropped picture. The picture
+// is downscaled before sending (small JPEG data URL). Any failure
+// returns null and the caller keeps the old behaviour — picture as
+// page 1 + inspiration, no description — never blocking generation.
+export async function fetchPictureDescription(imageDataUrl: string): Promise<PictureDescription | null> {
+  if (typeof imageDataUrl !== 'string' || !imageDataUrl.startsWith('data:image/')) return null;
+  if (imageDataUrl.length > 1400000) return null;
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 60000);
+    let res: Response;
+    try {
+      res = await fetch(STORY_BRAIN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'describe', image: imageDataUrl }),
+        signal: controller.signal,
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return validatePictureDescription(data);
+  } catch {
+    return null;
+  }
+}
+
+function cleanStr(v: unknown, maxLen: number): string | null {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  if (!s) return null;
+  return s.length > maxLen ? s.slice(0, maxLen) : s;
+}
+
+function validateRemoteStory(data: unknown, pageCount: number): RemoteStory | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Record<string, unknown>;
+  const title = cleanStr(d.title, 120);
+  if (!title) return null;
+  if (!Array.isArray(d.pages) || d.pages.length < 3) return null;
+  const pages: RemoteStoryPage[] = [];
+  for (let i = 0; i < d.pages.length && pages.length < pageCount; i++) {
+    const p = d.pages[i] as Record<string, unknown> | null;
+    if (!p || typeof p !== 'object') continue;
+    const text = cleanStr(p.text, 600);
+    const imagePrompt = cleanStr(p.imagePrompt, 400);
+    const videoPrompt = cleanStr(p.videoPrompt, 400);
+    const dialogue = cleanStr(p.dialogue, 200) || '';
+    if (!text || !imagePrompt || !videoPrompt) continue;
+    pages.push({ text, imagePrompt, videoPrompt, dialogue });
+  }
+  if (pages.length < 3) return null;
+  return { title, pages };
+}
+
+export async function fetchRemoteStory(input: StoryBrainInput): Promise<RemoteStory | null> {
+  const pageCount = Math.max(4, Math.min(12, Math.round(input.pages) || 6));
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 75000);
+    let res: Response;
+    try {
+      res = await fetch(STORY_BRAIN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idea: input.idea,
+          ageGroup: input.ageGroup,
+          storyType: input.storyType,
+          pages: pageCount,
+          language: input.language || 'English',
+          hero: input.hero || 'Luna',
+          character: input.character || '',
+          picture: input.picture || '',
+        }),
+        signal: controller.signal,
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return validateRemoteStory(data, pageCount);
+  } catch {
+    return null;
+  }
+}
+
+// One locked character description, repeated verbatim in every scene
+// prompt so the same character appears on every page.
+export function characterBibleLine(c: CharacterBible | null | undefined): string {
+  if (!c) return '';
+  const parts = [
+    c.name,
+    c.kind ? `a ${c.kind}` : '',
+    c.face ? `face: ${c.face}` : '',
+    c.hair ? `hair: ${c.hair}` : '',
+    c.outfit ? `outfit: ${c.outfit}` : '',
+    c.colors ? `colours: ${c.colors}` : '',
+    c.accessories ? `accessories: ${c.accessories}` : '',
+    c.expression ? `expression: ${c.expression}` : '',
+  ].filter(Boolean);
+  const line = parts.join('; ');
+  return line ? `${line}. SAME character in every scene — do not change face, hair, outfit or colours.` : '';
+}
+
+// A short readable title from a page's text ("Luna Finds a Glowing
+// Trail"), so pages from the story service still get a proper title.
+export function pageTitleFromText(text: string, pageNumber: number): string {
+  const firstSentence = text.split(/[.!?]/)[0] || text;
+  const words = firstSentence.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  if (words.length < 2) return `Page ${pageNumber}`;
+  const title = words.join(' ');
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
+const CHAPTER_WORDS: Record<string, string> = {
+  English: 'Chapter',
+  Tamil: 'அத்தியாயம்',
+  Hindi: 'अध्याय',
+  Spanish: 'Capítulo',
+  French: 'Chapitre',
+  Arabic: 'الفصل',
+  Chinese: '章节',
+  Japanese: 'チャプター',
+};
+
+export function chapterWordFor(language: string): string {
+  return CHAPTER_WORDS[language] || CHAPTER_WORDS.English;
+}

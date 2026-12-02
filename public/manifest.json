@@ -1,0 +1,17 @@
+{
+  "name": "eKiddy Creative Studio",
+  "short_name": "eKiddy",
+  "description": "Create picture books, animations, music videos, and comics for children.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#6558E8",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
