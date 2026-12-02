@@ -82,6 +82,15 @@ const STORY_PROVIDERS = [
     headers: {},
   },
   {
+    // ChatGPT brain via OpenRouter (same key as image/video).
+    // Paid model, very cheap per story; needs OpenRouter balance.
+    name: 'openrouter-chatgpt',
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'openai/gpt-6-luna',
+    keyEnv: 'OPENROUTER_API_KEY',
+    headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
+  },
+  {
     name: 'groq',
     url: 'https://api.groq.com/openai/v1/chat/completions',
     model: 'openai/gpt-oss-120b',
