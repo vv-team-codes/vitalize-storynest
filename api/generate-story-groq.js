@@ -178,6 +178,7 @@ const SYSTEM_PROMPT = [
   'videoPrompt (one short motion description for a video clip of this scene: what moves and how the camera moves; repeat the Character Bible verbatim at the start of EVERY videoPrompt),',
   'dialogue (one short line the main character says aloud in this scene)).',
   'Keep the same main character on every page, with the same face, hair, outfit and colours.',
+  'Follow the user prompt exactly: the characters, place, action and style must be exactly what the user asked for in the story, every imagePrompt and every videoPrompt. If the user prompt changes, the story and prompts change with it. Never substitute a different character, animal, place or style.',
   'Write completely original stories. Never copy any existing book, film or character, and never use a famous or copyrighted character.',
   'Child-safe only: gentle, kind, no fear, no violence, no sadness that lingers.',
 ].join(' ');
