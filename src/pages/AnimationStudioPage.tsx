@@ -93,16 +93,9 @@ export const AnimationStudioPage: React.FC = () => {
   const [quality, setQuality] = useState<VideoQuality>('720p');
   const [dlFormat, setDlFormat] = useState<'webm' | 'mp4'>('webm');
 
-  const [scenes, setScenes] = useState<AnimationScene[]>(() =>
-    generateAnimationStoryboard({
-      idea: 'Kindness and sharing in the Whispering Woods',
-      scenesCount: 6,
-      totalDurationSec: 60,
-      motion: 'Talk & smile',
-      characterName: 'Max',
-      style: '3D Cartoon',
-    })
-  );
+  // No default storyboard: the preview stays empty until the user
+  // generates one (user, 3 Dec 2026: nothing default in the preview).
+  const [scenes, setScenes] = useState<AnimationScene[]>([]);
 
   const [activeSceneIdx, setActiveSceneIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -851,14 +844,34 @@ export const AnimationStudioPage: React.FC = () => {
                 minHeight: 240,
               }}
             >
-              <canvas
-                ref={canvasRef}
-                style={{
-                  width: ratio === '9:16' ? 'min(100%, 300px)' : '100%',
-                  maxHeight: 420,
-                  aspectRatio: ratio.replace(':', ' / '),
-                }}
-              />
+              {scenes.length === 0 ? (
+                <div
+                  style={{
+                    width: ratio === '9:16' ? 'min(100%, 300px)' : '100%',
+                    maxHeight: 420,
+                    aspectRatio: ratio.replace(':', ' / '),
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    padding: '1rem',
+                    color: 'rgba(255, 255, 255, 0.75)',
+                    fontWeight: 600,
+                    fontSize: '0.95rem',
+                  }}
+                >
+                  Your video preview will appear here
+                </div>
+              ) : (
+                <canvas
+                  ref={canvasRef}
+                  style={{
+                    width: ratio === '9:16' ? 'min(100%, 300px)' : '100%',
+                    maxHeight: 420,
+                    aspectRatio: ratio.replace(':', ' / '),
+                  }}
+                />
+              )}
             </div>
 
             {/* Playback & Browser Render Controls */}
@@ -871,7 +884,7 @@ export const AnimationStudioPage: React.FC = () => {
                 gap: '0.6rem',
               }}
             >
-              <button type="button" className="btn btn-primary btn-sm" onClick={handleTogglePlay}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={handleTogglePlay} disabled={scenes.length === 0}>
                 {isPlaying ? <Pause size={15} /> : <Play size={15} />}
                 {isPlaying ? 'Pause Preview' : 'Play Preview + Music'}
               </button>

@@ -8,6 +8,7 @@ import {
   Sparkles,
   Square,
 } from 'lucide-react';
+import { EmptyState } from '../components/common/EmptyState';
 import { HeroPicker } from '../components/common/HeroPicker';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
@@ -44,13 +45,8 @@ export const MusicVideoPage: React.FC = () => {
   const [musicPicture, setMusicPicture] = useState<{ name: string; dataUrl: string } | null>(null);
   const [musicPictureStatus, setMusicPictureStatus] = useState<'idle' | 'reading' | 'ready' | 'fallback'>('idle');
   const [pictureNotes, setPictureNotes] = useState<PictureDescription | null>(null);
-  const [scenes, setScenes] = useState<MusicScene[]>(() =>
-    generateMusicLyricsAndScenes({
-      topic: 'Brush, wash, smile — brushing teeth',
-      language: 'English',
-      genre: MUSIC_GENRES[0],
-    })
-  );
+  // No default scenes: empty until the user generates lyrics.
+  const [scenes, setScenes] = useState<MusicScene[]>([]);
   const [playingMelody, setPlayingMelody] = useState(false);
   const stopRef = useRef<(() => void) | null>(null);
 
@@ -315,6 +311,14 @@ export const MusicVideoPage: React.FC = () => {
 
         {/* Right: Lyrics Editor & Visual Scene Cards */}
         <section style={{ display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: 0 }}>
+          {scenes.length === 0 && (
+            <div className="card">
+              <EmptyState
+                title="Your song will appear here"
+                description="Describe your song, then tap Generate Original Lyrics."
+              />
+            </div>
+          )}
           <div className="grid-auto-cards">
             {scenes.map((sc, idx) => {
               const art = generateIllustrationSvg({

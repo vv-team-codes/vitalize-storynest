@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Dice5, Mic, Printer, Save, Sparkles, Square } from 'lucide-react';
 import { useEkiddy } from '../context/EkiddyContext';
+import { EmptyState } from '../components/common/EmptyState';
 import { HeroPicker } from '../components/common/HeroPicker';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { COMIC_LAYOUT_OPTIONS, COMIC_TEMPLATES, type HeroCharacter } from '../data/presets';
@@ -32,9 +33,8 @@ export const ComicCreatorPage: React.FC = () => {
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
   const [layout, setLayout] = useState<ComicLayout>('2-col');
-  const [panels, setPanels] = useState<ComicPanel[]>(() =>
-    generateComicPanels({ idea: 'Bolt and Pip build a kite that flies to the clouds', count: 6 })
-  );
+  // No default panels: empty until the user generates a comic.
+  const [panels, setPanels] = useState<ComicPanel[]>([]);
 
   useEffect(() => {
     if (editingProjectId) {
@@ -265,10 +265,16 @@ export const ComicCreatorPage: React.FC = () => {
       {/* Right Interactive Comic Panel Grid */}
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: 0 }}>
         <div className="section-header">
-          <h2 className="section-title">{idea.slice(0, 64)}</h2>
+          <h2 className="section-title">{panels.length === 0 ? 'Your Comic' : idea.slice(0, 64)}</h2>
           <span className="badge badge-yellow">{panels.length} panels</span>
         </div>
 
+        {panels.length === 0 && (
+          <EmptyState
+            title="Your comic will appear here"
+            description="Write your idea, then tap Generate Comic."
+          />
+        )}
         <div
           style={{
             display: 'grid',
