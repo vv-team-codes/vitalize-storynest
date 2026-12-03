@@ -1,4 +1,5 @@
 import { SITE_IMAGES } from './siteImages';
+import { HERO_IMAGES } from './heroImages';
 import type {
   AgeGroup,
   AnimationMotion,
@@ -312,30 +313,35 @@ export const HERO_VIDEO_OPTIONS: {
   name: string;
   role: string;
   costume: string;
+  image: string;
 }[] = [
   {
     id: 'hero-superman',
     name: 'Superman',
     role: 'Blue suit, red cape',
     costume: 'a blue superhero suit with a red cape and red boots',
+    image: HERO_IMAGES['hero-superman'],
   },
   {
     id: 'hero-spider-man',
     name: 'Spider-Man',
     role: 'Red and blue web suit',
     costume: 'a red and blue web-patterned superhero suit',
+    image: HERO_IMAGES['hero-spider-man'],
   },
   {
     id: 'hero-iron-man',
     name: 'Iron Man',
     role: 'Red and gold armour',
     costume: 'red and gold powered superhero armour with a glowing chest light',
+    image: HERO_IMAGES['hero-iron-man'],
   },
   {
     id: 'hero-batman',
     name: 'Batman',
     role: 'Dark suit and cape',
     costume: 'a dark grey and black superhero suit with a flowing cape and cowl',
+    image: HERO_IMAGES['hero-batman'],
   },
 ];
 

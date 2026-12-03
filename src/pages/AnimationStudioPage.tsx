@@ -17,7 +17,6 @@ import { EmptyState } from '../components/common/EmptyState';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
 import { ANIMATION_MOTIONS, ART_STYLES, HERO_VIDEO_OPTIONS, STORY_GENRES, pickRandomIdea } from '../data/presets';
-import { generateIllustrationSvg } from '../engines/illustrationEngine';
 import {
   drawAnimationFrame,
   getCanvasDimensions,
@@ -686,12 +685,7 @@ export const AnimationStudioPage: React.FC = () => {
                     }}
                   >
                     <img
-                      src={generateIllustrationSvg({
-                        prompt: `${sc.name}, wearing ${sc.costume}`,
-                        style: artStyle,
-                        seed: sc.id.length * 37 + sc.name.length * 11,
-                        label: sc.name,
-                      })}
+                      src={sc.image}
                       alt={sc.name}
                       style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 8 }}
                     />
