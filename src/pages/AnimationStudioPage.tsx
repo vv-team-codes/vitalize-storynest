@@ -14,6 +14,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { EmptyState } from '../components/common/EmptyState';
+import { HeroPicker } from '../components/common/HeroPicker';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
 import { ANIMATION_MOTIONS, ART_STYLES, HERO_VIDEO_OPTIONS, STORY_GENRES, pickRandomIdea } from '../data/presets';
@@ -661,40 +662,11 @@ export const AnimationStudioPage: React.FC = () => {
                 setCharUploadUrl(undefined);
               }}
             />
-            <div className="field-label">
-              <span>2. Choose your hero — only 4 options</span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.5rem' }}>
-              {HERO_VIDEO_OPTIONS.map((sc) => {
-                const selected = selectedSampleId === sc.id;
-                return (
-                  <button
-                    key={sc.id}
-                    type="button"
-                    onClick={() => setSelectedSampleId(sc.id)}
-                    style={{
-                      padding: '0.45rem',
-                      borderRadius: 'var(--radius-md)',
-                      border: `2px solid ${selected ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                      background: selected ? 'var(--color-primary-soft)' : 'var(--color-surface)',
-                      textAlign: 'center',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.3rem',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <img
-                      src={sc.image}
-                      alt={sc.name}
-                      style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 8 }}
-                    />
-                    <div style={{ fontWeight: 800, fontSize: '0.85rem' }}>{sc.name}</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--color-text-secondary)' }}>{sc.role}</div>
-                  </button>
-                );
-              })}
-            </div>
+            <HeroPicker
+              label="2. Choose your hero — only 4 options"
+              selectedId={selectedSampleId}
+              onPick={(hero) => setSelectedSampleId(hero.id)}
+            />
             <div ref={charDescRef} style={{ marginTop: '0.6rem' }}>
               <div className="field-label">
                 <span>Describe your characters</span>

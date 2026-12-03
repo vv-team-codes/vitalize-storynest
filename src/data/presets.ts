@@ -305,15 +305,19 @@ export const SAMPLE_ANIMATION_CHARACTERS: {
   },
 ];
 
-// Video creation offers only these four hero options (user, 3 Dec 2026).
-// The user uploads their photo, picks one hero, and the generated
-// 8-second video keeps their face/likeness dressed as that hero.
+// The same four hero characters are offered across the whole
+// website (user, 3 Dec 2026): story, picture book, animation,
+// music video and comic. One consistent image per hero everywhere.
 export const HERO_VIDEO_OPTIONS: {
   id: string;
   name: string;
   role: string;
   costume: string;
   image: string;
+  character: CharacterBible;
+  storyIdea: string;
+  musicPrompt: string;
+  comicIdea: string;
 }[] = [
   {
     id: 'hero-superman',
@@ -321,6 +325,16 @@ export const HERO_VIDEO_OPTIONS: {
     role: 'Blue suit, red cape',
     costume: 'a blue superhero suit with a red cape and red boots',
     image: HERO_IMAGES['hero-superman'],
+    character: {
+      id: 'hero-superman', name: 'Superman', kind: 'Flying superhero',
+      face: 'kind smile, brave eyes', hair: 'neat black hair',
+      outfit: 'blue superhero suit with a red cape and red boots',
+      colors: 'blue, red, yellow', accessories: 'flowing red cape',
+      expression: 'brave, kind',
+    },
+    storyIdea: 'Superman flies over the city and helps a lost little kite find its way back to a child in the park.',
+    musicPrompt: 'A cheerful hero song about Superman flying over the city, helping friends and saving the day with kindness',
+    comicIdea: 'Superman catches a runaway parade balloon and returns it to the children at the town fair',
   },
   {
     id: 'hero-spider-man',
@@ -328,6 +342,16 @@ export const HERO_VIDEO_OPTIONS: {
     role: 'Red and blue web suit',
     costume: 'a red and blue web-patterned superhero suit',
     image: HERO_IMAGES['hero-spider-man'],
+    character: {
+      id: 'hero-spider-man', name: 'Spider-Man', kind: 'Web-swinging superhero',
+      face: 'big white mask eyes, friendly grin', hair: 'covered by a red web mask',
+      outfit: 'red and blue web-patterned superhero suit',
+      colors: 'red, blue', accessories: 'web lines for swinging',
+      expression: 'playful, brave',
+    },
+    storyIdea: 'Spider-Man swings between the rooftops to rescue a kitten stuck on a tall clock tower.',
+    musicPrompt: 'A bouncy hero song about Spider-Man swinging through the city, climbing walls and helping neighbours',
+    comicIdea: 'Spider-Man webs a wobbly bridge back together so the school bus can cross safely',
   },
   {
     id: 'hero-iron-man',
@@ -335,6 +359,16 @@ export const HERO_VIDEO_OPTIONS: {
     role: 'Red and gold armour',
     costume: 'red and gold powered superhero armour with a glowing chest light',
     image: HERO_IMAGES['hero-iron-man'],
+    character: {
+      id: 'hero-iron-man', name: 'Iron Man', kind: 'Armoured inventor superhero',
+      face: 'glowing white eye lights in a gold faceplate', hair: 'covered by red and gold armour',
+      outfit: 'red and gold powered superhero armour with a glowing chest light',
+      colors: 'red, gold', accessories: 'glowing chest light and palm lights',
+      expression: 'clever, confident',
+    },
+    storyIdea: 'Iron Man builds a friendly robot helper to fix the town lighthouse before the big storm.',
+    musicPrompt: 'An upbeat hero song about Iron Man inventing gadgets, flying in red and gold armour and helping the city',
+    comicIdea: 'Iron Man invents a magnet crane to lift a fallen tree off the playground slide',
   },
   {
     id: 'hero-batman',
@@ -342,8 +376,22 @@ export const HERO_VIDEO_OPTIONS: {
     role: 'Dark suit and cape',
     costume: 'a dark grey and black superhero suit with a flowing cape and cowl',
     image: HERO_IMAGES['hero-batman'],
+    character: {
+      id: 'hero-batman', name: 'Batman', kind: 'Night-time detective superhero',
+      face: 'calm, determined eyes under a pointed-ear cowl', hair: 'covered by a dark cowl',
+      outfit: 'dark grey and black superhero suit with a flowing cape and yellow belt',
+      colors: 'dark grey, black, yellow', accessories: 'utility belt and flowing cape',
+      expression: 'calm, clever',
+    },
+    storyIdea: 'Batman follows moonlit clues through the city to find the missing library book before bedtime.',
+    musicPrompt: 'A gentle hero song about Batman gliding over the moonlit city, solving clues and keeping everyone safe',
+    comicIdea: 'Batman tracks glowing footprints across the rooftops to find a lost puppy before dinner',
   },
 ];
+
+// Same four heroes, named for use outside video creation.
+export const HERO_CHARACTERS = HERO_VIDEO_OPTIONS;
+export type HeroCharacter = (typeof HERO_VIDEO_OPTIONS)[number];
 
 export const ANIMATION_MOTIONS: AnimationMotion[] = [
   'Talk & smile',
@@ -369,7 +417,16 @@ export const MUSIC_TEMPLATES: {
   tagline: string;
   prompt: string;
   genre: string;
+  image?: string;
 }[] = [
+  ...HERO_VIDEO_OPTIONS.map((h) => ({
+    name: `${h.name} Hero Song`,
+    emoji: '🦸',
+    tagline: h.role,
+    prompt: h.musicPrompt,
+    genre: 'Cheerful pop',
+    image: h.image,
+  })),
   { name: 'Brushing Teeth', emoji: '🪥', tagline: 'Brush, wash, smile', prompt: 'A cheerful, bouncy song about brushing teeth in the morning, for a 5-year-old', genre: 'Cheerful pop' },
   { name: 'Alphabet Song', emoji: '🔤', tagline: 'A to Z, sing along', prompt: 'A happy sing-along song that teaches the alphabet A to Z with a word for every letter', genre: 'Playful folk' },
   { name: 'Numbers 1 to 10', emoji: '🔢', tagline: 'Count and clap', prompt: 'A playful counting song from 1 to 10, with claps and animals to count', genre: 'Playful folk' },
@@ -387,7 +444,15 @@ export const COMIC_TEMPLATES: {
   emoji: string;
   tagline: string;
   idea: string;
+  image?: string;
 }[] = [
+  ...HERO_VIDEO_OPTIONS.map((h) => ({
+    name: `${h.name} Hero Comic`,
+    emoji: '🦸',
+    tagline: h.role,
+    idea: h.comicIdea,
+    image: h.image,
+  })),
   { name: 'Superhero Day', emoji: '🦸', tagline: 'A tiny hero saves the day', idea: 'Bolt the little hero saves the town fair from a runaway kite' },
   { name: 'Space Adventure', emoji: '🚀', tagline: 'A rocket to the moon', idea: 'Luna and Max build a cardboard rocket and fly to the moon to meet a friendly alien' },
   { name: 'The Lost Kite', emoji: '🪁', tagline: 'Chase it through town', idea: 'Pip loses his favourite kite and chases it through the market, the park and the rooftops' },

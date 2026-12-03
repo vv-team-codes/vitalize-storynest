@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Dice5, Mic, Printer, Save, Sparkles, Square } from 'lucide-react';
 import { useEkiddy } from '../context/EkiddyContext';
+import { HeroPicker } from '../components/common/HeroPicker';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
-import { COMIC_LAYOUT_OPTIONS, COMIC_TEMPLATES } from '../data/presets';
+import { COMIC_LAYOUT_OPTIONS, COMIC_TEMPLATES, type HeroCharacter } from '../data/presets';
 import { generateIllustrationSvg } from '../engines/illustrationEngine';
 import { generateComicPanels } from '../engines/storyEngine';
 import { type PictureDescription } from '../engines/storyBrain';
@@ -29,6 +30,7 @@ export const ComicCreatorPage: React.FC = () => {
   const [panelsCount, setPanelsCount] = useState(6);
   // Comic template the user picked — stored in the project.
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
+  const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
   const [layout, setLayout] = useState<ComicLayout>('2-col');
   const [panels, setPanels] = useState<ComicPanel[]>(() =>
     generateComicPanels({ idea: 'Bolt and Pip build a kite that flies to the clouds', count: 6 })
@@ -49,6 +51,17 @@ export const ComicCreatorPage: React.FC = () => {
 
   // Pick a comic template: it fills the idea; the choice is
   // stored in the project.
+  const handleHeroPick = (hero: HeroCharacter) => {
+    setSelectedHeroId(hero.id);
+    setIdea(hero.comicIdea);
+    setSelectedTemplate(`${hero.name} Hero Comic`);
+    pushToast({
+      type: 'success',
+      title: `${hero.name} chosen`,
+      description: 'Comic idea filled in — edit it if you like, then tap Generate Comic.',
+    });
+  };
+
   const handleTemplatePick = (tpl: (typeof COMIC_TEMPLATES)[number]) => {
     setIdea(tpl.idea);
     setSelectedTemplate(tpl.name);
@@ -186,6 +199,8 @@ export const ComicCreatorPage: React.FC = () => {
             }}
           />
         </div>
+
+        <HeroPicker selectedId={selectedHeroId} onPick={handleHeroPick} />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.65rem' }}>
           <div className="field-group">
@@ -379,6 +394,9 @@ export const ComicCreatorPage: React.FC = () => {
                   border: `2px solid ${selected ? 'var(--color-primary)' : 'var(--color-border)'}`,
                 }}
               >
+                {tpl.image && (
+                  <img src={tpl.image} alt={tpl.name} style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 8 }} />
+                )}
                 <div style={{ fontWeight: 800, fontSize: '0.96rem' }}>
                   {tpl.emoji} {tpl.name}
                 </div>

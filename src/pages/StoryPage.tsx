@@ -12,9 +12,10 @@ import {
 } from 'lucide-react';
 import { EmptyState } from '../components/common/EmptyState';
 import { GenerationSkeleton } from '../components/common/GenerationSkeleton';
+import { HeroPicker } from '../components/common/HeroPicker';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
-import { AGE_GROUPS, STORY_GENRES, STORY_LANGUAGES, SUGGESTED_IDEAS, pickRandomIdea } from '../data/presets';
+import { AGE_GROUPS, HERO_CHARACTERS, STORY_GENRES, STORY_LANGUAGES, SUGGESTED_IDEAS, pickRandomIdea, type HeroCharacter } from '../data/presets';
 import { downloadTextFile } from '../engines/mediaEngine';
 import {
   NARRATION_FALLBACK_NOTE,
@@ -52,6 +53,7 @@ export const StoryPage: React.FC = () => {
   const [language, setLanguage] = useState('English');
   const [chaptersCount, setChaptersCount] = useState(5);
   const [heroName, setHeroName] = useState('Luna');
+  const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
   const [chapters, setChapters] = useState<StoryChapter[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -97,11 +99,23 @@ export const StoryPage: React.FC = () => {
     if (templateSeed && templateSeed.route === 'story') {
       setIdea(templateSeed.idea);
       if (templateSeed.genre) setGenre(templateSeed.genre);
+      const hero = HERO_CHARACTERS.find((h) => h.id === templateSeed.heroId);
+      if (hero) {
+        setSelectedHeroId(hero.id);
+        setHeroName(hero.name);
+      }
       clearTemplateSeed();
     }
   }, [templateSeed, clearTemplateSeed]);
 
   useEffect(() => () => stopNarration(), []);
+
+  const handleHeroPick = (hero: HeroCharacter) => {
+    setSelectedHeroId(hero.id);
+    setHeroName(hero.name);
+    setIdea(hero.storyIdea);
+    setGenre('Adventure');
+  };
 
   const handleRandomIdea = () => {
     setIdea(pickRandomIdea(idea));
@@ -127,7 +141,14 @@ export const StoryPage: React.FC = () => {
       pages: chaptersCount,
       language,
       hero: heroName,
-      character: pictureNotes?.character || '',
+      character:
+        pictureNotes?.character ||
+        (() => {
+          const hero = HERO_CHARACTERS.find((h) => h.id === selectedHeroId);
+          return hero
+            ? `${hero.character.name} (${hero.character.kind}), outfit: ${hero.character.outfit}, colours: ${hero.character.colors}, expression: ${hero.character.expression}`
+            : '';
+        })(),
       picture: pictureNotes?.description || '',
     });
 
@@ -424,6 +445,8 @@ export const StoryPage: React.FC = () => {
             />
           </div>
         </div>
+
+        <HeroPicker selectedId={selectedHeroId} onPick={handleHeroPick} />
 
         <div className="field-group">
           <label className="field-label" htmlFor="stHero">

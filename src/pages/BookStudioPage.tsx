@@ -28,6 +28,7 @@ import {
 import { EmptyState } from '../components/common/EmptyState';
 import { GenerationSkeleton } from '../components/common/GenerationSkeleton';
 import { ImageNotReady, ImageProcessing, imageStageForPct } from '../components/common/ImageProcessing';
+import { HeroPicker } from '../components/common/HeroPicker';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
 import {
@@ -37,9 +38,11 @@ import {
   BOOK_FONT_OPTIONS,
   BOOK_LANGUAGES,
   BOOK_LAYOUT_OPTIONS,
+  HERO_CHARACTERS,
   STORY_GENRES,
   SUGGESTED_IDEAS,
   pickRandomIdea,
+  type HeroCharacter,
 } from '../data/presets';
 import { generateIllustrationSvg } from '../engines/illustrationEngine';
 import {
@@ -105,6 +108,7 @@ export const BookStudioPage: React.FC = () => {
   const [pagesCount, setPagesCount] = useState(6);
   const [artStyle, setArtStyle] = useState<ArtStyle>('Storybook Illustration');
   const [heroName, setHeroName] = useState('Luna');
+  const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
 
   const [pages, setPages] = useState<BookPageItem[]>([]);
   const [activePageIdx, setActivePageIdx] = useState(0);
@@ -252,6 +256,13 @@ export const BookStudioPage: React.FC = () => {
     if (templateSeed && templateSeed.route === 'book') {
       setIdea(templateSeed.idea);
       if (templateSeed.genre) setGenre(templateSeed.genre);
+      const hero = HERO_CHARACTERS.find((h) => h.id === templateSeed.heroId);
+      if (hero) {
+        setSelectedHeroId(hero.id);
+        setHeroName(hero.name);
+        setCharDraft(hero.character);
+        setSelectedCharId(hero.id);
+      }
       clearTemplateSeed();
     }
   }, [templateSeed, clearTemplateSeed]);
@@ -282,6 +293,15 @@ export const BookStudioPage: React.FC = () => {
       bookBg,
       bookFont,
     };
+  };
+
+  const handleHeroPick = (hero: HeroCharacter) => {
+    setSelectedHeroId(hero.id);
+    setHeroName(hero.name);
+    setCharDraft(hero.character);
+    setSelectedCharId(hero.id);
+    setIdea(hero.storyIdea);
+    setGenre('Adventure');
   };
 
   const handleGenerateBook = async () => {
@@ -1557,6 +1577,8 @@ export const BookStudioPage: React.FC = () => {
                 </select>
               </div>
 
+              <HeroPicker selectedId={selectedHeroId} onPick={handleHeroPick} />
+
               <div className="field-group">
                 <label className="field-label" htmlFor="bkHero">
                   Main character
@@ -1583,6 +1605,7 @@ export const BookStudioPage: React.FC = () => {
 
           {activeTab === 'characters' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+              <HeroPicker selectedId={selectedHeroId} onPick={handleHeroPick} />
               <div className="field-group">
                 <label className="field-label" htmlFor="savedCharSelect">
                   Saved Characters ({characters.length})

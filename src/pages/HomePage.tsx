@@ -16,6 +16,7 @@ import {
 import { EmptyState } from '../components/common/EmptyState';
 import { ImageNotReady } from '../components/common/ImageProcessing';
 import { useEkiddy } from '../context/EkiddyContext';
+import { HERO_CHARACTERS } from '../data/presets';
 import { SITE_IMAGES } from '../data/siteImages';
 import type { ProjectType, RouteId } from '../types/ekiddy';
 
@@ -276,6 +277,31 @@ export const HomePage: React.FC = () => {
               </button>
             );
           })}
+        </div>
+      </section>
+
+            {/* The same four heroes across the whole website */}
+      <section style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+        <div className="section-header">
+          <div>
+            <h2 className="section-title">Choose Your Hero</h2>
+            <p className="section-subtitle">The same 4 heroes in every studio — story, picture book, animation, music video and comic. Tap one to start a story.</p>
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.65rem' }}>
+          {HERO_CHARACTERS.map((hero) => (
+            <button
+              key={hero.id}
+              type="button"
+              className="card card-interactive"
+              onClick={() => navigate('story', { route: 'story', idea: hero.storyIdea, genre: 'Adventure', heroId: hero.id })}
+              style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.4rem', alignItems: 'center', cursor: 'pointer', padding: '0.6rem' }}
+            >
+              <img src={hero.image} alt={hero.name} style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 10 }} />
+              <div style={{ fontWeight: 800 }}>{hero.name}</div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)' }}>{hero.role}</div>
+            </button>
+          ))}
         </div>
       </section>
 

@@ -20,6 +20,7 @@ export interface StudioTemplateSeed {
   route: RouteId;
   idea: string;
   genre?: EkiddyProject['genre'];
+  heroId?: string;
 }
 
 interface PersistedState {

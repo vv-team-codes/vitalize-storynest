@@ -8,9 +8,10 @@ import {
   Sparkles,
   Square,
 } from 'lucide-react';
+import { HeroPicker } from '../components/common/HeroPicker';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
-import { BOOK_LANGUAGES, MUSIC_GENRES, MUSIC_TEMPLATES } from '../data/presets';
+import { BOOK_LANGUAGES, MUSIC_GENRES, MUSIC_TEMPLATES, type HeroCharacter } from '../data/presets';
 import { generateIllustrationSvg } from '../engines/illustrationEngine';
 import { downloadTextFile, playGentleMelody } from '../engines/mediaEngine';
 import { generateMusicLyricsAndScenes } from '../engines/storyEngine';
@@ -37,6 +38,7 @@ export const MusicVideoPage: React.FC = () => {
   const [genre, setGenre] = useState(MUSIC_GENRES[0]);
   // Song template the user picked — stored in the project.
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
+  const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
   // Dropped reference picture: the brain reads it and the song's
   // lyrics and scenes follow what it shows.
   const [musicPicture, setMusicPicture] = useState<{ name: string; dataUrl: string } | null>(null);
@@ -85,6 +87,18 @@ export const MusicVideoPage: React.FC = () => {
 
   // Pick a song template: it fills the prompt (and its genre);
   // the choice is stored in the project.
+  const handleHeroPick = (hero: HeroCharacter) => {
+    setSelectedHeroId(hero.id);
+    setPrompt(hero.musicPrompt);
+    setGenre('Cheerful pop');
+    setSelectedTemplate(`${hero.name} Hero Song`);
+    pushToast({
+      type: 'success',
+      title: `${hero.name} chosen`,
+      description: 'Song prompt filled in — edit it if you like, then tap Generate Original Lyrics.',
+    });
+  };
+
   const handleTemplatePick = (tpl: (typeof MUSIC_TEMPLATES)[number]) => {
     setPrompt(tpl.prompt);
     setGenre(tpl.genre);
@@ -256,6 +270,8 @@ export const MusicVideoPage: React.FC = () => {
             />
           </div>
 
+          <HeroPicker selectedId={selectedHeroId} onPick={handleHeroPick} />
+
           <div className="field-group">
             <label className="field-label" htmlFor="muLang">
               Language
@@ -363,6 +379,9 @@ export const MusicVideoPage: React.FC = () => {
                   border: `2px solid ${selected ? 'var(--color-primary)' : 'var(--color-border)'}`,
                 }}
               >
+                {tpl.image && (
+                  <img src={tpl.image} alt={tpl.name} style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 8 }} />
+                )}
                 <div style={{ fontWeight: 800, fontSize: '0.96rem' }}>
                   {tpl.emoji} {tpl.name}
                 </div>
