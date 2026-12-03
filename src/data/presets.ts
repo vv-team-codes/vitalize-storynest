@@ -304,6 +304,41 @@ export const SAMPLE_ANIMATION_CHARACTERS: {
   },
 ];
 
+// Video creation offers only these four hero options (user, 3 Dec 2026).
+// The user uploads their photo, picks one hero, and the generated
+// 8-second video keeps their face/likeness dressed as that hero.
+export const HERO_VIDEO_OPTIONS: {
+  id: string;
+  name: string;
+  role: string;
+  costume: string;
+}[] = [
+  {
+    id: 'hero-superman',
+    name: 'Superman',
+    role: 'Blue suit, red cape',
+    costume: 'a blue superhero suit with a red cape and red boots',
+  },
+  {
+    id: 'hero-spider-man',
+    name: 'Spider-Man',
+    role: 'Red and blue web suit',
+    costume: 'a red and blue web-patterned superhero suit',
+  },
+  {
+    id: 'hero-iron-man',
+    name: 'Iron Man',
+    role: 'Red and gold armour',
+    costume: 'red and gold powered superhero armour with a glowing chest light',
+  },
+  {
+    id: 'hero-batman',
+    name: 'Batman',
+    role: 'Dark suit and cape',
+    costume: 'a dark grey and black superhero suit with a flowing cape and cowl',
+  },
+];
+
 export const ANIMATION_MOTIONS: AnimationMotion[] = [
   'Talk & smile',
   'Wave hello',

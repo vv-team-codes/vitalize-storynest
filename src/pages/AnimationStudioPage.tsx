@@ -16,7 +16,7 @@ import {
 import { EmptyState } from '../components/common/EmptyState';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
-import { ANIMATION_MOTIONS, ART_STYLES, SAMPLE_ANIMATION_CHARACTERS, STORY_GENRES, pickRandomIdea } from '../data/presets';
+import { ANIMATION_MOTIONS, ART_STYLES, HERO_VIDEO_OPTIONS, STORY_GENRES, pickRandomIdea } from '../data/presets';
 import { generateIllustrationSvg } from '../engines/illustrationEngine';
 import {
   drawAnimationFrame,
@@ -82,7 +82,7 @@ export const AnimationStudioPage: React.FC = () => {
   const voiceCharacter = useVoiceInput((spoken) => {
     setCharacterDescription((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
   });
-  const [selectedSampleId, setSelectedSampleId] = useState(SAMPLE_ANIMATION_CHARACTERS[0].id);
+  const [selectedSampleId, setSelectedSampleId] = useState(HERO_VIDEO_OPTIONS[0].id);
   const [charUploadUrl, setCharUploadUrl] = useState<string | undefined>(undefined);
   const [artStyle, setArtStyle] = useState<ArtStyle>('3D Cartoon');
   const [motion, setMotion] = useState<AnimationMotion>('Talk & smile');
@@ -131,8 +131,14 @@ export const AnimationStudioPage: React.FC = () => {
   const stopAudioRef = useRef<(() => void) | null>(null);
 
   const activeSample =
-    SAMPLE_ANIMATION_CHARACTERS.find((c) => c.id === selectedSampleId) || SAMPLE_ANIMATION_CHARACTERS[0];
-  const activeCharName = charUploadUrl ? 'Custom Hero' : activeSample.name;
+    HERO_VIDEO_OPTIONS.find((c) => c.id === selectedSampleId) || HERO_VIDEO_OPTIONS[0];
+  const activeCharName = activeSample.name;
+  // Hero flow (3 Dec): uploaded photo + one of only four hero options.
+  // The prompt must keep the uploaded person's face/likeness and dress
+  // them as the selected hero in the 8-second video.
+  const heroPromptLine = charUploadUrl
+    ? `Keep the exact same face, likeness, age and identity of the person in the uploaded picture. Dress that same person as ${activeSample.name}, wearing ${activeSample.costume}. Do not change their face. No logo, no watermark, no text anywhere in the video.`
+    : `The main character is dressed as ${activeSample.name}, wearing ${activeSample.costume}. No logo, no watermark, no text anywhere in the video.`;
 
   useEffect(() => {
     if (editingProjectId) {
@@ -255,9 +261,7 @@ export const AnimationStudioPage: React.FC = () => {
     // own story (prompt), their creativity (character description)
     // and the selected template's theme.
     const templateLine = selectedTemplate ? ` Follow the ${selectedTemplate} theme and style.` : '';
-    const charactersLine = characterDescription.trim()
-      ? ` Characters the user wants: ${characterDescription.trim()}.`
-      : '';
+    const charactersLine = ` ${heroPromptLine}${characterDescription.trim() ? ` Characters the user wants: ${characterDescription.trim()}.` : ''}`;
     const combinedIdea = `${ideaText}${templateLine}${charactersLine}`;
     setUnderstanding(true);
     const remote = await fetchRemoteStory({
@@ -269,9 +273,7 @@ export const AnimationStudioPage: React.FC = () => {
       pages: count,
       language: 'English',
       hero: activeCharName,
-      character:
-        pictureNotes?.character ||
-        (charUploadUrl ? '' : `${activeSample.name}, a ${activeSample.kind}, ${activeSample.colors}`),
+      character: `${heroPromptLine}${pictureNotes?.character ? ` ${pictureNotes.character}` : ''}`,
       picture: pictureNotes?.description || '',
     });
     setUnderstanding(false);
@@ -288,7 +290,7 @@ export const AnimationStudioPage: React.FC = () => {
         title: pageTitleFromText(p.text, idx + 1),
         dialogue: p.dialogue || '',
         narration: p.text,
-        visualPrompt: `${artStyle}, same character ${activeCharName} throughout. ${p.imagePrompt} ${p.videoPrompt}`.trim(),
+        visualPrompt: `${artStyle}, ${heroPromptLine} Same character throughout. ${p.imagePrompt} ${p.videoPrompt}`.trim(),
         durationSec: perScene,
         motion,
         seed: (idx + 1) * 131 + activeCharName.length * 17,
@@ -442,7 +444,7 @@ export const AnimationStudioPage: React.FC = () => {
 
   const handleRealVideo = async () => {
     if (rvBusy || scenes.length === 0) return;
-    const clipScenes = scenes.slice(0, 8);
+    const clipScenes = charUploadUrl ? scenes.slice(0, 1) : scenes.slice(0, 8);
     rvCancelRef.current = false;
     setRvBusy(true);
     setRvStatus('Starting real video…');
@@ -452,7 +454,7 @@ export const AnimationStudioPage: React.FC = () => {
     setRvJoinFailed(false);
 
     const clipPrompt = (sc: AnimationScene) =>
-      `${artStyle} children's animation, same character ${activeCharName} throughout. ${sc.visualPrompt} The character says aloud: "${sc.dialogue}". ${sc.narration}`.slice(0, 1150);
+      `${artStyle} children's animation. ${heroPromptLine} ${sc.visualPrompt} The character says aloud: "${sc.dialogue}". ${sc.narration}`.slice(0, 1150);
 
     const urls: string[] = [];
     for (let i = 0; i < clipScenes.length; i++) {
@@ -619,23 +621,58 @@ export const AnimationStudioPage: React.FC = () => {
 
           {/* 2 — Characters: picture + name at a glance, plus your own */}
           <div className="field-group">
+            <PictureIdeaDropZone
+              label="1. Upload your photo — your face is kept"
+              picture={animPicture}
+              status={animPictureStatus}
+              onReading={() => setAnimPictureStatus('reading')}
+              onPictureReady={(pic, notes) => {
+                setAnimPicture(pic);
+                setCharUploadUrl(pic.dataUrl);
+                if (!notes) {
+                  setPictureNotes(null);
+                  setAnimPictureStatus('fallback');
+                  pushToast({
+                    type: 'info',
+                    title: 'Photo ready',
+                    description: 'Now choose one hero below — your face will be kept and dressed as that hero.',
+                  });
+                  return;
+                }
+                setPictureNotes(notes);
+                // Fill the prompt from the picture only when the user
+                // has not typed their own instruction yet — a typed
+                // instruction ("turn this into Superman") must win.
+                setPrompt((prev) =>
+                  prev.trim() === '' || prev.trim() === DEFAULT_ANIM_PROMPT ? notes.idea : prev
+                );
+                setAnimPictureStatus('ready');
+                pushToast({
+                  type: 'success',
+                  title: 'Picture understood',
+                  description: 'Now choose one hero below, then tap Generate Storyboard.',
+                });
+              }}
+              onReadFailed={() => setAnimPictureStatus('idle')}
+              onInvalid={(t, d) => pushToast({ type: 'error', title: t, description: d })}
+              onRemove={() => {
+                setAnimPicture(null);
+                setPictureNotes(null);
+                setAnimPictureStatus('idle');
+                setCharUploadUrl(undefined);
+              }}
+            />
             <div className="field-label">
-              <span>Character — tap to choose</span>
+              <span>2. Choose your hero — only 4 options</span>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.5rem' }}>
-              {SAMPLE_ANIMATION_CHARACTERS.map((sc) => {
-                const selected = !charUploadUrl && selectedSampleId === sc.id;
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.5rem' }}>
+              {HERO_VIDEO_OPTIONS.map((sc) => {
+                const selected = selectedSampleId === sc.id;
                 return (
                   <button
                     key={sc.id}
                     type="button"
-                    onClick={() => {
-                      setCharUploadUrl(undefined);
-                      setAnimPicture(null);
-                      setPictureNotes(null);
-                      setAnimPictureStatus('idle');
-                      setSelectedSampleId(sc.id);
-                    }}
+                    onClick={() => setSelectedSampleId(sc.id)}
                     style={{
                       padding: '0.45rem',
                       borderRadius: 'var(--radius-md)',
@@ -650,7 +687,7 @@ export const AnimationStudioPage: React.FC = () => {
                   >
                     <img
                       src={generateIllustrationSvg({
-                        prompt: `${sc.name}, ${sc.kind}, ${sc.colors}`,
+                        prompt: `${sc.name}, wearing ${sc.costume}`,
                         style: artStyle,
                         seed: sc.id.length * 37 + sc.name.length * 11,
                         label: sc.name,
@@ -697,47 +734,6 @@ export const AnimationStudioPage: React.FC = () => {
                 </p>
               )}
             </div>
-            <PictureIdeaDropZone
-              label="Or upload your own character"
-              picture={animPicture}
-              status={animPictureStatus}
-              onReading={() => setAnimPictureStatus('reading')}
-              onPictureReady={(pic, notes) => {
-                setAnimPicture(pic);
-                setCharUploadUrl(pic.dataUrl);
-                if (!notes) {
-                  setPictureNotes(null);
-                  setAnimPictureStatus('fallback');
-                  pushToast({
-                    type: 'info',
-                    title: 'Using your picture as the hero',
-                    description: 'The storyboard will follow this picture.',
-                  });
-                  return;
-                }
-                setPictureNotes(notes);
-                // Fill the prompt from the picture only when the user
-                // has not typed their own instruction yet — a typed
-                // instruction ("turn this into Superman") must win.
-                setPrompt((prev) =>
-                  prev.trim() === '' || prev.trim() === DEFAULT_ANIM_PROMPT ? notes.idea : prev
-                );
-                setAnimPictureStatus('ready');
-                pushToast({
-                  type: 'success',
-                  title: 'Picture understood',
-                  description: `Story idea filled in · style: ${notes.style}. Tap Generate Storyboard when ready.`,
-                });
-              }}
-              onReadFailed={() => setAnimPictureStatus('idle')}
-              onInvalid={(t, d) => pushToast({ type: 'error', title: t, description: d })}
-              onRemove={() => {
-                setAnimPicture(null);
-                setPictureNotes(null);
-                setAnimPictureStatus('idle');
-                setCharUploadUrl(undefined);
-              }}
-            />
           </div>
 
           {/* 3 — Style: dropdown below the picture area */}
@@ -993,9 +989,9 @@ export const AnimationStudioPage: React.FC = () => {
               <span className="badge badge-primary">Video Service</span>
             </div>
             <p style={{ fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
-              Each scene becomes a real 8-second moving clip with the character speaking its dialogue, then all
-              clips are joined into one film. The service needs credits to run — if it is not available right
-              now, the renderer above still works. Nothing to connect, no key to paste.
+              With your photo uploaded, this makes one 8-second video: your face is kept, dressed as the hero
+              you chose above. Without a photo, each scene becomes an 8-second clip and they are joined into
+              one film. The service needs credits to run.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
               <button
@@ -1005,7 +1001,7 @@ export const AnimationStudioPage: React.FC = () => {
                 disabled={rvBusy || scenes.length === 0}
               >
                 <Video size={15} />
-                {rvBusy ? 'Generating real video…' : 'Generate Real Video'}
+                {rvBusy ? 'Generating real video…' : charUploadUrl ? `Generate 8-Second ${activeSample.name} Video` : 'Generate Real Video'}
               </button>
               {rvBusy && (
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => { rvCancelRef.current = true; }}>
