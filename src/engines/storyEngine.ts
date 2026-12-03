@@ -33,7 +33,7 @@ const LANG_PREFIX: Record<string, { chapterWord: string; opening: string; closin
 };
 
 function cleanHero(name: string): string {
-  return name.trim() || 'Luna';
+  return name.trim() || 'Superman';
 }
 
 function summarizeIdea(idea: string, hero: string, genre: StoryGenre): string {
@@ -120,7 +120,7 @@ export function generateStoryChapters(input: StoryGenInput): StoryChapter[] {
 export function generatePictureBookPages(
   input: StoryGenInput & { style: ArtStyle; character?: CharacterBible | null; manuscript?: string }
 ): BookPageItem[] {
-  const hero = cleanHero(input.heroName || input.character?.name || 'Luna');
+  const hero = cleanHero(input.heroName || input.character?.name || 'Superman');
   const count = Math.max(4, Math.min(12, input.count));
   const manuscriptParagraphs = (input.manuscript || '')
     .split(/\n\s*\n/)
@@ -240,17 +240,17 @@ export function generateComicPanels(params: {
   count: number;
   heroName?: string;
 }): ComicPanel[] {
-  const hero = cleanHero(params.heroName || 'Bolt & Pip');
-  const idea = params.idea.trim() || 'Bolt and Pip build a kite that flies to the clouds';
+  const hero = cleanHero(params.heroName || 'Superman');
+  const idea = params.idea.trim() || 'Superman builds a kite that flies to the clouds';
   const count = Math.max(3, Math.min(8, params.count));
 
   const templatePanels = [
-    { speaker: 'Bolt', dialogue: `Okay Pip, let's check our blueprints for: "${idea.slice(0, 42)}"!`, sfx: 'SKETCH!', caption: 'Morning in the backyard workshop' },
-    { speaker: 'Pip', dialogue: 'Woof! Look at these bright ribbons — ready for launch?', sfx: 'ZOOM!', caption: 'Gathering colorful materials' },
-    { speaker: 'Bolt', dialogue: 'Hold tight! The afternoon breeze is lifting us right up!', sfx: 'WHOOSH!', caption: 'A sudden gust arrives' },
-    { speaker: 'Pip', dialogue: 'Whoa! We can see the whole rainbow valley from here!', sfx: 'SPARKLE!', caption: 'Soaring above the meadow' },
-    { speaker: 'Bolt', dialogue: 'Steer left around that fluffy cotton cloud!', sfx: 'SWISH!', caption: 'Sky-high teamwork' },
-    { speaker: 'Pip', dialogue: 'Best adventure ever! Same time tomorrow?', sfx: 'HOORAY!', caption: 'Soft landing back home' },
+    { speaker: hero, dialogue: `Okay friend, let's check our blueprints for: "${idea.slice(0, 42)}"!`, sfx: 'SKETCH!', caption: 'Morning in the backyard workshop' },
+    { speaker: 'Friend', dialogue: 'Look at these bright ribbons — ready for launch?', sfx: 'ZOOM!', caption: 'Gathering colorful materials' },
+    { speaker: hero, dialogue: 'Hold tight! The afternoon breeze is lifting us right up!', sfx: 'WHOOSH!', caption: 'A sudden gust arrives' },
+    { speaker: 'Friend', dialogue: 'Whoa! We can see the whole rainbow valley from here!', sfx: 'SPARKLE!', caption: 'Soaring above the meadow' },
+    { speaker: hero, dialogue: 'Steer left around that fluffy cotton cloud!', sfx: 'SWISH!', caption: 'Sky-high teamwork' },
+    { speaker: 'Friend', dialogue: 'Best adventure ever! Same time tomorrow?', sfx: 'HOORAY!', caption: 'Soft landing back home' },
   ];
 
   return Array.from({ length: count }).map((_, i) => {

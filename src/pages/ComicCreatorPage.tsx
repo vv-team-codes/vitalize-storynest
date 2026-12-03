@@ -15,7 +15,7 @@ export const ComicCreatorPage: React.FC = () => {
   const { projects, editingProjectId, saveProject, logGenerationJob, pushToast, settings } = useEkiddy();
 
   const [projectId, setProjectId] = useState(() => `comic-${Date.now()}`);
-  const [idea, setIdea] = useState('Bolt and Pip build a kite that flies to the clouds');
+  const [idea, setIdea] = useState('Superman builds a kite that flies to the clouds');
   // Speak the idea: the mic fills the idea field with the spoken
   // words, exactly like typed text. Hidden when the browser has no
   // speech recognition. The spoken idea goes to generation, which
@@ -128,7 +128,7 @@ export const ComicCreatorPage: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                onClick={() => setIdea('Luna and Max open a moonlight bakery for sleepy dragons')}
+                onClick={() => setIdea('Batman opens a moonlight bakery for sleepy dragons')}
               >
                 <Dice5 size={14} />
                 Random
@@ -179,7 +179,7 @@ export const ComicCreatorPage: React.FC = () => {
               // Fill the idea from the picture only when the user has
               // not typed their own idea yet — a typed idea must win.
               setIdea((prev) =>
-                prev.trim() === '' || prev.trim() === 'Bolt and Pip build a kite that flies to the clouds'
+                prev.trim() === '' || prev.trim() === 'Superman builds a kite that flies to the clouds'
                   ? notes.idea
                   : prev
               );

@@ -93,7 +93,7 @@ export const BookStudioPage: React.FC = () => {
   } = useEkiddy();
 
   const [projectId, setProjectId] = useState<string>(() => `book-${Date.now()}`);
-  const [title, setTitle] = useState('Luna and the Starlight Lantern');
+  const [title, setTitle] = useState('Batman and the Starlight Lantern');
   const [idea, setIdea] = useState(SUGGESTED_IDEAS[0]);
   const [manuscript, setManuscript] = useState('');
   // Speak the idea: the mic fills this field with the spoken words,
@@ -107,7 +107,7 @@ export const BookStudioPage: React.FC = () => {
   const [language, setLanguage] = useState('English');
   const [pagesCount, setPagesCount] = useState(6);
   const [artStyle, setArtStyle] = useState<ArtStyle>('Storybook Illustration');
-  const [heroName, setHeroName] = useState('Luna');
+  const [heroName, setHeroName] = useState('Batman');
   const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
 
   const [pages, setPages] = useState<BookPageItem[]>([]);
@@ -118,18 +118,18 @@ export const BookStudioPage: React.FC = () => {
   const [bookFont, setBookFont] = useState<BookFont>('Georgia, serif');
   const [sharedToLibrary, setSharedToLibrary] = useState(false);
 
-  const [selectedCharId, setSelectedCharId] = useState<string>(characters[0]?.id || 'char-luna');
+  const [selectedCharId, setSelectedCharId] = useState<string>(characters[0]?.id || 'hero-superman');
   const [charDraft, setCharDraft] = useState<CharacterBible>(
     characters[0] || {
-      id: 'char-luna',
-      name: 'Luna',
-      kind: 'Moon Rabbit',
-      face: 'big brown eyes, round cheeks, gentle smile',
-      hair: 'soft white fur, long ears with pink insides',
-      outfit: 'sky-blue hooded cloak with a small yellow star',
-      colors: 'white, sky blue, soft yellow',
-      accessories: 'tiny glowing lantern, yellow flower behind one ear',
-      expression: 'kind, curious',
+      id: 'hero-batman',
+      name: 'Batman',
+      kind: 'Night-time detective superhero',
+      face: 'calm, determined eyes under a pointed-ear cowl',
+      hair: 'covered by a dark cowl',
+      outfit: 'dark grey and black superhero suit with a flowing cape and yellow belt',
+      colors: 'dark grey, black, yellow',
+      accessories: 'utility belt and flowing cape',
+      expression: 'calm, clever',
     }
   );
 
@@ -316,7 +316,7 @@ export const BookStudioPage: React.FC = () => {
     // A described picture seeds the story: its Character Bible
     // keeps the dropped character in every scene prompt, and its
     // description keeps the story following the picture.
-    const hero = heroName.trim() || charDraft.name || 'Luna';
+    const hero = heroName.trim() || charDraft.name || 'Batman';
     const bible = pictureNotes?.character || characterBibleLine(charDraft);
     const remote = manuscript.trim()
       ? null
@@ -1445,7 +1445,7 @@ export const BookStudioPage: React.FC = () => {
                   style={{ minHeight: 82 }}
                   value={idea}
                   onChange={(e) => setIdea(e.target.value)}
-                  placeholder="Describe your picture book — e.g. Luna finds a glowing lantern, or turn this picture into Superman"
+                  placeholder="Describe your picture book — e.g. Batman finds a glowing lantern, or turn this picture into Superman"
                 />
                 {voiceIdea.listening && (
                   <p style={{ fontSize: '0.85rem', margin: 0 }}>Listening… speak your idea, then tap Stop.</p>

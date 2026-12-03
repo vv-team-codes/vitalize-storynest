@@ -129,8 +129,8 @@ export async function fetchRemoteStory(input: StoryBrainInput): Promise<RemoteSt
           storyType: input.storyType,
           pages: pageCount,
           language: input.language || 'English',
-          hero: input.hero || 'Luna',
-          character: input.character || '',
+          hero: input.hero || 'Superman',
+          character: [input.character || '', 'Only named characters allowed: Superman, Spider-Man, Iron Man, Batman, and any name the user typed in the idea. Every other character stays unnamed (a friend, a grandma, a puppy).'].filter(Boolean).join(' '),
           picture: input.picture || '',
         }),
         signal: controller.signal,
@@ -164,7 +164,7 @@ export function characterBibleLine(c: CharacterBible | null | undefined): string
   return line ? `${line}. SAME character in every scene — do not change face, hair, outfit or colours.` : '';
 }
 
-// A short readable title from a page's text ("Luna Finds a Glowing
+// A short readable title from a page's text ("Superman Finds a Glowing
 // Trail"), so pages from the story service still get a proper title.
 export function pageTitleFromText(text: string, pageNumber: number): string {
   const firstSentence = text.split(/[.!?]/)[0] || text;

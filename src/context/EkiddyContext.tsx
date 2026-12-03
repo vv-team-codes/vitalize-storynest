@@ -72,12 +72,23 @@ function loadInitialState(): PersistedState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    // One-time cleanup (3 Dec 2026): only the four heroes are named
+    // on the site now. Drop the old seeded sample books/characters
+    // from saved state (they re-seed in hero form); projects and
+    // characters the user made themselves are untouched.
+    const OLD_SAMPLE_IDS = new Set(['sample-book-lantern', 'sample-book-pip']);
+    const OLD_CHARACTER_IDS = new Set([
+      'char-luna', 'sample-max', 'sample-lily', 'sample-pip',
+      'sample-luna', 'sample-zara', 'sample-milo',
+    ]);
+    const keptCharacters = Array.isArray(parsed.characters)
+      ? parsed.characters.filter((c) => c && !OLD_CHARACTER_IDS.has(c.id))
+      : [];
     return {
-      projects: Array.isArray(parsed.projects) ? parsed.projects : DEFAULT_STATE.projects,
-      characters:
-        Array.isArray(parsed.characters) && parsed.characters.length > 0
-          ? parsed.characters
-          : DEFAULT_STATE.characters,
+      projects: Array.isArray(parsed.projects)
+        ? parsed.projects.filter((pr) => pr && !OLD_SAMPLE_IDS.has(pr.id))
+        : DEFAULT_STATE.projects,
+      characters: keptCharacters.length > 0 ? keptCharacters : DEFAULT_STATE.characters,
       jobs: Array.isArray(parsed.jobs) ? parsed.jobs : DEFAULT_STATE.jobs,
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : DEFAULT_STATE.notifications,
       // Only a real Google sign-in survives a reload. Any stored

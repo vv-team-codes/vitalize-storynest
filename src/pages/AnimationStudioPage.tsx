@@ -51,7 +51,7 @@ export const AnimationStudioPage: React.FC = () => {
   const [projectId, setProjectId] = useState(() => `anim-${Date.now()}`);
   // The title, topic and wish-list details are worked out by the
   // brain from the prompt — the user never fills separate fields.
-  const [title, setTitle] = useState('Max & Pip’s Rainbow Treehouse');
+  const [title, setTitle] = useState('Superman’s Rainbow Treehouse');
   const [topic, setTopic] = useState('Kindness and sharing in the Whispering Woods');
   const [wishes, setWishes] = useState('Warm golden sunset, glowing lanterns, playful bounces');
   // One free-form prompt box: the user types or speaks it, and the

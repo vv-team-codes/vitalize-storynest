@@ -33,9 +33,12 @@ export interface NarrationCallbacks {
 // Map a character name to its voice. Unknown names get the narrator.
 export function voiceForCharacter(name: string): NarrationVoice {
   const n = (name || '').toLowerCase();
-  if (n.includes('luna')) return 'luna';
-  if (n.includes('max')) return 'max';
-  if (n.includes('pip')) return 'pip';
+  // The four heroes map onto the service's existing internal voice
+  // keys (never shown to users; renaming them would break the
+  // server endpoint contract).
+  if (n.includes('batman')) return 'luna';
+  if (n.includes('superman') || n.includes('iron man')) return 'max';
+  if (n.includes('spider')) return 'pip';
   return 'narrator';
 }
 

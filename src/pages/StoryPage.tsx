@@ -40,7 +40,7 @@ export const StoryPage: React.FC = () => {
   } = useEkiddy();
 
   const [projectId, setProjectId] = useState<string>(() => `story-${Date.now()}`);
-  const [title, setTitle] = useState('Luna’s Moonlight Adventure');
+  const [title, setTitle] = useState('Batman’s Moonlight Adventure');
   const [idea, setIdea] = useState(SUGGESTED_IDEAS[0]);
   // Speak the idea: the mic fills this field with the spoken words,
   // exactly like typed text. Hidden entirely when the browser has
@@ -52,7 +52,7 @@ export const StoryPage: React.FC = () => {
   const [genre, setGenre] = useState<StoryGenre>('Fairy Tale');
   const [language, setLanguage] = useState('English');
   const [chaptersCount, setChaptersCount] = useState(5);
-  const [heroName, setHeroName] = useState('Luna');
+  const [heroName, setHeroName] = useState('Batman');
   const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
   const [chapters, setChapters] = useState<StoryChapter[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -175,7 +175,7 @@ export const StoryPage: React.FC = () => {
         heroName,
       });
       usedProvider = 'Story Engine';
-      nextTitle = `${heroName.trim() || 'Luna'} — ${genre} Tale`;
+      nextTitle = `${heroName.trim() || 'Batman'} — ${genre} Tale`;
     }
 
     setTitle(nextTitle);
@@ -457,7 +457,7 @@ export const StoryPage: React.FC = () => {
             className="input"
             value={heroName}
             onChange={(e) => setHeroName(e.target.value)}
-            placeholder="Luna"
+            placeholder="Batman"
           />
         </div>
 
