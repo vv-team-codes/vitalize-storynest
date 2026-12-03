@@ -570,3 +570,17 @@
   border: 1.5px dashed var(--color-border-strong);
   background: color-mix(in srgb, var(--color-surface) 75%, var(--color-bg));
 }
+
+/* Processing spinner (video generation) */
+.ekiddy-spinner {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  border: 3px solid var(--color-border);
+  border-top-color: var(--color-primary);
+  animation: ekiddy-spin 0.8s linear infinite;
+}
+@keyframes ekiddy-spin {
+  to { transform: rotate(360deg); }
+}

@@ -17,7 +17,7 @@ import { EmptyState } from '../components/common/EmptyState';
 import { HeroPicker } from '../components/common/HeroPicker';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
-import { ANIMATION_MOTIONS, ART_STYLES, HERO_VIDEO_OPTIONS, STORY_GENRES, pickRandomIdea } from '../data/presets';
+import { HERO_VIDEO_IDEAS, HERO_VIDEO_OPTIONS, STORY_GENRES } from '../data/presets';
 import {
   drawAnimationFrame,
   getCanvasDimensions,
@@ -56,8 +56,7 @@ export const AnimationStudioPage: React.FC = () => {
   const [wishes, setWishes] = useState('Warm golden sunset, glowing lanterns, playful bounces');
   // One free-form prompt box: the user types or speaks it, and the
   // brain reads it and understands it by itself.
-  const DEFAULT_ANIM_PROMPT = 'Kindness and sharing in the Whispering Woods';
-  const [prompt, setPrompt] = useState(DEFAULT_ANIM_PROMPT);
+  const [prompt, setPrompt] = useState('');
   const [plan, setPlan] = useState<{ title: string; topic: string; wishes: string } | null>(null);
   const [understanding, setUnderstanding] = useState(false);
   // Dropped reference picture: the brain reads it together with the
@@ -75,19 +74,10 @@ export const AnimationStudioPage: React.FC = () => {
   // Template/theme the user picked — stored in the project, and
   // combined with the prompt at generation time.
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
-  // What characters the user wants, typed or spoken. After a template
-  // is picked the flow asks for this, with the mic open to speak it.
-  const [characterDescription, setCharacterDescription] = useState('');
-  const charDescRef = useRef<HTMLDivElement | null>(null);
-  const voiceCharacter = useVoiceInput((spoken) => {
-    setCharacterDescription((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
-  });
   const [selectedSampleId, setSelectedSampleId] = useState(HERO_VIDEO_OPTIONS[0].id);
   const [charUploadUrl, setCharUploadUrl] = useState<string | undefined>(undefined);
   const [artStyle, setArtStyle] = useState<ArtStyle>('3D Cartoon');
   const [motion, setMotion] = useState<AnimationMotion>('Talk & smile');
-  const [scenesCount, setScenesCount] = useState(6);
-  const [oneMinFilm, setOneMinFilm] = useState(true);
   const [durationLabel, setDurationLabel] = useState('1 min');
   const [ratio, setRatio] = useState<AspectRatio>('16:9');
   const [quality, setQuality] = useState<VideoQuality>('720p');
@@ -117,6 +107,10 @@ export const AnimationStudioPage: React.FC = () => {
   const [rvJoinedExt, setRvJoinedExt] = useState('webm');
   const [rvJoinFailed, setRvJoinFailed] = useState(false);
   const rvCancelRef = useRef(false);
+  // After a storyboard is created, ask before generating the video.
+  const [showVideoAsk, setShowVideoAsk] = useState(false);
+  // Random ideas cycle through the chosen hero's ten, one per tap.
+  const randomIdeaIdxRef = useRef<Record<string, number>>({});
 
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -148,7 +142,6 @@ export const AnimationStudioPage: React.FC = () => {
         if (found.sampleCharacterId) setSelectedSampleId(found.sampleCharacterId);
         if (found.genre) setSelectedTemplate(found.genre);
         if (found.template) setSelectedTemplate(found.template);
-        if (found.characterDescription) setCharacterDescription(found.characterDescription);
         if (found.characterUploadDataUrl) {
           setCharUploadUrl(found.characterUploadDataUrl);
           setAnimPicture({ name: 'Your picture', dataUrl: found.characterUploadDataUrl });
@@ -229,7 +222,6 @@ export const AnimationStudioPage: React.FC = () => {
   }, [isPlaying, activeSceneIdx]);
 
   const parseDurationSec = (): number => {
-    if (oneMinFilm) return 60;
     if (durationLabel === '15s') return 15;
     if (durationLabel === '30s') return 30;
     if (durationLabel === '1.5 min') return 90;
@@ -246,15 +238,20 @@ export const AnimationStudioPage: React.FC = () => {
   // Any brain failure falls back silently to the built-in
   // storyboard, which uses the prompt as-is.
   const handleGenerateStoryboard = async () => {
-    const count = oneMinFilm ? 6 : scenesCount;
     const totalSec = parseDurationSec();
+    const count = Math.max(1, Math.round(totalSec / 8));
     const perScene = Math.max(4, Math.round(totalSec / count));
-    const ideaText = prompt.trim() || 'A kind adventure in the Whispering Woods';
-    // The final video is built from all three together: the user's
-    // own story (prompt), their creativity (character description)
-    // and the selected template's theme.
+    if (!prompt.trim() && !pictureNotes) {
+      pushToast({
+        type: 'info',
+        title: 'Add a prompt first',
+        description: 'Type or speak a prompt, or tap Random for a hero idea.',
+      });
+      return;
+    }
+    const ideaText = prompt.trim() || pictureNotes?.idea || 'A kind adventure';
     const templateLine = selectedTemplate ? ` Follow the ${selectedTemplate} theme and style.` : '';
-    const charactersLine = ` ${heroPromptLine}${characterDescription.trim() ? ` Characters the user wants: ${characterDescription.trim()}.` : ''}`;
+    const charactersLine = ` ${heroPromptLine}`;
     const combinedIdea = `${ideaText}${templateLine}${charactersLine}`;
     setUnderstanding(true);
     const remote = await fetchRemoteStory({
@@ -291,6 +288,7 @@ export const AnimationStudioPage: React.FC = () => {
       setScenes(nextScenes);
       setActiveSceneIdx(0);
       setRenderedVideoUrl(null);
+      setShowVideoAsk(true);
       logGenerationJob({
         type: 'animation',
         title: nextTitle,
@@ -335,8 +333,7 @@ export const AnimationStudioPage: React.FC = () => {
   };
 
   // Pick a video template: the theme + starter idea fill the prompt
-  // box, the choice is kept for the project, and the flow moves to
-  // the characters — the user describes them by speaking or typing.
+  // box and the choice is kept for the project.
   const handleTemplatePick = (tpl: (typeof STORY_GENRES)[number]) => {
     setPrompt(tpl.starterIdea);
     setSelectedTemplate(tpl.genre);
@@ -344,9 +341,8 @@ export const AnimationStudioPage: React.FC = () => {
     pushToast({
       type: 'success',
       title: `${tpl.genre} template chosen`,
-      description: 'Prompt filled in — now describe your characters below, then tap Generate Storyboard.',
+      description: 'Prompt filled in — now tap Generate Storyboard.',
     });
-    charDescRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const saveAnimProject = (overrideScenes = scenes) => {
@@ -364,7 +360,7 @@ export const AnimationStudioPage: React.FC = () => {
       artStyle,
       genre: (selectedTemplate as StoryGenre) || existing?.genre,
       template: selectedTemplate || existing?.template,
-      characterDescription: characterDescription.trim() || existing?.characterDescription,
+      characterDescription: existing?.characterDescription,
       aspectRatio: ratio,
       quality,
       motion,
@@ -437,8 +433,9 @@ export const AnimationStudioPage: React.FC = () => {
 
   const handleRealVideo = async () => {
     if (rvBusy || scenes.length === 0) return;
-    const clipScenes = charUploadUrl ? scenes.slice(0, 1) : scenes.slice(0, 8);
+    const clipScenes = charUploadUrl ? scenes.slice(0, 1) : scenes.slice(0, Math.max(1, Math.round(parseDurationSec() / 8)));
     rvCancelRef.current = false;
+    setShowVideoAsk(false);
     setRvBusy(true);
     setRvStatus('Starting real video…');
     setRvPct(0);
@@ -521,6 +518,16 @@ export const AnimationStudioPage: React.FC = () => {
     pushToast({ type: 'success', title: 'Real video ready!', description: 'One joined film with spoken dialogue.' });
   };
 
+  const handleRandomIdea = () => {
+    const ideas = HERO_VIDEO_IDEAS[activeSample.id] || [];
+    if (ideas.length === 0) return;
+    let idx = randomIdeaIdxRef.current[activeSample.id] ?? Math.floor(Math.random() * ideas.length);
+    if (ideas[idx] === prompt) idx = (idx + 1) % ideas.length;
+    setPrompt(ideas[idx]);
+    randomIdeaIdxRef.current[activeSample.id] = (idx + 1) % ideas.length;
+    setPlan(null);
+  };
+
   const handleCopyPrompts = () => {
     const text = scenes.map((s) => `Scene ${s.index}: ${s.visualPrompt}`).join('\n');
     navigator.clipboard?.writeText(text);
@@ -537,18 +544,65 @@ export const AnimationStudioPage: React.FC = () => {
             <h2 className="section-title">⚡ Quick Video & Storyboard</h2>
           </div>
 
-          {/* 1 — One free-form prompt box (type or speak). The brain
-              works out the title, topic and wish-list details. */}
+          {/* 1 — Character first: only the four heroes */}
+          <HeroPicker
+            label="1. Choose your hero — only 4 options"
+            selectedId={selectedSampleId}
+            onPick={(hero) => setSelectedSampleId(hero.id)}
+          />
+
+          {/* 2 — Your photo: the face is kept and dressed as the hero */}
+          <PictureIdeaDropZone
+            label="2. Upload your photo — your face is kept"
+            picture={animPicture}
+            status={animPictureStatus}
+            onReading={() => setAnimPictureStatus('reading')}
+            onPictureReady={(pic, notes) => {
+              setAnimPicture(pic);
+              setCharUploadUrl(pic.dataUrl);
+              if (!notes) {
+                setPictureNotes(null);
+                setAnimPictureStatus('fallback');
+                pushToast({
+                  type: 'info',
+                  title: 'Photo ready',
+                  description: 'Now write a prompt or tap Random, then Generate Storyboard.',
+                });
+                return;
+              }
+              setPictureNotes(notes);
+              // Fill the prompt from the picture only when the user
+              // has not typed their own instruction yet.
+              setPrompt((prev) => (prev.trim() === '' ? notes.idea : prev));
+              setAnimPictureStatus('ready');
+              pushToast({
+                type: 'success',
+                title: 'Picture understood',
+                description: 'Now write a prompt or tap Random, then Generate Storyboard.',
+              });
+            }}
+            onReadFailed={() => setAnimPictureStatus('idle')}
+            onInvalid={(t, d) => pushToast({ type: 'error', title: t, description: d })}
+            onRemove={() => {
+              setAnimPicture(null);
+              setPictureNotes(null);
+              setAnimPictureStatus('idle');
+              setCharUploadUrl(undefined);
+            }}
+          />
+
+          {/* 3 — Prompt box (type or speak) with Random beside it.
+              Random cycles the chosen hero's ten ready-made ideas. */}
           <div className="field-group">
             <div className="field-label">
-              <span>Video prompt — type or speak</span>
+              <span>3. Video prompt — type or speak</span>
               <div style={{ display: 'flex', gap: '0.25rem' }}>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  title="Random idea — tap again for another one"
+                  title={`Random ${activeSample.name} idea — tap again for another one`}
                   aria-label="Random idea"
-                  onClick={() => setPrompt(pickRandomIdea(prompt))}
+                  onClick={handleRandomIdea}
                 >
                   <Dice5 size={13} />
                   Random
@@ -572,7 +626,7 @@ export const AnimationStudioPage: React.FC = () => {
               style={{ minHeight: 84 }}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Describe your video — e.g. Max and Pip find a singing waterfall, or turn this picture into Superman"
+              placeholder={`Describe your ${activeSample.name} video, or tap Random for an idea`}
             />
             {voicePrompt.listening && (
               <p style={{ fontSize: '0.85rem', margin: 0 }}>Listening… speak your prompt, then tap Stop.</p>
@@ -607,132 +661,13 @@ export const AnimationStudioPage: React.FC = () => {
               </div>
             ) : (
               <p className="field-hint">
-                Tap Generate Storyboard — the brain will work out the video title and topic from your prompt.
+                Tap Generate Storyboard — the storyboard with images and dialogues is created for your hero and prompt.
               </p>
             )}
           </div>
 
-          {/* 2 — Characters: picture + name at a glance, plus your own */}
-          <div className="field-group">
-            <PictureIdeaDropZone
-              label="1. Upload your photo — your face is kept"
-              picture={animPicture}
-              status={animPictureStatus}
-              onReading={() => setAnimPictureStatus('reading')}
-              onPictureReady={(pic, notes) => {
-                setAnimPicture(pic);
-                setCharUploadUrl(pic.dataUrl);
-                if (!notes) {
-                  setPictureNotes(null);
-                  setAnimPictureStatus('fallback');
-                  pushToast({
-                    type: 'info',
-                    title: 'Photo ready',
-                    description: 'Now choose one hero below — your face will be kept and dressed as that hero.',
-                  });
-                  return;
-                }
-                setPictureNotes(notes);
-                // Fill the prompt from the picture only when the user
-                // has not typed their own instruction yet — a typed
-                // instruction ("turn this into Superman") must win.
-                setPrompt((prev) =>
-                  prev.trim() === '' || prev.trim() === DEFAULT_ANIM_PROMPT ? notes.idea : prev
-                );
-                setAnimPictureStatus('ready');
-                pushToast({
-                  type: 'success',
-                  title: 'Picture understood',
-                  description: 'Now choose one hero below, then tap Generate Storyboard.',
-                });
-              }}
-              onReadFailed={() => setAnimPictureStatus('idle')}
-              onInvalid={(t, d) => pushToast({ type: 'error', title: t, description: d })}
-              onRemove={() => {
-                setAnimPicture(null);
-                setPictureNotes(null);
-                setAnimPictureStatus('idle');
-                setCharUploadUrl(undefined);
-              }}
-            />
-            <HeroPicker
-              label="2. Choose your hero — only 4 options"
-              selectedId={selectedSampleId}
-              onPick={(hero) => setSelectedSampleId(hero.id)}
-            />
-            <div ref={charDescRef} style={{ marginTop: '0.6rem' }}>
-              <div className="field-label">
-                <span>Describe your characters</span>
-                {voiceCharacter.supported && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    title={voiceCharacter.listening ? 'Stop listening' : 'Speak your characters'}
-                    aria-label={voiceCharacter.listening ? 'Stop listening' : 'Speak your characters'}
-                    onClick={voiceCharacter.toggle}
-                  >
-                    {voiceCharacter.listening ? <Square size={13} /> : <Mic size={13} />}
-                    {voiceCharacter.listening ? 'Stop' : 'Mic'}
-                  </button>
-                )}
-              </div>
-              <textarea
-                className="textarea"
-                style={{ minHeight: 56 }}
-                value={characterDescription}
-                onChange={(e) => setCharacterDescription(e.target.value)}
-                placeholder="e.g. Max is a brave little fox with a red scarf; Pip is a tiny blue bird who loves jokes"
-              />
-              {voiceCharacter.listening && (
-                <p style={{ fontSize: '0.85rem', margin: 0 }}>Listening… describe your characters, then tap Stop.</p>
-              )}
-              {selectedTemplate && (
-                <p style={{ fontSize: '0.85rem', margin: 0 }}>
-                  Template: <strong>{selectedTemplate}</strong> — the video will follow this theme, your story and
-                  these characters together.
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* 3 — Style: dropdown below the picture area */}
-          <div className="field-group">
-            <label className="field-label" htmlFor="anStyle">
-              Style
-            </label>
-            <select
-              id="anStyle"
-              className="select"
-              value={artStyle}
-              onChange={(e) => setArtStyle(e.target.value as ArtStyle)}
-            >
-              {ART_STYLES.map((st) => (
-                <option key={st.style} value={st.style}>
-                  {st.style}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.65rem' }}>
-            <div className="field-group">
-              <label className="field-label" htmlFor="qvAnimSel">
-                Animation
-              </label>
-              <select
-                id="qvAnimSel"
-                className="select"
-                value={motion}
-                onChange={(e) => setMotion(e.target.value as AnimationMotion)}
-              >
-                {ANIMATION_MOTIONS.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-
+          {/* 4 — Aspect ratio, duration, quality */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.65rem' }}>
             <div className="field-group">
               <label className="field-label" htmlFor="anRatio">
                 Aspect Ratio
@@ -757,10 +692,7 @@ export const AnimationStudioPage: React.FC = () => {
                 id="anDur"
                 className="select"
                 value={durationLabel}
-                onChange={(e) => {
-                  setDurationLabel(e.target.value);
-                  setOneMinFilm(e.target.value === '1 min');
-                }}
+                onChange={(e) => setDurationLabel(e.target.value)}
               >
                 {['15s', '30s', '1 min', '1.5 min', '2 min'].map((d) => (
                   <option key={d} value={d}>
@@ -786,18 +718,6 @@ export const AnimationStudioPage: React.FC = () => {
             </div>
           </div>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontSize: '0.86rem', fontWeight: 600 }}>
-            <input
-              type="checkbox"
-              checked={oneMinFilm}
-              onChange={(e) => {
-                setOneMinFilm(e.target.checked);
-                if (e.target.checked) setScenesCount(6);
-              }}
-            />
-            🎬 1-Minute Film — 6 scenes × 10 seconds each
-          </label>
-
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
             <button
               type="button"
@@ -821,6 +741,34 @@ export const AnimationStudioPage: React.FC = () => {
               Save
             </button>
           </div>
+
+          {showVideoAsk && scenes.length > 0 && (
+            <div
+              className="card-soft"
+              style={{
+                padding: '0.85rem 1rem',
+                borderRadius: 'var(--radius-md)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.65rem',
+              }}
+            >
+              <span style={{ fontWeight: 800, fontSize: '0.95rem' }}>
+                Storyboard ready! Shall we generate video?
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleRealVideo}
+                disabled={rvBusy}
+              >
+                <Video size={15} />
+                Generate Video
+              </button>
+            </div>
+          )}
         </section>
 
         {/* Right: Large Video Preview & Browser Video Renderer */}
@@ -987,6 +935,7 @@ export const AnimationStudioPage: React.FC = () => {
                   Cancel
                 </button>
               )}
+              {rvBusy && <span className="ekiddy-spinner" aria-label="Processing" />}
               {rvStatus && <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>{rvStatus}</span>}
             </div>
             {rvBusy && (
@@ -1156,7 +1105,7 @@ export const AnimationStudioPage: React.FC = () => {
           <div>
             <h2 className="section-title">Video Templates</h2>
             <p className="section-subtitle">
-              Tap a theme — it fills the prompt above, then describe your characters and generate.
+              Tap a theme — it fills the prompt above, then generate your storyboard.
             </p>
           </div>
         </div>

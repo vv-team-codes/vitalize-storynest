@@ -389,6 +389,62 @@ export const HERO_VIDEO_OPTIONS: {
   },
 ];
 
+
+// Ten ready-made video prompt ideas per hero (user, 3 Dec 2026):
+// cute, funny and interesting — the little hero saving and helping
+// people, talking with them, school/kindergarten fun. The Random
+// button in Animation Studio cycles through the chosen hero's ten.
+export const HERO_VIDEO_IDEAS: Record<string, string[]> = {
+  'hero-superman': [
+    'Little Superman flies over the kindergarten playground to rescue a runaway kite, lands gently and tells the children, "Hold tight, heroes — the wind is just playing with us!"',
+    'Little Superman hears a grandma calling for help, flies down to carry her heavy shopping bags, and she laughs, "You are stronger than my grandson!" as he says, "Happy to help, Grandma!"',
+    'Little Superman catches a falling ice-cream cart before it tips over, saves every cone, and tells the cheering children, "No ice cream left behind!"',
+    'Little Superman flies to school because the school bus has a flat tyre, lifts the bus gently while the driver fixes it, and the children shout, "Superman is our bus hero!"',
+    'Little Superman uses his super breath to blow soap bubbles as big as balloons for the kindergarten class, then giggles, "Pop them gently, friends!"',
+    'Little Superman rescues a kitten stuck on a rooftop, floats down slowly and tells its owner, "She was only watching the clouds, like me!"',
+    'Little Superman helps the firefighters by carrying a bucket of water so fast that everyone laughs, and he says, "Teamwork makes us super!"',
+    'Little Superman flies a lost baby bird back to its nest, waves to its mother and whispers, "Home safe, little friend."',
+    'Little Superman stops a runaway pram rolling down the park path, returns it to the smiling mother and says, "I caught it just in time!"',
+    'Little Superman teaches the kindergarten children to fly like heroes on the playground, running with capes made of towels, and cheers, "Everyone can be a hero by being kind!"',
+  ],
+  'hero-spider-man': [
+    'Little Spider-Man swings over the school gate to catch a runaway balloon, webs it gently and tells the children, "Got it! Balloons cannot escape my webs!"',
+    'Little Spider-Man climbs the kindergarten wall to rescue a toy stuck on the roof, flips down and says, "One toy saved, zero tears!"',
+    'Little Spider-Man webs a wobbly ladder steady so the painter can climb down safely, and the painter laughs, "Best helper in the city!"',
+    'Little Spider-Man swings through the park to return a lost lunchbox to a little girl, landing with a bow and saying, "Lunch delivery, hero style!"',
+    'Little Spider-Man makes a soft web trampoline so the kindergarten children can bounce safely, giggling, "Bounce high, land soft!"',
+    'Little Spider-Man helps a grandpa cross the busy street by webbing a funny stop sign, then walks him across saying, "Slow and safe, Grandpa."',
+    'Little Spider-Man rescues a puppy tangled in ribbons at the school fair, unties it with tiny webs and says, "You are free, little buddy!"',
+    'Little Spider-Man swings from tree to tree to hang party lights for the kindergarten picnic, and the teacher cheers, "You made it sparkle!"',
+    'Little Spider-Man catches falling apples in a web basket under the orchard tree and tells the farmer, "Not one apple wasted!"',
+    'Little Spider-Man teaches his class to make paper webs for art time, sticks one on his head by mistake and laughs, "Oops — hero hat!"',
+  ],
+  'hero-iron-man': [
+    'Little Iron Man flies to kindergarten in his red and gold armour, uses his palm lights as torches during a power cut and tells the class, "Do not worry, I brought the sunshine!"',
+    'Little Iron Man builds a tiny robot that waters the school garden, and the children clap as he says, "Say hello to my helper, Sprout!"',
+    'Little Iron Man rescues a toy boat stuck in the park pond with a magnet gadget, handing it back with, "Mission complete, captain!"',
+    'Little Iron Man fixes the school bell with his clever tools so lunch starts on time, and everyone cheers, "Iron Man saved lunch!"',
+    'Little Iron Man uses his armour fan to cool the children on a hot playground day, laughing, "Superhero air-conditioning, coming up!"',
+    'Little Iron Man helps a grandma find her lost glasses with his scanner light, then bows and says, "Found them, Grandma!"',
+    'Little Iron Man builds a bubble machine for the kindergarten party that fills the hall with giant bubbles, giggling, "Science is magic you can touch!"',
+    'Little Iron Man flies up to untangle the flag on the school roof, lands with a superhero pose and says, "Flag flying proudly again!"',
+    'Little Iron Man invents a snack-delivery drone for the picnic, and when it drops a cupcake on his helmet he laughs, "Oops, extra frosting!"',
+    'Little Iron Man teaches the children to build cardboard robot suits, marches with them around the classroom and cheers, "We are all inventors today!"',
+  ],
+  'hero-batman': [
+    'Little Batman glides over the kindergarten at dusk to find a lost teddy bear, follows tiny footprints and tells the child, "Case solved — teddy is home."',
+    'Little Batman helps the librarian find the missing storybook by following glitter clues, whispering, "Every clue tells a story."',
+    'Little Batman rescues a kitten hiding under the school steps, wraps it in his cape and says softly, "You are safe now, little one."',
+    'Little Batman uses his torch to guide children across the dark park path to their parents, and they giggle, "Batman is our night light!"',
+    'Little Batman solves the mystery of the missing kindergarten cookies and discovers the class hamster hiding them, laughing, "The smallest suspect of all!"',
+    'Little Batman glides down to stop a runaway shopping trolley in the market, returns it to the shopkeeper and says, "No trolley escapes me."',
+    'Little Batman teaches the children to listen like detectives during story time, cupping his ears and whispering, "Heroes listen first."',
+    'Little Batman helps a grandpa find his way home in the foggy street, walking beside him and saying, "Follow my cape, Grandpa."',
+    'Little Batman builds a cosy blanket fort cave in the classroom for reading time and invites everyone in, "Welcome to the Bat-Cave library!"',
+    'Little Batman tracks glowing footprints across the playground to return a lost puppy to its owner, smiling, "Another friend found before bedtime."',
+  ],
+};
+
 // Same four heroes, named for use outside video creation.
 export const HERO_CHARACTERS = HERO_VIDEO_OPTIONS;
 export type HeroCharacter = (typeof HERO_VIDEO_OPTIONS)[number];
