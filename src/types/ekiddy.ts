@@ -193,7 +193,7 @@ export interface UserProfile {
   name: string;
   email: string;
   avatarInitial: string;
-  provider: 'google' | 'local';
+  provider: 'password' | 'local';
 }
 
 export interface ProviderConfig {

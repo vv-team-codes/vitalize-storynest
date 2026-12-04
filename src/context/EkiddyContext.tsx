@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { DEFAULT_CHARACTER } from '../data/presets';
-import { firebaseAuth, googleProvider } from '../lib/firebase';
+import { firebaseAuth, PRIVATE_LOGIN_DOMAIN } from '../lib/firebase';
 import type {
   AppNotification,
   AppSettings,
@@ -91,10 +91,10 @@ function loadInitialState(): PersistedState {
       characters: keptCharacters.length > 0 ? keptCharacters : DEFAULT_STATE.characters,
       jobs: Array.isArray(parsed.jobs) ? parsed.jobs : DEFAULT_STATE.jobs,
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : DEFAULT_STATE.notifications,
-      // Only a real Google sign-in survives a reload. Any stored
+      // Only the private password sign-in survives a reload. Any stored
       // signed-in state from another path is treated as signed out.
       user:
-        parsed.user && parsed.user.provider === 'google' && parsed.user.signedIn
+        parsed.user && parsed.user.provider === 'password' && parsed.user.signedIn
           ? { ...DEFAULT_STATE.user, ...parsed.user }
           : DEFAULT_STATE.user,
       settings: parsed.settings
@@ -126,7 +126,7 @@ interface EkiddyContextValue extends PersistedState {
   markAllNotificationsRead: () => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
   setTheme: (theme: ThemeMode) => void;
-  signInWithGoogle: () => void;
+  signInWithPassword: (username: string, password: string) => Promise<void>;
   signOutUser: () => void;
   signInModalOpen: boolean;
   setSignInModalOpen: (open: boolean) => void;
@@ -149,7 +149,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activeRoute, setActiveRoute] = useState<RouteId>('home');
   const [templateSeed, setTemplateSeed] = useState<StudioTemplateSeed | null>(null);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
-  const [signInModalOpen, setSignInModalOpen] = useState(false);
+  const [signInModalOpen, setSignInModalOpen] = useState(true);
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [readerProject, setReaderProject] = useState<EkiddyProject | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -166,38 +166,52 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     document.documentElement.setAttribute('data-theme', state.settings.theme);
   }, [state.settings.theme]);
 
-  // Real Google sign-in (Firebase Auth). Restores the signed-in user on
-  // reload; signed-out visitors stay signed out until they tap Sign in.
+  // Private username/password sign-in (Firebase Auth). Only the single
+  // owner account is accepted; any other Firebase session, including an
+  // old Google session, is signed out immediately.
   useEffect(() => {
     const unsub = onAuthStateChanged(firebaseAuth, (fbUser) => {
-      if (fbUser) {
-        const displayName = fbUser.displayName || fbUser.email || 'Creator';
+      const privateEmail = fbUser?.email?.toLowerCase() || '';
+      const isPrivateOwner =
+        privateEmail.endsWith(`@${PRIVATE_LOGIN_DOMAIN}`) &&
+        fbUser?.providerData.some((provider) => provider.providerId === 'password');
+
+      if (fbUser && isPrivateOwner) {
+        const username = privateEmail.slice(0, -(`@${PRIVATE_LOGIN_DOMAIN}`.length));
+        setSignInModalOpen(false);
         setState((prev) => ({
           ...prev,
           user: {
             signedIn: true,
-            name: displayName,
-            email: fbUser.email || '',
-            avatarInitial: displayName.charAt(0).toUpperCase(),
-            provider: 'google',
+            name: username,
+            email: 'Private account',
+            avatarInitial: username.charAt(0).toUpperCase() || 'E',
+            provider: 'password',
           },
         }));
-      } else {
-        setState((prev) =>
-          prev.user.provider === 'google'
-            ? {
-                ...prev,
-                user: {
-                  signedIn: false,
-                  name: 'Guest Creator',
-                  email: 'Not signed in',
-                  avatarInitial: 'G',
-                  provider: 'local',
-                },
-              }
-            : prev
-        );
+        return;
       }
+
+      if (fbUser) {
+        signOut(firebaseAuth).catch(() => {
+          // The local signed-out state below still applies.
+        });
+      }
+      setSignInModalOpen(true);
+      setState((prev) =>
+        prev.user.signedIn
+          ? {
+              ...prev,
+              user: {
+                signedIn: false,
+                name: 'Guest Creator',
+                email: 'Not signed in',
+                avatarInitial: 'G',
+                provider: 'local',
+              },
+            }
+          : prev
+      );
     });
     return unsub;
   }, []);
@@ -215,7 +229,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const navigate = (route: RouteId, seed?: StudioTemplateSeed | null) => {
-    // Studios need a real Google sign-in; the welcome page stays open.
+    // Studios need the private sign-in; the welcome page stays open.
     if (route !== 'home' && route !== 'pricing' && !state.user.signedIn) {
       setSignInModalOpen(true);
       return;
@@ -348,16 +362,22 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     updateSettings({ theme });
   };
 
-  const signInWithGoogle = () => {
-    signInWithPopup(firebaseAuth, googleProvider)
-      .then(() => {
-        setSignInModalOpen(false);
-        pushToast({ type: 'success', title: 'Signed in with Google' });
-      })
-      .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : 'Google sign-in failed. Please try again.';
-        pushToast({ type: 'error', title: 'Sign-in failed', description: message });
-      });
+  const signInWithPassword = async (username: string, password: string) => {
+    const normalizedUsername = username.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{1,31}$/.test(normalizedUsername)) {
+      throw new Error('Invalid username or password.');
+    }
+    try {
+      await signInWithEmailAndPassword(
+        firebaseAuth,
+        `${normalizedUsername}@${PRIVATE_LOGIN_DOMAIN}`,
+        password
+      );
+    } catch {
+      throw new Error('Invalid username or password.');
+    }
+    setSignInModalOpen(false);
+    pushToast({ type: 'success', title: 'Signed in privately' });
   };
 
   const signOutUser = () => {
@@ -374,6 +394,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         provider: 'local',
       },
     }));
+    setSignInModalOpen(true);
     pushToast({ type: 'info', title: 'Signed out', description: 'Local projects remain safely stored in this browser.' });
   };
 
@@ -424,7 +445,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         markAllNotificationsRead,
         updateSettings,
         setTheme,
-        signInWithGoogle,
+        signInWithPassword,
         signOutUser,
         signInModalOpen,
         setSignInModalOpen,

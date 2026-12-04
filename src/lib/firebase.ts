@@ -4,7 +4,7 @@
 // Cloud). It must NEVER be confused with a server key, and no other
 // provider key belongs in client code.
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getAuth } from 'firebase/auth';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBsjgGNMjSpuwfd8FUt2gHSs8IdKs8N4ho",
@@ -17,4 +17,8 @@ const firebaseConfig = {
 
 export const firebaseApp = initializeApp(firebaseConfig);
 export const firebaseAuth = getAuth(firebaseApp);
-export const googleProvider = new GoogleAuthProvider();
+
+// The site has manually created private accounts and no public sign-up.
+// A username maps to a hidden Firebase Auth identifier under this domain;
+// the password is held by Firebase Auth and never appears in client code.
+export const PRIVATE_LOGIN_DOMAIN = 'private.ekiddy.com';

@@ -7,6 +7,7 @@ interface ModalProps {
   title: string;
   subtitle?: string;
   size?: 'md' | 'xl';
+  dismissible?: boolean;
   children: React.ReactNode;
 }
 
@@ -16,16 +17,17 @@ export const Modal: React.FC<ModalProps> = ({
   title,
   subtitle,
   size = 'md',
+  dismissible = true,
   children,
 }) => {
   useEffect(() => {
     if (!open) return;
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') onClose();
+      if (dismissible && ev.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, dismissible]);
 
   if (!open) return null;
 
@@ -36,7 +38,7 @@ export const Modal: React.FC<ModalProps> = ({
       aria-modal="true"
       aria-label={title}
       onClick={(ev) => {
-        if (ev.target === ev.currentTarget) onClose();
+        if (dismissible && ev.target === ev.currentTarget) onClose();
       }}
     >
       <div className={`modal-panel ${size === 'xl' ? 'modal-xl' : ''}`}>
@@ -49,14 +51,16 @@ export const Modal: React.FC<ModalProps> = ({
               </p>
             )}
           </div>
-          <button
-            type="button"
-            className="btn-icon"
-            onClick={onClose}
-            aria-label="Close modal"
-          >
-            <X size={18} />
-          </button>
+          {dismissible ? (
+            <button
+              type="button"
+              className="btn-icon"
+              onClick={onClose}
+              aria-label="Close modal"
+            >
+              <X size={18} />
+            </button>
+          ) : null}
         </div>
         {children}
       </div>
