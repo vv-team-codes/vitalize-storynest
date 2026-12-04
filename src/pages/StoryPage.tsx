@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BookOpen,
   BookText,
+  ChevronLeft,
+  ChevronRight,
   Dice5,
   Download,
   Lightbulb,
@@ -16,6 +19,7 @@ import { HeroPicker } from '../components/common/HeroPicker';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
 import { AGE_GROUPS, HERO_CHARACTERS, STORY_GENRES, STORY_LANGUAGES, SUGGESTED_IDEAS, pickRandomIdea, type HeroCharacter } from '../data/presets';
+import { SITE_IMAGES } from '../data/siteImages';
 import { downloadTextFile } from '../engines/mediaEngine';
 import {
   NARRATION_FALLBACK_NOTE,
@@ -26,6 +30,229 @@ import { generateStoryChapters } from '../engines/storyEngine';
 import { chapterWordFor, fetchRemoteStory, pageTitleFromText, type PictureDescription } from '../engines/storyBrain';
 import { useVoiceInput } from '../engines/voiceInput';
 import type { AgeGroup, EkiddyProject, StoryChapter, StoryGenre } from '../types/ekiddy';
+
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+// JSON embedded in a <script> tag must not be able to close that tag or
+// break out of a JavaScript string, even when a story contains markup.
+const safeJsonForScript = (value: unknown): string =>
+  JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+
+const storyFileSlug = (value: string): string =>
+  value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'ekiddy-story';
+
+interface PocketBookDownload {
+  title: string;
+  heroName: string;
+  genre: string;
+  ageGroup: string;
+  language: string;
+  chapters: StoryChapter[];
+  logo: string;
+}
+
+const buildPocketBookHtml = ({ title, heroName, genre, ageGroup, language, chapters, logo }: PocketBookDownload): string => {
+  const safeLogo = /^data:image\/(?:png|jpeg|jpg|webp|gif);/i.test(logo) ? logo : '';
+  const bookData = {
+    title,
+    heroName,
+    genre,
+    ageGroup,
+    language,
+    logo: safeLogo,
+    chapters: chapters.map((chapter) => ({ title: chapter.title, text: chapter.text })),
+  };
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)} — ekiddy pocket book</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 20px 14px;
+    font-family: Georgia, 'Times New Roman', serif;
+    color: #1e2a4a;
+    background: radial-gradient(circle at top, #ede9fe 0, #dbeafe 48%, #fef3c7 100%);
+  }
+  .wrap { display: grid; justify-items: center; gap: 16px; width: 100%; }
+  .book {
+    width: min(92vw, 460px, 58.5dvh);
+    aspect-ratio: 3 / 4;
+    padding: 12px 12px 12px 22px;
+    border-radius: 10px 24px 24px 10px;
+    background: linear-gradient(145deg, #6d28d9, #2563eb 62%, #f59e0b);
+    box-shadow: 0 24px 55px rgba(30, 42, 74, .30), inset 8px 0 18px rgba(0,0,0,.22);
+  }
+  .page {
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 5px 16px 16px 5px;
+    background: linear-gradient(90deg, rgba(109,40,217,.16), transparent 34px), #fffaf0;
+    box-shadow: inset 14px 0 24px rgba(109,40,217,.12);
+  }
+  .page-body {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(20px, 6vw, 34px) clamp(20px, 6vw, 34px) clamp(18px, 5vw, 28px) clamp(28px, 7vw, 42px);
+  }
+  .logo { display: block; width: min(78%, 300px); max-height: 112px; object-fit: contain; margin: 0 auto; }
+  .logo-small { width: 128px; max-height: 44px; margin: 0; }
+  .cover, .end { align-items: center; justify-content: center; text-align: center; gap: 18px; }
+  .cover h1 { margin: 0; font-size: clamp(1.75rem, 7vw, 2.55rem); line-height: 1.12; }
+  .meta { margin: 0; color: #5b5f7a; font-family: Arial, sans-serif; font-size: .95rem; line-height: 1.55; }
+  .chapter-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .page-label { color: #6d28d9; font-family: Arial, sans-serif; font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+  .chapter-title { margin: 18px 0 12px; font-size: clamp(1.3rem, 5vw, 1.75rem); line-height: 1.2; }
+  .story-text { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; font-size: clamp(1rem, 4vw, 1.12rem); line-height: 1.78; }
+  .story-text p { margin: 0 0 1em; }
+  .footer { padding-top: 14px; color: #777b94; font-family: Arial, sans-serif; font-size: .8rem; text-align: center; }
+  .end h2 { margin: 0; font-size: clamp(2rem, 8vw, 3rem); }
+  .controls { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; font-family: Arial, sans-serif; }
+  button {
+    border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer;
+    background: #6d28d9; color: white; font: 700 .95rem Arial, sans-serif;
+    box-shadow: 0 8px 20px rgba(109,40,217,.25);
+  }
+  button:disabled { opacity: .38; cursor: not-allowed; box-shadow: none; }
+  .indicator { min-width: 92px; text-align: center; font-weight: 700; }
+  .dots { display: flex; justify-content: center; gap: 7px; flex-wrap: wrap; }
+  .dot { width: 10px; height: 10px; padding: 0; background: rgba(109,40,217,.28); box-shadow: none; }
+  .dot.active { background: #6d28d9; transform: scale(1.25); }
+  @media print { body { background: white; } .controls, .dots { display: none; } .book { box-shadow: none; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="book" aria-label="Interactive ekiddy pocket book">
+    <article class="page"><div id="pageBody" class="page-body"></div></article>
+  </section>
+  <nav class="controls" aria-label="Book pages">
+    <button id="prev" type="button">← Prev</button>
+    <span id="indicator" class="indicator"></span>
+    <button id="next" type="button">Next →</button>
+  </nav>
+  <div id="dots" class="dots" aria-label="Choose a page"></div>
+</main>
+<script>
+  const book = ${safeJsonForScript(bookData)};
+  const totalPages = book.chapters.length + 2;
+  let pageIndex = 0;
+  const pageBody = document.getElementById('pageBody');
+  const prev = document.getElementById('prev');
+  const next = document.getElementById('next');
+  const indicator = document.getElementById('indicator');
+  const dots = document.getElementById('dots');
+
+  function addLogo(className) {
+    if (!book.logo) return;
+    const img = document.createElement('img');
+    img.className = className;
+    img.src = book.logo;
+    img.alt = 'ekiddy';
+    pageBody.appendChild(img);
+  }
+  function addText(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    el.textContent = text;
+    pageBody.appendChild(el);
+    return el;
+  }
+  function render() {
+    pageBody.replaceChildren();
+    pageBody.className = 'page-body' + (pageIndex === 0 ? ' cover' : pageIndex === totalPages - 1 ? ' end' : '');
+    if (pageIndex === 0) {
+      addLogo('logo');
+      addText('h1', '', book.title);
+      const details = [book.heroName, book.genre, book.ageGroup ? 'Age ' + book.ageGroup : '', book.language].filter(Boolean).join(' · ');
+      addText('p', 'meta', details);
+      addText('p', 'meta', 'Tap Next to start reading');
+    } else if (pageIndex === totalPages - 1) {
+      addLogo('logo');
+      addText('h2', '', 'The End');
+      addText('p', 'meta', book.title);
+    } else {
+      const chapter = book.chapters[pageIndex - 1];
+      const head = document.createElement('div');
+      head.className = 'chapter-head';
+      if (book.logo) {
+        const img = document.createElement('img');
+        img.className = 'logo logo-small';
+        img.src = book.logo;
+        img.alt = 'ekiddy';
+        head.appendChild(img);
+      }
+      const label = document.createElement('span');
+      label.className = 'page-label';
+      label.textContent = 'Page ' + pageIndex + ' of ' + (totalPages - 2);
+      head.appendChild(label);
+      pageBody.appendChild(head);
+      addText('h2', 'chapter-title', chapter.title);
+      const textBox = document.createElement('div');
+      textBox.className = 'story-text';
+      chapter.text.split(/\\n{2,}/).forEach((paragraph) => {
+        const p = document.createElement('p');
+        p.textContent = paragraph;
+        textBox.appendChild(p);
+      });
+      pageBody.appendChild(textBox);
+      addText('div', 'footer', 'ekiddy · ' + pageIndex);
+    }
+    indicator.textContent = 'Page ' + (pageIndex + 1) + ' of ' + totalPages;
+    prev.disabled = pageIndex === 0;
+    next.disabled = pageIndex === totalPages - 1;
+    dots.replaceChildren();
+    for (let i = 0; i < totalPages; i += 1) {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'dot' + (i === pageIndex ? ' active' : '');
+      dot.setAttribute('aria-label', 'Go to page ' + (i + 1));
+      dot.addEventListener('click', () => { pageIndex = i; render(); });
+      dots.appendChild(dot);
+    }
+  }
+  prev.addEventListener('click', () => { pageIndex = Math.max(0, pageIndex - 1); render(); });
+  next.addEventListener('click', () => { pageIndex = Math.min(totalPages - 1, pageIndex + 1); render(); });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') prev.click();
+    if (event.key === 'ArrowRight') next.click();
+    if (event.key === 'Home') { pageIndex = 0; render(); }
+    if (event.key === 'End') { pageIndex = totalPages - 1; render(); }
+  });
+  let touchX = null;
+  document.addEventListener('touchstart', (event) => { touchX = event.changedTouches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', (event) => {
+    if (touchX === null) return;
+    const dx = event.changedTouches[0].clientX - touchX;
+    if (dx < -45) next.click();
+    if (dx > 45) prev.click();
+    touchX = null;
+  }, { passive: true });
+  render();
+</script>
+</body>
+</html>`;
+};
 
 export const StoryPage: React.FC = () => {
   const {
@@ -55,6 +282,9 @@ export const StoryPage: React.FC = () => {
   const [heroName, setHeroName] = useState('Batman');
   const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
   const [chapters, setChapters] = useState<StoryChapter[]>([]);
+  // Pocket-book position: 0 is the cover, 1..n are chapters, and
+  // n + 1 is the end page.
+  const [bookPageIdx, setBookPageIdx] = useState(0);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [generating, setGenerating] = useState(false);
   // Dropped picture idea: the story brain reads the picture and
@@ -91,6 +321,7 @@ export const StoryPage: React.FC = () => {
           setStoryPictureStatus('fallback');
         }
         setChapters(found.chapters || []);
+        setBookPageIdx(0);
       }
     }
   }, [editingProjectId, projects]);
@@ -109,6 +340,10 @@ export const StoryPage: React.FC = () => {
   }, [templateSeed, clearTemplateSeed]);
 
   useEffect(() => () => stopNarration(), []);
+
+  useEffect(() => {
+    setBookPageIdx((idx) => Math.max(0, Math.min(idx, chapters.length + 1)));
+  }, [chapters.length]);
 
   const handleHeroPick = (hero: HeroCharacter) => {
     setSelectedHeroId(hero.id);
@@ -180,6 +415,7 @@ export const StoryPage: React.FC = () => {
 
     setTitle(nextTitle);
     setChapters(generated);
+    setBookPageIdx(0);
     setGenerating(false);
 
     logGenerationJob({
@@ -238,7 +474,10 @@ export const StoryPage: React.FC = () => {
     setNarrationNote(null);
     playNarrationSequence(
       chapters.map((c) => ({ text: `${c.title}. ${c.text}`, voice: 'narrator' as const })),
-      (idx) => setSpeakingIdx(idx),
+      (idx) => {
+        setSpeakingIdx(idx);
+        if (idx >= 0) setBookPageIdx(idx + 1);
+      },
       () => setSpeakingIdx(-1),
       () => setNarrationNote(NARRATION_FALLBACK_NOTE)
     );
@@ -252,9 +491,32 @@ export const StoryPage: React.FC = () => {
       '',
       ...chapters.map((c) => `${c.title}\n${c.text}\n`),
     ].join('\n');
-    downloadTextFile(`${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.txt`, body);
+    downloadTextFile(`${storyFileSlug(title)}.txt`, body);
     pushToast({ type: 'success', title: 'Downloaded .txt story' });
   };
+
+  const handleDownloadBook = () => {
+    if (chapters.length === 0) return;
+    const html = buildPocketBookHtml({
+      title,
+      heroName,
+      genre,
+      ageGroup,
+      language,
+      chapters,
+      logo: SITE_IMAGES['logo-ekiddy'] || '',
+    });
+    downloadTextFile(`${storyFileSlug(title)}-pocket-book.html`, html, 'text/html;charset=utf-8');
+    pushToast({
+      type: 'success',
+      title: 'Downloaded interactive pocket book',
+      description: 'Open the HTML file to flip through the story pages.',
+    });
+  };
+
+  const totalBookPages = chapters.length + 2;
+  const currentChapter = bookPageIdx >= 1 && bookPageIdx <= chapters.length ? chapters[bookPageIdx - 1] : null;
+  const currentChapterIdx = currentChapter ? bookPageIdx - 1 : -1;
 
   return (
     <div className="grid-two-col">
@@ -507,6 +769,15 @@ export const StoryPage: React.FC = () => {
             )}
             <button
               type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleDownloadBook}
+              disabled={chapters.length === 0}
+            >
+              <BookOpen size={15} />
+              Download Book
+            </button>
+            <button
+              type="button"
               className="btn btn-outline btn-sm"
               onClick={handleDownloadTxt}
               disabled={chapters.length === 0}
@@ -531,44 +802,254 @@ export const StoryPage: React.FC = () => {
             }
           />
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-            {chapters.map((ch, idx) => (
+          <div style={{ display: 'grid', justifyItems: 'center', gap: '0.9rem' }}>
+            <div
+              role="region"
+              aria-label="Interactive ekiddy pocket book. Use the previous and next buttons, page dots, or arrow keys."
+              tabIndex={0}
+              onKeyDown={(e) => {
+                const target = e.target as HTMLElement;
+                if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+                if (e.key === 'ArrowLeft') setBookPageIdx((idx) => Math.max(0, idx - 1));
+                if (e.key === 'ArrowRight') setBookPageIdx((idx) => Math.min(totalBookPages - 1, idx + 1));
+                if (e.key === 'Home') setBookPageIdx(0);
+                if (e.key === 'End') setBookPageIdx(totalBookPages - 1);
+              }}
+              style={{
+                width: 'min(100%, 460px, 58.5dvh)',
+                aspectRatio: '3 / 4',
+                padding: '12px 12px 12px 22px',
+                borderRadius: '10px 24px 24px 10px',
+                background: 'linear-gradient(145deg, #6d28d9, #2563eb 62%, #f59e0b)',
+                boxShadow: '0 24px 55px rgba(30, 42, 74, 0.30), inset 8px 0 18px rgba(0, 0, 0, 0.22)',
+                outlineOffset: 4,
+              }}
+            >
               <article
-                key={ch.id}
-                className="card"
                 style={{
-                  borderColor: speakingIdx === idx ? 'var(--color-primary)' : undefined,
-                  boxShadow: speakingIdx === idx ? 'var(--shadow-md)' : undefined,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.5rem',
+                  position: 'relative',
+                  height: '100%',
+                  overflow: 'hidden',
+                  borderRadius: '5px 16px 16px 5px',
+                  background: '#fffaf0',
+                  color: '#1e2a4a',
+                  boxShadow: 'inset 14px 0 24px rgba(109, 40, 217, 0.12)',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                  <input
-                    aria-label={`Chapter ${ch.number} title`}
-                    className="input"
-                    value={ch.title}
-                    onChange={(e) => {
-                      const next = chapters.map((item, i) => (i === idx ? { ...item, title: e.target.value } : item));
-                      setChapters(next);
-                    }}
-                    style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', borderColor: 'transparent', paddingLeft: 0 }}
-                  />
-                  {speakingIdx === idx && <span className="badge badge-primary">Reading aloud</span>}
-                </div>
-                <textarea
-                  aria-label={`Chapter ${ch.number} text`}
-                  className="textarea"
-                  value={ch.text}
-                  onChange={(e) => {
-                    const next = chapters.map((item, i) => (i === idx ? { ...item, text: e.target.value } : item));
-                    setChapters(next);
+                <div
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    inset: '0 auto 0 0',
+                    width: 34,
+                    background: 'linear-gradient(90deg, rgba(109, 40, 217, 0.18), transparent)',
+                    pointerEvents: 'none',
                   }}
-                  style={{ minHeight: 82 }}
                 />
+                <div
+                  style={{
+                    position: 'relative',
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    padding: 'clamp(1.25rem, 6vw, 2.1rem) clamp(1.25rem, 6vw, 2.1rem) clamp(1.1rem, 5vw, 1.75rem) clamp(1.75rem, 7vw, 2.6rem)',
+                  }}
+                >
+                  {bookPageIdx === 0 ? (
+                    <div
+                      style={{
+                        flex: 1,
+                        minHeight: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '1.1rem',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <img
+                        src={SITE_IMAGES['logo-ekiddy']}
+                        alt="ekiddy"
+                        style={{ width: 'min(82%, 310px)', maxHeight: 118, objectFit: 'contain' }}
+                      />
+                      <h3
+                        style={{
+                          margin: 0,
+                          color: '#1e2a4a',
+                          fontFamily: 'Georgia, serif',
+                          fontSize: 'clamp(1.75rem, 7vw, 2.55rem)',
+                          lineHeight: 1.12,
+                        }}
+                      >
+                        {title}
+                      </h3>
+                      <p style={{ margin: 0, color: '#5b5f7a', lineHeight: 1.55 }}>
+                        {[heroName, genre, ageGroup ? `Age ${ageGroup}` : '', language].filter(Boolean).join(' · ')}
+                      </p>
+                      <span className="badge badge-primary">Tap Next to start reading</span>
+                    </div>
+                  ) : currentChapter ? (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+                        <img
+                          src={SITE_IMAGES['logo-ekiddy']}
+                          alt="ekiddy"
+                          style={{ width: 128, maxHeight: 44, objectFit: 'contain' }}
+                        />
+                        {speakingIdx === currentChapterIdx ? (
+                          <span className="badge badge-primary">Reading aloud</span>
+                        ) : (
+                          <span
+                            style={{
+                              color: '#6d28d9',
+                              fontSize: '0.78rem',
+                              fontWeight: 700,
+                              letterSpacing: '0.08em',
+                              textTransform: 'uppercase',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            Page {bookPageIdx} of {chapters.length}
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        aria-label={`Chapter ${currentChapter.number} title`}
+                        className="input"
+                        value={currentChapter.title}
+                        onChange={(e) => {
+                          const next = chapters.map((item, i) =>
+                            i === currentChapterIdx ? { ...item, title: e.target.value } : item
+                          );
+                          setChapters(next);
+                        }}
+                        style={{
+                          marginTop: '1rem',
+                          padding: '0.35rem 0',
+                          borderColor: 'transparent',
+                          background: 'transparent',
+                          color: '#1e2a4a',
+                          fontFamily: 'Georgia, serif',
+                          fontSize: 'clamp(1.3rem, 5vw, 1.75rem)',
+                          fontWeight: 700,
+                          lineHeight: 1.2,
+                        }}
+                      />
+                      <textarea
+                        aria-label={`Chapter ${currentChapter.number} text`}
+                        className="textarea"
+                        value={currentChapter.text}
+                        onChange={(e) => {
+                          const next = chapters.map((item, i) =>
+                            i === currentChapterIdx ? { ...item, text: e.target.value } : item
+                          );
+                          setChapters(next);
+                        }}
+                        style={{
+                          flex: 1,
+                          minHeight: 0,
+                          width: '100%',
+                          marginTop: '0.65rem',
+                          padding: '0.25rem 0.4rem 0.25rem 0',
+                          overflowY: 'auto',
+                          resize: 'none',
+                          borderColor: 'transparent',
+                          background: 'transparent',
+                          color: '#1e2a4a',
+                          fontFamily: 'Georgia, serif',
+                          fontSize: 'clamp(1rem, 4vw, 1.12rem)',
+                          lineHeight: 1.78,
+                        }}
+                      />
+                      <div style={{ paddingTop: '0.85rem', color: '#777b94', fontSize: '0.8rem', textAlign: 'center' }}>
+                        ekiddy · {bookPageIdx}
+                      </div>
+                    </>
+                  ) : (
+                    <div
+                      style={{
+                        flex: 1,
+                        minHeight: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '1.1rem',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <img
+                        src={SITE_IMAGES['logo-ekiddy']}
+                        alt="ekiddy"
+                        style={{ width: 'min(82%, 310px)', maxHeight: 118, objectFit: 'contain' }}
+                      />
+                      <h3
+                        style={{
+                          margin: 0,
+                          color: '#1e2a4a',
+                          fontFamily: 'Georgia, serif',
+                          fontSize: 'clamp(2rem, 8vw, 3rem)',
+                        }}
+                      >
+                        The End
+                      </h3>
+                      <p style={{ margin: 0, color: '#5b5f7a', lineHeight: 1.55 }}>{title}</p>
+                      <button type="button" className="btn btn-primary" onClick={handleDownloadBook}>
+                        <BookOpen size={16} />
+                        Download Book
+                      </button>
+                    </div>
+                  )}
+                </div>
               </article>
-            ))}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setBookPageIdx((idx) => Math.max(0, idx - 1))}
+                disabled={bookPageIdx === 0}
+              >
+                <ChevronLeft size={16} />
+                Prev
+              </button>
+              <span aria-live="polite" style={{ minWidth: 92, textAlign: 'center', fontWeight: 700 }}>
+                Page {bookPageIdx + 1} of {totalBookPages}
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setBookPageIdx((idx) => Math.min(totalBookPages - 1, idx + 1))}
+                disabled={bookPageIdx >= totalBookPages - 1}
+              >
+                Next
+                <ChevronRight size={16} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.45rem', flexWrap: 'wrap' }} aria-label="Choose a book page">
+              {Array.from({ length: totalBookPages }, (_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  aria-label={`Go to page ${idx + 1}`}
+                  aria-current={idx === bookPageIdx ? 'page' : undefined}
+                  onClick={() => setBookPageIdx(idx)}
+                  style={{
+                    width: 10,
+                    height: 10,
+                    padding: 0,
+                    border: 0,
+                    borderRadius: '50%',
+                    cursor: 'pointer',
+                    background: idx === bookPageIdx ? '#6d28d9' : 'rgba(109, 40, 217, 0.28)',
+                    transform: idx === bookPageIdx ? 'scale(1.25)' : undefined,
+                  }}
+                />
+              ))}
+            </div>
           </div>
         )}
       </section>

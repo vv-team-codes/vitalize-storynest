@@ -1,5 +1,6 @@
 import React from 'react';
 import { Image as ImageIcon, RefreshCw, TriangleAlert } from 'lucide-react';
+import { SITE_IMAGES } from '../../data/siteImages';
 
 // The picture service reports no live progress, so the % below is a
 // staged estimate that moves on a timer and only reaches 100% when
@@ -124,6 +125,116 @@ export const ImageProcessing: React.FC<ImageProcessingProps> = ({
     </div>
   );
 };
+
+// The built-in illustration engine returns a crude flat SVG scene.
+// It is stored in the same field as real generated pictures, so saved
+// books can mix finished art with that placeholder art. Detect only
+// the engine's own SVG (by its scene markers) — a user's own uploaded
+// SVG picture is left untouched.
+export function isBuiltInIllustration(url?: string | null): boolean {
+  if (!url || !url.startsWith('data:image/svg+xml')) return false;
+  try {
+    const payload = url.slice(url.indexOf(',') + 1);
+    const svg = url.includes(';base64,') ? atob(payload) : decodeURIComponent(payload);
+    return (
+      svg.includes('Enchanted Castle Silhouette') ||
+      svg.includes('Rolling Storybook Hills') ||
+      svg.includes('Cozy Treehouse on Left')
+    );
+  } catch {
+    return false;
+  }
+}
+
+interface BrandedPageFallbackProps {
+  title: string;
+  pageNumber?: number;
+  aspectRatio?: string;
+  compact?: boolean;
+}
+
+// Clean ekiddy-branded cover shown when a page only has built-in
+// placeholder art: logo on the brand gradient with the chapter
+// title, at the same aspect ratio as a real picture so cards in a
+// list stay uniform. It never pretends to be a finished illustration.
+export const BrandedPageFallback: React.FC<BrandedPageFallbackProps> = ({
+  title,
+  pageNumber,
+  aspectRatio = '16 / 9',
+  compact = false,
+}) => (
+  <div
+    role="img"
+    aria-label={pageNumber ? `Page ${pageNumber}: ${title}` : title}
+    style={{
+      width: '100%',
+      aspectRatio,
+      borderRadius: 'var(--radius-md)',
+      background:
+        'linear-gradient(135deg, #27225c 0%, #6558e8 52%, #2563eb 82%, #f59e0b 130%)',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: compact ? '0.3rem' : '0.55rem',
+      padding: compact ? '0.5rem 0.65rem' : '1rem 1.25rem',
+      textAlign: 'center',
+      overflow: 'hidden',
+      boxSizing: 'border-box',
+    }}
+  >
+    <span
+      style={{
+        background: 'rgba(255,255,255,0.94)',
+        borderRadius: 999,
+        padding: compact ? '0.18rem 0.55rem' : '0.3rem 0.85rem',
+        display: 'inline-flex',
+        alignItems: 'center',
+        maxWidth: '88%',
+      }}
+    >
+      <img
+        src={SITE_IMAGES['logo-ekiddy']}
+        alt=""
+        style={{
+          height: compact ? 22 : 40,
+          maxWidth: '100%',
+          objectFit: 'contain',
+          display: 'block',
+        }}
+      />
+    </span>
+    {pageNumber ? (
+      <span
+        style={{
+          color: '#ffd66b',
+          fontSize: compact ? '0.62rem' : '0.72rem',
+          fontWeight: 900,
+          letterSpacing: '0.14em',
+          textTransform: 'uppercase',
+        }}
+      >
+        Page {pageNumber}
+      </span>
+    ) : null}
+    <span
+      style={{
+        color: '#ffffff',
+        fontFamily: 'var(--font-heading)',
+        fontWeight: 900,
+        fontSize: compact ? '0.82rem' : '1.15rem',
+        lineHeight: 1.2,
+        display: '-webkit-box',
+        WebkitLineClamp: 2,
+        WebkitBoxOrient: 'vertical',
+        overflow: 'hidden',
+        overflowWrap: 'anywhere',
+      }}
+    >
+      {title}
+    </span>
+  </div>
+);
 
 // Neutral box for a page whose picture is not ready yet. No picture
 // is drawn here on purpose — a missing picture must never look like

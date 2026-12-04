@@ -370,6 +370,100 @@
   }
 }
 
+/* Book Studio page (chapter) cards: one uniform thumbnail ratio and
+   a single compact footer row (title left, move/delete right) so
+   cards fill the column without stacked whitespace on mobile. */
+.book-page-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .book-page-list {
+    max-height: 540px;
+    overflow-y: auto;
+  }
+}
+
+.book-page-card {
+  border-radius: var(--radius-md);
+  border: 2px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.book-page-card.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.book-page-card-thumb {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.book-page-card-thumb img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 8px;
+}
+
+.book-page-card-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.book-page-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0.1rem 0.15rem;
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: inherit;
+  cursor: pointer;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.book-page-card-controls {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.book-page-card-controls .btn {
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0 0.35rem;
+}
+
 /* Hero Banner */
 .hero-banner {
   position: relative;

@@ -27,7 +27,13 @@ import {
 } from 'lucide-react';
 import { EmptyState } from '../components/common/EmptyState';
 import { GenerationSkeleton } from '../components/common/GenerationSkeleton';
-import { ImageNotReady, ImageProcessing, imageStageForPct } from '../components/common/ImageProcessing';
+import {
+  BrandedPageFallback,
+  ImageNotReady,
+  ImageProcessing,
+  imageStageForPct,
+  isBuiltInIllustration,
+} from '../components/common/ImageProcessing';
 import { HeroPicker } from '../components/common/HeroPicker';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
@@ -692,7 +698,33 @@ export const BookStudioPage: React.FC = () => {
       );
     }
     if (pg.illustrationSvgDataUrl) {
-      return <img src={pg.illustrationSvgDataUrl} alt={pg.title} style={imgStyle} />;
+      // Built-in placeholder art is never shown as a finished
+      // picture: a clean ekiddy-branded cover stands in for it, at
+      // the same ratio as the real pictures around it.
+      if (isBuiltInIllustration(pg.illustrationSvgDataUrl)) {
+        return (
+          <BrandedPageFallback
+            title={pg.title}
+            pageNumber={pg.pageNumber}
+            aspectRatio={aspectRatio}
+            compact={compact}
+          />
+        );
+      }
+      return (
+        <img
+          src={pg.illustrationSvgDataUrl}
+          alt={pg.title}
+          style={{
+            display: 'block',
+            width: '100%',
+            aspectRatio,
+            objectFit: 'cover',
+            objectPosition: 'center',
+            ...imgStyle,
+          }}
+        />
+      );
     }
     return <ImageNotReady aspectRatio={aspectRatio} note="This page's picture isn't ready yet." />;
   };
@@ -1125,83 +1157,56 @@ export const BookStudioPage: React.FC = () => {
               Generate a story on the right or tap <strong>Add</strong> to create your first page.
             </p>
           ) : (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.55rem',
-                maxHeight: 540,
-                overflowY: 'auto',
-              }}
-            >
+            <div className="book-page-list">
               {pages.map((pg, idx) => {
                 const active = idx === activePageIdx;
                 return (
-                  <div
-                    key={pg.id}
-                    style={{
-                      borderRadius: 'var(--radius-md)',
-                      border: `2px solid ${active ? 'var(--color-primary)' : 'var(--color-border)'}`,
-                      background: active ? 'var(--color-primary-soft)' : 'var(--color-surface)',
-                      padding: '0.45rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.35rem',
-                    }}
-                  >
+                  <div key={pg.id} className={`book-page-card${active ? ' active' : ''}`}>
                     <button
                       type="button"
+                      className="book-page-card-thumb"
                       onClick={() => setActivePageIdx(idx)}
-                      style={{
-                        border: 0,
-                        background: 'transparent',
-                        padding: 0,
-                        textAlign: 'left',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.35rem',
-                      }}
+                      aria-label={`Open page ${pg.pageNumber}: ${pg.title}`}
                     >
-                      {renderPageImage(pg, '16 / 10', true, {
-                        width: '100%',
-                        aspectRatio: '16 / 10',
-                        objectFit: 'cover',
-                        borderRadius: 8,
-                      })}
-                      <div style={{ fontSize: '0.78rem', fontWeight: 700 }}>
-                        {pg.pageNumber}. {pg.title}
-                      </div>
+                      {renderPageImage(pg, '16 / 9', true, { borderRadius: 8 })}
                     </button>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.25rem' }}>
+                    <div className="book-page-card-footer">
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ minHeight: 28, padding: '0 0.35rem' }}
-                        onClick={() => handleMovePage(idx, -1)}
-                        disabled={idx === 0}
-                        aria-label="Move page up"
+                        className="book-page-card-title"
+                        onClick={() => setActivePageIdx(idx)}
                       >
-                        <ArrowUp size={13} />
+                        {pg.pageNumber}. {pg.title}
                       </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ minHeight: 28, padding: '0 0.35rem' }}
-                        onClick={() => handleMovePage(idx, 1)}
-                        disabled={idx === pages.length - 1}
-                        aria-label="Move page down"
-                      >
-                        <ArrowDown size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ minHeight: 28, padding: '0 0.35rem', color: 'var(--color-danger)' }}
-                        onClick={() => handleDeletePage(idx)}
-                        aria-label="Delete page"
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                      <div className="book-page-card-controls">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => handleMovePage(idx, -1)}
+                          disabled={idx === 0}
+                          aria-label="Move page up"
+                        >
+                          <ArrowUp size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => handleMovePage(idx, 1)}
+                          disabled={idx === pages.length - 1}
+                          aria-label="Move page down"
+                        >
+                          <ArrowDown size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ color: 'var(--color-danger)' }}
+                          onClick={() => handleDeletePage(idx)}
+                          aria-label="Delete page"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -1312,10 +1317,7 @@ export const BookStudioPage: React.FC = () => {
                 }}
               >
                 <div style={{ order: bookLayout === 'bottom' || bookLayout === 'right' ? 2 : 1 }}>
-                  {renderPageImage(activePage, '16 / 10', false, {
-                    width: '100%',
-                    aspectRatio: '16 / 10',
-                    objectFit: 'cover',
+                  {renderPageImage(activePage, '16 / 9', false, {
                     borderRadius: 'var(--radius-md)',
                     boxShadow: 'var(--shadow-sm)',
                   })}
@@ -1789,11 +1791,21 @@ export const BookStudioPage: React.FC = () => {
         {pages.map((p) => (
           <div key={p.id} style={{ pageBreakAfter: 'always', marginBottom: '2rem' }}>
             {p.illustrationSvgDataUrl ? (
-              <img
-                src={p.illustrationSvgDataUrl}
-                alt={p.title}
-                style={{ width: '100%', maxHeight: 420, objectFit: 'contain' }}
-              />
+              isBuiltInIllustration(p.illustrationSvgDataUrl) ? (
+                <BrandedPageFallback title={p.title} pageNumber={p.pageNumber} />
+              ) : (
+                <img
+                  src={p.illustrationSvgDataUrl}
+                  alt={p.title}
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    aspectRatio: '16 / 9',
+                    objectFit: 'cover',
+                    objectPosition: 'center',
+                  }}
+                />
+              )
             ) : null}
             <h2 style={{ marginTop: '1rem' }}>
               Page {p.pageNumber}: {p.title}

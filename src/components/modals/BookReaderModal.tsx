@@ -3,7 +3,11 @@ import { ChevronLeft, ChevronRight, Square, Volume2 } from 'lucide-react';
 import { useEkiddy } from '../../context/EkiddyContext';
 import { BOOK_BG_OPTIONS } from '../../data/presets';
 import { speakTexts, stopSpeech } from '../../engines/mediaEngine';
-import { ImageNotReady } from '../common/ImageProcessing';
+import {
+  BrandedPageFallback,
+  ImageNotReady,
+  isBuiltInIllustration,
+} from '../common/ImageProcessing';
 import { Modal } from '../common/Modal';
 
 export const BookReaderModal: React.FC = () => {
@@ -83,14 +87,18 @@ export const BookReaderModal: React.FC = () => {
               gap: '1.25rem',
             }}
           >
-            {imgUrl ? (
+            {imgUrl && isBuiltInIllustration(imgUrl) ? (
+              <BrandedPageFallback title={currentPage.title} pageNumber={pageIdx + 1} />
+            ) : imgUrl ? (
               <img
                 src={imgUrl}
                 alt={currentPage.title}
                 style={{
+                  display: 'block',
                   width: '100%',
-                  maxHeight: 380,
+                  aspectRatio: '16 / 9',
                   objectFit: 'cover',
+                  objectPosition: 'center',
                   borderRadius: 'var(--radius-md)',
                 }}
               />
