@@ -53,13 +53,18 @@
 'use strict';
 
 const PROVIDER_URL = 'https://openrouter.ai/api/v1/videos';
-const MODEL_ID = 'google/veo-3.1-fast'; // was veo-3.1-lite; Fast = realistic cinematic quality, ~$0.12/s with audio (user OK 5 Dec 2026)
+// Testing phase (user, 5 Dec 2026): cheapest workable model. Mischief-1 is
+// $0.01/s at 720p, 3 or 5 s clips, first frame only, no sound (the site
+// adds the narrator). For quality later: 'google/veo-3.1-fast' (1080p,
+// with sound, 4/6/8 s) — set MODEL_HAS_AUDIO and DURATIONS to match.
+const MODEL_ID = 'tbc/mischief-1';
+const MODEL_HAS_AUDIO = false;
 const KEY_ENV = 'OPENROUTER_API_KEY';
 const GLOBAL_DAY_LIMIT = 80; // 8s clips; raised 5 Dec 2026 (user OK) for 90 s films
 const PER_IP_DAY_LIMIT = 24; // two 90 s films (11 clips each) per family per day
 const PER_IP_MIN_GAP_MS = 10000;
-const RESOLUTION = '1080p';
-const DURATIONS = [4, 6, 8];
+const RESOLUTION = '720p';
+const DURATIONS = [3, 5];
 const ASPECTS = ['16:9', '9:16'];
 const MAX_IMAGE_CHARS = 3000000; // ~2.2 MB of image bytes as a data URL
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -118,7 +123,7 @@ async function handleSubmit(req, res, key) {
   if (!body) return send(res, 400, { error: 'bad-request' });
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
   if (!prompt || prompt.length > 1200) return send(res, 400, { error: 'bad-request' });
-  const duration = DURATIONS.indexOf(body.duration) >= 0 ? body.duration : 8;
+  const duration = DURATIONS.indexOf(body.duration) >= 0 ? body.duration : DURATIONS[DURATIONS.length - 1];
   const aspect = ASPECTS.indexOf(body.aspect_ratio) >= 0 ? body.aspect_ratio : '16:9';
   const withAudio = body.with_audio !== false;
   let image = null;
@@ -149,8 +154,8 @@ async function handleSubmit(req, res, key) {
     duration: duration,
     resolution: RESOLUTION,
     aspect_ratio: aspect,
-    generate_audio: withAudio,
   };
+  if (MODEL_HAS_AUDIO) payload.generate_audio = withAudio;
   if (image) {
     payload.frame_images = [
       {
