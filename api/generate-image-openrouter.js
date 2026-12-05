@@ -193,6 +193,13 @@ async function handleSubmit(req, res, key) {
       payload: { model: 'gpt-image-2.6-flare', prompt: prompt + NO_TEXT_SUFFIX, size: size, quality: 'low' },
     });
   }
+  // Reference models sometimes fail on a busy moment (rate limit,
+  // timeout, overload). Give them one more pass before falling back to
+  // the text-only model, which can't keep the child's face.
+  if (reference) {
+    const firstPass = attempts.slice();
+    for (let r = 0; r < firstPass.length; r++) attempts.push(firstPass[r]);
+  }
   if (key) attempts.push({
     url: PROVIDER_URL,
     key: key,
@@ -201,6 +208,8 @@ async function handleSubmit(req, res, key) {
   });
 
   let sawLimit = false;
+  // Status of each try, without provider names, for diagnosis.
+  const tried = [];
   // Whole-request budget so a slow first model can't push the request
   // past the platform's function time limit.
   const deadline = Date.now() + 58000;
@@ -227,13 +236,14 @@ async function handleSubmit(req, res, key) {
       }
       if (!upstream.ok) {
         console.error('image service upstream HTTP', upstream.status, att.payload.model);
+        tried.push(upstream.status);
         if (upstream.status === 429 || upstream.status === 402) sawLimit = true;
         continue;
       }
       const data = await upstream.json();
       const item = data && Array.isArray(data.data) && data.data[0];
       const b64 = item && item.b64_json;
-      if (typeof b64 !== 'string' || !b64) continue;
+      if (typeof b64 !== 'string' || !b64) { tried.push('empty'); continue; }
       const mime = item && typeof item.media_type === 'string' && item.media_type.indexOf('image/') === 0
         ? item.media_type : 'image/png';
       globalCount += 1;
@@ -243,9 +253,10 @@ async function handleSubmit(req, res, key) {
       // instances don't share memory, so a later status call can land
       // on an instance that never saw this job. `ref` says whether a
       // model that could see the reference photo made it.
-      return send(res, 200, { job_id: id, image: image, ref: !!att.usesReference });
+      return send(res, 200, { job_id: id, image: image, ref: !!att.usesReference, tried: tried });
     } catch (e) {
       console.error('image service submit error', e && e.name ? e.name : 'unknown');
+      tried.push(e && e.name === 'AbortError' ? 'timeout' : 'error');
     }
   }
   if (sawLimit) return send(res, 429, { error: 'limit' });
