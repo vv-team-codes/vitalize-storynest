@@ -30,6 +30,7 @@ export type StoryGenre =
   | 'Animals';
 
 export type ArtStyle =
+  | 'Realistic (like the photo)'
   | 'Storybook Illustration'
   | '3D Cartoon'
   | 'Pixar-inspired 3D'

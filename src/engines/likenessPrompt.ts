@@ -19,7 +19,11 @@ import type { ArtStyle } from '../types/ekiddy';
 
 const MAX_PROMPT_CHARS = 1180;
 
+export const REALISTIC_STYLE: ArtStyle = 'Realistic (like the photo)';
+
 const STYLE_HINTS: Partial<Record<ArtStyle, string>> = {
+  'Realistic (like the photo)':
+    'realistic, true-to-life picture-book art with natural proportions, realistic skin, eyes and hair texture and natural lighting, only a light painterly storybook finish; not a cartoon, no oversized eyes or heads',
   'Storybook Illustration': 'classic hand-painted storybook illustration, soft gouache textures, gentle outlines',
   '3D Cartoon': 'polished 3D cartoon render, soft global illumination, rounded friendly shapes',
   'Pixar-inspired 3D': 'high-quality 3D animated feature film look, expressive large eyes, subsurface skin shading',
@@ -90,8 +94,11 @@ export function buildPagePrompt(input: PagePromptInput): string {
 
   const opener = `Children's picture-book illustration, ${styleHint}.`;
 
+  const realistic = style === REALISTIC_STYLE;
   const likeness = input.hasReference
-    ? `Main character ${name} IS the child in the reference photo: keep the exact face, eyes, skin tone, hair colour and style, age and outfit colours so the parent instantly recognises them; restyle as ${style}, not photoreal, new background.`
+    ? realistic
+      ? `Main character ${name} IS the exact person in the reference photo: same face, features, skin tone, hair, age, body and clothes, as true to the photo as possible, so the family instantly recognises them; only the pose, scene and background change.`
+      : `Main character ${name} IS the child in the reference photo: keep the exact face, eyes, skin tone, hair colour and style, age and outfit colours so the parent instantly recognises them; restyle as ${style}, new background.`
     : `Main character: ${name}, identical on every page.`;
 
   const rules =

@@ -67,7 +67,7 @@ import {
 import { generatePictureBookPages } from '../engines/storyEngine';
 import { characterBibleLine, fetchRemoteStory, pageTitleFromText } from '../engines/storyBrain';
 import type { PictureDescription } from '../engines/storyBrain';
-import { buildPagePrompt, nameFromBible } from '../engines/likenessPrompt';
+import { buildPagePrompt, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
 import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../engines/videoService';
 import { useVoiceInput } from '../engines/voiceInput';
 import type {
@@ -519,7 +519,7 @@ export const BookStudioPage: React.FC = () => {
     if (realImageRunRef.current !== run) return;
     if ('image' in r) {
       try {
-        const small = await downscaleDataUrl(r.image, 1024);
+        const small = await downscaleDataUrl(r.image, 1280);
         applyPageImage(pageId, small);
         return;
       } catch {
@@ -581,7 +581,7 @@ export const BookStudioPage: React.FC = () => {
         );
         if ('image' in r) {
           try {
-            const small = await downscaleDataUrl(r.image, 1024);
+            const small = await downscaleDataUrl(r.image, 1280);
             return { idx, image: small };
           } catch {
             return { idx, image: null };
@@ -671,6 +671,10 @@ export const BookStudioPage: React.FC = () => {
 
   const handlePictureReady = (pic: { name: string; dataUrl: string }, notes: PictureDescription | null) => {
     setIdeaImage(pic);
+    // An uploaded photo means "make the book look like this photo":
+    // default to the true-to-photo style (the customer can still pick
+    // another style before generating).
+    setArtStyle(REALISTIC_STYLE);
     if (!notes) {
       setPictureNotes(null);
       setIdeaImageStatus('fallback');
@@ -683,10 +687,8 @@ export const BookStudioPage: React.FC = () => {
     }
     setPictureNotes(notes);
     setIdea((prev) => (prev.trim() ? prev : notes.idea));
-    // Match the book's art style to the uploaded picture, and name the
-    // hero after the child in it.
-    const matchedStyle = ART_STYLES.find((s) => s.style.toLowerCase() === notes.style.toLowerCase());
-    if (matchedStyle) setArtStyle(matchedStyle.style);
+    // Name the hero after the child in the picture. (The art style was
+    // already set to "Realistic (like the photo)" above.)
     const pictured = nameFromBible(notes.character);
     if (pictured) setHeroName(pictured);
     setIdeaImageStatus('ready');

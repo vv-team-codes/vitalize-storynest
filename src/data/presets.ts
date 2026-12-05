@@ -130,6 +130,12 @@ export const ART_STYLES: {
   description: string;
 }[] = [
   {
+    style: 'Realistic (like the photo)',
+    palette: ['#8B6F4E', '#E8C9A0', '#6FA3C7'],
+    badge: 'True to photo',
+    description: 'Looks like your uploaded photo, lightly storybook-painted',
+  },
+  {
     style: 'Storybook Illustration',
     palette: ['#6558E8', '#FF806B', '#FFD66B'],
     badge: 'Classic',

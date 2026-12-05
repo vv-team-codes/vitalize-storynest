@@ -133,8 +133,10 @@ export function downscaleDataUrl(dataUrl: string, maxSide = 1024): Promise<strin
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('no canvas');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        resolve(canvas.toDataURL('image/jpeg', 0.9));
       } catch (e) {
         reject(e);
       }
@@ -144,10 +146,28 @@ export function downscaleDataUrl(dataUrl: string, maxSide = 1024): Promise<strin
   });
 }
 
-// Downscale a user picture file to a small JPEG data URL so the
-// picture-idea upload stays light. Keeps the aspect ratio; never
-// upscales.
-export function downscaleImage(file: File, maxSide = 768): Promise<string> {
+// Prepare a customer's uploaded photo. It is the identity reference
+// for every page, so keep it sharp: up to 1536 px at high JPEG
+// quality, stepping down only if the file would be too big for the
+// services (they accept up to ~1.4 MB of base64). Keeps the aspect
+// ratio; never upscales.
+const MAX_UPLOAD_CHARS = 1300000;
+export async function downscaleImage(file: File): Promise<string> {
+  const steps: [number, number][] = [
+    [1536, 0.92],
+    [1280, 0.9],
+    [1024, 0.88],
+    [768, 0.85],
+  ];
+  let last = '';
+  for (const [side, quality] of steps) {
+    last = await encodeImageFile(file, side, quality);
+    if (last.length <= MAX_UPLOAD_CHARS) return last;
+  }
+  return last;
+}
+
+function encodeImageFile(file: File, maxSide: number, quality: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -161,9 +181,11 @@ export function downscaleImage(file: File, maxSide = 768): Promise<string> {
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('no canvas');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, w, h);
         URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        resolve(canvas.toDataURL('image/jpeg', quality));
       } catch (e) {
         URL.revokeObjectURL(url);
         reject(e);
