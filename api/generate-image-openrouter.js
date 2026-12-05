@@ -132,6 +132,14 @@ async function handleSubmit(req, res, key) {
   if (!prompt || prompt.length > 2000) return send(res, 400, { error: 'bad-request' });
   const refRaw = typeof body.reference_image === 'string' ? body.reference_image.trim() : '';
   const reference = refRaw && refRaw.indexOf('data:image/') === 0 && refRaw.length <= MAX_REFERENCE_CHARS ? refRaw : '';
+  // Optional extra references (e.g. the first finished scene) so later
+  // pictures keep the same outfit and look. At most 2, same checks.
+  const extraRefs = reference && Array.isArray(body.extra_references)
+    ? body.extra_references.filter(function (r) {
+        return typeof r === 'string' && r.indexOf('data:image/') === 0 && r.length <= MAX_REFERENCE_CHARS;
+      }).slice(0, 2)
+    : [];
+  const allRefs = reference ? [reference].concat(extraRefs) : [];
   const ar = typeof body.aspect_ratio === 'string' ? body.aspect_ratio : '16:9';
 
   resetIfNewDay();
@@ -164,7 +172,7 @@ async function handleSubmit(req, res, key) {
         payload: {
           model: 'gpt-image-2.6-flare',
           prompt: prompt + NO_TEXT_SUFFIX,
-          images: [{ image_url: reference }],
+          images: allRefs.map(function (r) { return { image_url: r }; }),
           size: size,
           quality: 'medium',
           output_format: 'jpeg',
@@ -178,7 +186,7 @@ async function handleSubmit(req, res, key) {
           model: m.model,
           prompt: prompt + NO_TEXT_SUFFIX,
           aspect_ratio: ar,
-          input_references: [{ type: 'image_url', image_url: { url: reference } }],
+          input_references: allRefs.map(function (r) { return { type: 'image_url', image_url: { url: r } }; }),
         };
         const extraNames = Object.keys(m.extra);
         for (let e = 0; e < extraNames.length; e++) payload[extraNames[e]] = m.extra[extraNames[e]];

@@ -71,6 +71,21 @@ export async function extractLastFrame(
   }
 }
 
+// requestAnimationFrame stops in a background tab, which froze the
+// join; fall back to a timer there so the film still finishes.
+// (Some embedded or background views stop animation frames without
+// reporting the page as hidden, so a timer always races the frame.)
+function nextFrame(fn: () => void): number {
+  let ran = false;
+  const run = () => {
+    if (ran) return;
+    ran = true;
+    fn();
+  };
+  requestAnimationFrame(run);
+  return window.setTimeout(run, 40) as unknown as number;
+}
+
 function loadClipVideo(url: string): Promise<HTMLVideoElement> {
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
@@ -190,7 +205,7 @@ export async function joinVideoClips(
         }
       }
       try {
-        if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
+        if (audioCtx && audioCtx.state === 'suspended') void audioCtx.resume().catch(() => undefined);
       } catch {
         // Ignore resume errors.
       }
@@ -214,7 +229,7 @@ export async function joinVideoClips(
             ctx.drawImage(video, 0, 0, width, height);
           } catch {
             // Canvas tainted (clip host blocks reads): abort the join.
-            cancelAnimationFrame(raf);
+            cancelAnimationFrame(raf); window.clearTimeout(raf);
             video.pause();
             resolve();
             return;
@@ -232,13 +247,13 @@ export async function joinVideoClips(
           // Hold the last frame while the voice-over finishes its line.
           const voiceDone = voiceEnded || elapsed > holdLimitMs;
           if ((clipDone && voiceDone) || elapsed > (clipSeconds + 20) * 1000) {
-            cancelAnimationFrame(raf);
+            cancelAnimationFrame(raf); window.clearTimeout(raf);
             resolve();
           } else {
-            raf = requestAnimationFrame(draw);
+            raf = nextFrame(draw);
           }
         };
-        raf = requestAnimationFrame(draw);
+        raf = nextFrame(draw);
       });
       try {
         source?.disconnect();

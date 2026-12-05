@@ -27,6 +27,8 @@ export interface RealImageRequest {
    * likeness. Services that don't support it simply ignore it.
    */
   referenceImage?: string;
+  /** Up to 2 more references (e.g. an earlier finished scene) to keep outfit and look consistent. */
+  extraReferences?: string[];
 }
 
 export async function submitRealImage(
@@ -42,6 +44,13 @@ export async function submitRealImage(
         ...(req.seed !== undefined ? { seed: req.seed } : {}),
         ...(req.referenceImage && req.referenceImage.startsWith('data:image/') && req.referenceImage.length < 1400000
           ? { reference_image: req.referenceImage }
+          : {}),
+        ...(req.referenceImage && req.extraReferences && req.extraReferences.length
+          ? {
+              extra_references: req.extraReferences
+                .filter((r) => r.startsWith('data:image/') && r.length < 1400000)
+                .slice(0, 2),
+            }
           : {}),
       }),
     });

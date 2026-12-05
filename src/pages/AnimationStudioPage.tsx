@@ -473,6 +473,7 @@ export const AnimationStudioPage: React.FC = () => {
     );
 
     const urls: string[] = [];
+    let firstStill: string | null = null;
     for (let i = 0; i < clipScenes.length; i++) {
       if (rvCancelRef.current) return stop('Film cancelled.', 'Film cancelled');
       const sc = clipScenes[i];
@@ -489,7 +490,14 @@ export const AnimationStudioPage: React.FC = () => {
         name,
         hasReference: true,
       });
-      const img = await submitRealImage({ prompt: stillPrompt, aspectRatio: '16:9', referenceImage: photo });
+      // Later scenes also see scene 1's picture, so the outfit and look
+      // stay the same across the whole film.
+      const img = await submitRealImage({
+        prompt: firstStill ? `${stillPrompt} Same outfit and look as in the second reference picture.`.slice(0, 1190) : stillPrompt,
+        aspectRatio: '16:9',
+        referenceImage: photo,
+        extraReferences: firstStill ? [firstStill] : undefined,
+      });
       if (!('jobId' in img)) return stop(realImageErrorText(img.error), 'Picture unavailable');
       const imgDone = await waitForRealImage(img.jobId, () => undefined, () => rvCancelRef.current);
       if (!('image' in imgDone)) return stop(realImageErrorText(imgDone.error), 'Picture unavailable');
@@ -499,6 +507,7 @@ export const AnimationStudioPage: React.FC = () => {
       } catch {
         still = imgDone.image;
       }
+      if (!firstStill) firstStill = still;
 
       // 2. Animate the still.
       setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: bringing it to life…`);
@@ -1051,9 +1060,10 @@ export const AnimationStudioPage: React.FC = () => {
               <span className="badge badge-primary">Video Service</span>
             </div>
             <p style={{ fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
-              With your photo uploaded, this makes one 8-second video: your face is kept, dressed as the hero
-              you chose above. Without a photo, each scene becomes an 8-second clip and they are joined into
-              one film. The service needs credits to run.
+              With a photo uploaded, this makes a narrated film of your child exactly as they look in the
+              photo: each scene is drawn from the photo, brought to life as an 8-second clip, and the clips are
+              joined with the narrator's voice. Keep this tab open while the film is joined. Without a photo,
+              each scene becomes an 8-second clip in the hero's style. The service needs credits to run.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
               <button
