@@ -5,7 +5,10 @@
 // credits, or busy, every call returns a clean error state and the
 // caller keeps the built-in illustration for that page.
 
-const IMAGE_SERVICE_URL = 'https://vitalize-storynest.vercel.app/api/generate-image-openrouter';
+// VITE_API_BASE lets a local run point at a local `vercel dev` server
+// (which has the keys); by default the live service is used.
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
+const IMAGE_SERVICE_URL = `${API_BASE}/api/generate-image-openrouter`;
 
 export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-plan' | 'cancelled';
 
@@ -13,6 +16,12 @@ export interface RealImageRequest {
   prompt: string;
   aspectRatio?: '16:9' | '4:3' | '3:2' | '1:1' | '9:16';
   seed?: number;
+  /**
+   * The customer's own photo (small JPEG data URL). Sent to the image
+   * service as an identity reference so every page keeps the child's
+   * likeness. Services that don't support it simply ignore it.
+   */
+  referenceImage?: string;
 }
 
 export async function submitRealImage(
@@ -26,6 +35,9 @@ export async function submitRealImage(
         prompt: req.prompt,
         aspect_ratio: req.aspectRatio || '16:9',
         ...(req.seed !== undefined ? { seed: req.seed } : {}),
+        ...(req.referenceImage && req.referenceImage.startsWith('data:image/') && req.referenceImage.length < 1400000
+          ? { reference_image: req.referenceImage }
+          : {}),
       }),
     });
     const data = await res.json().catch(() => null);

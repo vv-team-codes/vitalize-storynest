@@ -59,6 +59,17 @@ const KEY_ENV = 'OPENROUTER_API_KEY';
 const GLOBAL_DAY_LIMIT = 40; // free-tier model — keep small
 const PER_IP_DAY_LIMIT = 6; // one 6-page book per IP per day
 const PER_IP_MIN_GAP_MS = 3000;
+// Likeness: when the site sends the customer's photo (reference_image),
+// the picture must be made by a model that can SEE that photo — a
+// text-only model can never keep a real child's face. These models
+// accept reference images on the same endpoint (input_references),
+// checked against GET /api/v1/images/models on 5 Dec 2026. Tried in
+// order; the text-only MODEL above is the last resort.
+const REFERENCE_MODELS = [
+  { model: 'google/gemini-3.1-flash-image', extra: { resolution: '1K' } },
+  { model: 'openai/gpt-image-2.6-flare', extra: { quality: 'medium' } },
+];
+const MAX_REFERENCE_CHARS = 1400000; // ~1 MB of base64 (site sends ~100 KB)
 const NO_TEXT_SUFFIX = ', no text, no words, no letters, no title';
 const MAX_JOBS = 50; // finished pictures held in memory
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -118,7 +129,10 @@ async function handleSubmit(req, res, key) {
   const body = parseBody(req);
   if (!body) return send(res, 400, { error: 'bad-request' });
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
-  if (!prompt || prompt.length > 1200) return send(res, 400, { error: 'bad-request' });
+  if (!prompt || prompt.length > 2000) return send(res, 400, { error: 'bad-request' });
+  const refRaw = typeof body.reference_image === 'string' ? body.reference_image.trim() : '';
+  const reference = refRaw && refRaw.indexOf('data:image/') === 0 && refRaw.length <= MAX_REFERENCE_CHARS ? refRaw : '';
+  const ar = typeof body.aspect_ratio === 'string' ? body.aspect_ratio : '16:9';
 
   resetIfNewDay();
   if (globalCount >= GLOBAL_DAY_LIMIT) return send(res, 429, { error: 'limit' });
@@ -134,10 +148,42 @@ async function handleSubmit(req, res, key) {
 
   // Image order: OpenAI (ChatGPT image model) first when its key is
   // set, then the OpenRouter model as fallback.
+  // With a reference photo: reference-capable models only, so the
+  // child's face is kept (OpenAI image edits, then OpenRouter models
+  // that take input_references), then text-only as a last resort.
   const attempts = [];
-  if (process.env.OPENAI_API_KEY) {
-    const ar = typeof body.aspect_ratio === 'string' ? body.aspect_ratio : '16:9';
-    const size = ar === '9:16' ? '1024x1536' : (ar === '1:1' ? '1024x1024' : '1536x1024');
+  const size = ar === '9:16' ? '1024x1536' : (ar === '1:1' ? '1024x1024' : '1536x1024');
+  const orHeaders = { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' };
+  if (reference) {
+    if (process.env.OPENAI_API_KEY) {
+      attempts.push({
+        url: 'https://api.openai.com/v1/images/edits',
+        key: process.env.OPENAI_API_KEY,
+        headers: {},
+        payload: {
+          model: 'gpt-image-2.6-flare',
+          prompt: prompt + NO_TEXT_SUFFIX,
+          images: [{ image_url: reference }],
+          size: size,
+          quality: 'medium',
+        },
+      });
+    }
+    if (key) {
+      for (let r = 0; r < REFERENCE_MODELS.length; r++) {
+        const m = REFERENCE_MODELS[r];
+        const payload = {
+          model: m.model,
+          prompt: prompt + NO_TEXT_SUFFIX,
+          aspect_ratio: ar,
+          input_references: [{ type: 'image_url', image_url: { url: reference } }],
+        };
+        const extraNames = Object.keys(m.extra);
+        for (let e = 0; e < extraNames.length; e++) payload[extraNames[e]] = m.extra[extraNames[e]];
+        attempts.push({ url: PROVIDER_URL, key: key, headers: orHeaders, payload: payload });
+      }
+    }
+  } else if (process.env.OPENAI_API_KEY) {
     attempts.push({
       url: 'https://api.openai.com/v1/images/generations',
       key: process.env.OPENAI_API_KEY,
@@ -145,19 +191,24 @@ async function handleSubmit(req, res, key) {
       payload: { model: 'gpt-image-2.6-flare', prompt: prompt + NO_TEXT_SUFFIX, size: size, quality: 'low' },
     });
   }
-  attempts.push({
+  if (key) attempts.push({
     url: PROVIDER_URL,
     key: key,
-    headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
+    headers: orHeaders,
     payload: { model: MODEL, prompt: prompt + NO_TEXT_SUFFIX },
   });
 
   let sawLimit = false;
+  // Whole-request budget so a slow first model can't push the request
+  // past the platform's function time limit.
+  const deadline = Date.now() + 58000;
   for (let a = 0; a < attempts.length; a++) {
     const att = attempts[a];
+    const remaining = deadline - Date.now();
+    if (remaining < 5000) break;
     try {
       const controller = new AbortController();
-      const timer = setTimeout(function () { controller.abort(); }, 55000);
+      const timer = setTimeout(function () { controller.abort(); }, Math.min(55000, remaining));
       let upstream;
       try {
         const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + att.key };
@@ -173,15 +224,18 @@ async function handleSubmit(req, res, key) {
         clearTimeout(timer);
       }
       if (!upstream.ok) {
-        console.error('image service upstream HTTP', upstream.status);
+        console.error('image service upstream HTTP', upstream.status, att.payload.model);
         if (upstream.status === 429 || upstream.status === 402) sawLimit = true;
         continue;
       }
       const data = await upstream.json();
-      const b64 = data && Array.isArray(data.data) && data.data[0] && data.data[0].b64_json;
+      const item = data && Array.isArray(data.data) && data.data[0];
+      const b64 = item && item.b64_json;
       if (typeof b64 !== 'string' || !b64) continue;
+      const mime = item && typeof item.media_type === 'string' && item.media_type.indexOf('image/') === 0
+        ? item.media_type : 'image/png';
       globalCount += 1;
-      const id = storeJob('data:image/png;base64,' + b64);
+      const id = storeJob('data:' + mime + ';base64,' + b64);
       return send(res, 200, { job_id: id });
     } catch (e) {
       console.error('image service submit error', e && e.name ? e.name : 'unknown');

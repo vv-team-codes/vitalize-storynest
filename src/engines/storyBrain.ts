@@ -6,7 +6,8 @@
 // always works, with or without the service.
 import type { CharacterBible } from '../types/ekiddy';
 
-const STORY_BRAIN_URL = 'https://vitalize-storynest.vercel.app/api/generate-story-groq';
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
+const STORY_BRAIN_URL = `${API_BASE}/api/generate-story-groq`;
 
 export interface RemoteStoryPage {
   text: string;
@@ -49,7 +50,7 @@ function validatePictureDescription(data: unknown): PictureDescription | null {
   const d = data as Record<string, unknown>;
   const description = cleanStr(d.description, 600);
   const idea = cleanStr(d.idea, 300);
-  const character = cleanStr(d.character, 600);
+  const character = cleanStr(d.character, 900);
   const style = cleanStr(d.style, 40);
   if (!description || !idea || !character || !style) return null;
   const videoPrompt = cleanStr(d.videoPrompt, 400);

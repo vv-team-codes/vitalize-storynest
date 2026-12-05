@@ -67,6 +67,7 @@ import {
 import { generatePictureBookPages } from '../engines/storyEngine';
 import { characterBibleLine, fetchRemoteStory, pageTitleFromText } from '../engines/storyBrain';
 import type { PictureDescription } from '../engines/storyBrain';
+import { buildPagePrompt, nameFromBible } from '../engines/likenessPrompt';
 import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../engines/videoService';
 import { useVoiceInput } from '../engines/voiceInput';
 import type {
@@ -322,8 +323,24 @@ export const BookStudioPage: React.FC = () => {
     // A described picture seeds the story: its Character Bible
     // keeps the dropped character in every scene prompt, and its
     // description keeps the story following the picture.
-    const hero = heroName.trim() || charDraft.name || 'Batman';
-    const bible = pictureNotes?.character || characterBibleLine(charDraft);
+    // With an uploaded photo, the child in the photo IS the hero — never
+    // the default superhero name, or the story and pictures drift away
+    // from the customer's child.
+    // If the photo couldn't be described, still don't fall back to the
+    // default superhero unless the customer picked a hero themselves.
+    const pictureHero = pictureNotes
+      ? nameFromBible(pictureNotes.character) || 'the child'
+      : ideaImage && !selectedHeroId
+        ? 'the child'
+        : '';
+    const hero = pictureHero || heroName.trim() || charDraft.name || 'Batman';
+    // A described photo gives the bible. An undescribed photo has no
+    // bible: the photo itself is the identity reference, and the
+    // default hero's description would contradict it.
+    const bible = pictureNotes?.character || (ideaImage && !selectedHeroId ? '' : characterBibleLine(charDraft));
+    const hasReference = !!ideaImage;
+    const pagePrompt = (scene: string) =>
+      buildPagePrompt({ style: artStyle, bible, scene, name: hero, hasReference });
     const remote = manuscript.trim()
       ? null
       : await fetchRemoteStory({
@@ -343,7 +360,7 @@ export const BookStudioPage: React.FC = () => {
     if (remote) {
       generatedPages = remote.pages.map((p, idx) => {
         const seed = (idx + 1) * 97 + hero.length * 13;
-        const illustrationPrompt = `${artStyle}, ${p.imagePrompt}`;
+        const illustrationPrompt = pagePrompt(p.imagePrompt);
         return {
           id: `pg-${Date.now()}-${idx + 1}`,
           pageNumber: idx + 1,
@@ -375,8 +392,8 @@ export const BookStudioPage: React.FC = () => {
         heroName,
         style: artStyle,
         character: charDraft,
-      });
-      nextTitle = `${heroName.trim() || charDraft.name} — ${genre} Picture Book`;
+      }).map((pg) => ({ ...pg, illustrationPrompt: pagePrompt(pg.illustrationPrompt) }));
+      nextTitle = `${hero} — ${genre} Picture Book`;
       usedProvider = ideaImage
         ? 'Your picture + Storybook'
         : 'Storybook + Illustration Engine';
@@ -387,10 +404,9 @@ export const BookStudioPage: React.FC = () => {
     // each page in.
     generatedPages = generatedPages.map((pg) => ({ ...pg, illustrationSvgDataUrl: undefined }));
 
-    // The user's own picture is the first page — the story is about it.
-    if (ideaImage && generatedPages.length > 0) {
-      generatedPages[0] = { ...generatedPages[0], illustrationSvgDataUrl: ideaImage.dataUrl };
-    }
+    // Every page, page 1 included, is drawn in the book's style from
+    // the uploaded photo, so the whole book looks like one book. If a
+    // page 1 picture can't be made, the photo itself is the fallback.
 
     setTitle(nextTitle);
     setPages(generatedPages);
@@ -436,6 +452,7 @@ export const BookStudioPage: React.FC = () => {
   // actually needed as the fallback — never as a placeholder shown
   // while a real picture is still on its way.
   const fallbackIllustrationFor = (pg: BookPageItem): string => {
+    if (ideaImage && pg.pageNumber === 1) return ideaImage.dataUrl;
     try {
       return generateIllustrationSvg({
         prompt: pg.illustrationPrompt,
@@ -485,6 +502,7 @@ export const BookStudioPage: React.FC = () => {
       prompt: pg.illustrationPrompt,
       aspectRatio: '16:9',
       seed: pg.seed,
+      referenceImage: ideaImage?.dataUrl,
     });
     if (realImageRunRef.current !== run) return;
     if (!('jobId' in res)) {
@@ -513,10 +531,7 @@ export const BookStudioPage: React.FC = () => {
 
   const upgradePagesToRealPictures = async (bookPages: BookPageItem[], bookTitle: string) => {
     const run = ++realImageRunRef.current;
-    // Page 1 already shows the user's own picture when one was dropped.
-    const targets = bookPages
-      .map((pg, idx) => ({ pg, idx }))
-      .filter(({ idx }) => !(ideaImage && idx === 0));
+    const targets = bookPages.map((pg, idx) => ({ pg, idx }));
     if (targets.length === 0) return;
     setRealImageStatus('loading');
     // Submit one at a time with a small gap (the service allows one
@@ -533,6 +548,7 @@ export const BookStudioPage: React.FC = () => {
         prompt: pg.illustrationPrompt,
         aspectRatio: '16:9',
         seed: pg.seed,
+        referenceImage: ideaImage?.dataUrl,
       });
       if (realImageRunRef.current !== run) return;
       if ('jobId' in res) {
@@ -667,6 +683,12 @@ export const BookStudioPage: React.FC = () => {
     }
     setPictureNotes(notes);
     setIdea((prev) => (prev.trim() ? prev : notes.idea));
+    // Match the book's art style to the uploaded picture, and name the
+    // hero after the child in it.
+    const matchedStyle = ART_STYLES.find((s) => s.style.toLowerCase() === notes.style.toLowerCase());
+    if (matchedStyle) setArtStyle(matchedStyle.style);
+    const pictured = nameFromBible(notes.character);
+    if (pictured) setHeroName(pictured);
     setIdeaImageStatus('ready');
     pushToast({
       type: 'success',

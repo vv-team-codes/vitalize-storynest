@@ -183,7 +183,7 @@ const SYSTEM_PROMPT = [
   'title (string, the book title),',
   'pages (array of exactly the requested number of objects, each with:',
   'text (2-3 short sentences, picture-book length, warm and kind),',
-  'imagePrompt (one visual description for an illustrator: the scene, the setting, what the characters are doing; repeat the Character Bible verbatim at the start of EVERY imagePrompt so the same character appears on every page; NEVER any words, letters, titles or text in the picture),',
+  'imagePrompt (one vivid visual description for an illustrator, max 60 words: the setting, time of day, what the main character is doing, their pose and expression, other characters and key objects, and the camera framing (e.g. mid-shot, wide shot); refer to the main character by name and do NOT re-describe their face, hair or outfit — the site adds the Character Bible to every picture itself; NEVER any words, letters, titles or text in the picture),',
   'videoPrompt (one short motion description for a video clip of this scene: what moves and how the camera moves; repeat the Character Bible verbatim at the start of EVERY videoPrompt),',
   'dialogue (one short line the main character says aloud in this scene)).',
   'Keep the same main character on every page, with the same face, hair, outfit and colours.',
@@ -243,12 +243,12 @@ const DESCRIBE_SYSTEM_PROMPT = [
   'The JSON must have exactly these keys:',
   'description (2-3 sentences: what the picture shows — the main character, the setting, the mood),',
   'idea (one sentence: a story idea this picture could become),',
-  'character (one Character Bible line for the main character in the picture: "Name — kind; face: ...; hair/fur: ...; outfit: ...; colours: ...; accessories: ...; expression: ...; SAME character in every scene — do not change face, hair, outfit or colours." If the picture has no clear character, invent a gentle one that fits it),',
+  'character (one detailed Character Bible line for the main character in the picture, precise enough that an illustrator who never sees the photo could draw the SAME child: "Name — kind and approximate age (e.g. a 5-year-old girl); skin: exact tone (e.g. warm light-brown, fair with rosy cheeks, deep brown); face: shape, eye shape and colour, eyebrows, nose, smile, cheeks, any freckles, dimples or glasses; hair: exact colour, length, texture and style (e.g. shoulder-length curly black hair in two puffs with yellow clips); body: size and build; outfit: each garment with its exact colours and patterns, and shoes; accessories: ...; expression: ...; SAME character in every scene — do not change face, hair, outfit or colours." Describe only what you can see; never guess a real identity. If the picture shows a real child or person, use a gentle first name only if one is visible or given, otherwise call them "the child". If the picture has no clear character, invent a gentle one that fits it),',
   'style (one of: 3D Cartoon, Anime, Pixar-inspired 3D, Watercolor, Storybook Illustration, Disney-inspired Fairy Tale, Clay Animation, Paper Cut, Hand Drawn, Digital Painting — whichever the picture looks closest to).',
   'videoPrompt (one short motion description for a video clip that starts from this picture: what moves and how the camera moves; repeat the Character Bible verbatim at the start so the same character appears in the clip; NEVER any words, letters, titles or text in the picture).',
   'Child-safe only: gentle, kind, no fear, no violence.',
 ].join(' ');
-const DESCRIBE_MAX_TOKENS = 600;
+const DESCRIBE_MAX_TOKENS = 900;
 const DESCRIBE_MAX_IMAGE_CHARS = 1400000; // ~1 MB of base64
 const DESCRIBE_GLOBAL_DAY_LIMIT = 20;
 const DESCRIBE_PER_IP_DAY_LIMIT = 5;
@@ -281,10 +281,10 @@ function validateDescription(data) {
   if (!data || typeof data !== 'object') return null;
   const description = cleanStr(data.description, 600);
   const idea = cleanStr(data.idea, 300);
-  const character = cleanStr(data.character, 600);
+  const character = cleanStr(data.character, 900);
   const style = cleanStr(data.style, 40);
   if (!description || !idea || !character || !style) return null;
-  const out = { description: description, idea: idea, character: character, style: style };
+  const out ={ description: description, idea: idea, character: character, style: style };
   const videoPrompt = cleanStr(data.videoPrompt, 400);
   if (videoPrompt) out.videoPrompt = videoPrompt;
   return out;
@@ -386,8 +386,8 @@ async function handleDescribeWithFallback(req, res, image) {
     {
       role: 'user',
       content: [
-        { type: 'text', text: 'Describe this picture for a children\'s picture book.' },
-        { type: 'image_url', image_url: { url: image, detail: 'low' } },
+        { type: 'text', text: 'Describe this picture for a children\'s picture book. Be exact about the main character\'s face, skin tone, hair and clothing so they can be drawn the same on every page.' },
+        { type: 'image_url', image_url: { url: image, detail: 'high' } },
       ],
     },
   ];
@@ -471,7 +471,7 @@ module.exports = async function handler(req, res) {
   const storyType = cleanStr(body.storyType, 30) || 'Adventure';
   const ageGroup = cleanStr(body.ageGroup, 10) || '5-7';
   const language = cleanStr(body.language, 20) || 'English';
-  const character = cleanStr(body.character, 600) || '';
+  const character = cleanStr(body.character, 1100) || '';
   const picture = cleanStr(body.picture, 600) || '';
   let pageCount = parseInt(body.pages, 10);
   if (!Number.isFinite(pageCount)) pageCount = 6;
