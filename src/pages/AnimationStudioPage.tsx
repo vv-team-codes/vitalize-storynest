@@ -25,6 +25,7 @@ import {
   renderAnimationVideoBlob,
 } from '../engines/mediaEngine';
 import {
+  fetchNarrationAudio,
   NARRATION_FALLBACK_NOTE,
   playNarration,
   stopNarration,
@@ -35,6 +36,8 @@ import { fetchRemoteStory, pageTitleFromText, type PictureDescription } from '..
 import { useVoiceInput } from '../engines/voiceInput';
 import { extractLastFrame, joinVideoClips, rasterizeSceneFrame } from '../engines/videoJoin';
 import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../engines/videoService';
+import { downscaleDataUrl, realImageErrorText, submitRealImage, waitForRealImage } from '../engines/realImage';
+import { buildPagePrompt, cleanSceneText, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
 import type {
   AnimationMotion,
   AnimationScene,
@@ -78,7 +81,7 @@ export const AnimationStudioPage: React.FC = () => {
   const [charUploadUrl, setCharUploadUrl] = useState<string | undefined>(undefined);
   const [artStyle, setArtStyle] = useState<ArtStyle>('3D Cartoon');
   const [motion, setMotion] = useState<AnimationMotion>('Talk & smile');
-  const [durationLabel, setDurationLabel] = useState('1 min');
+  const [durationLabel, setDurationLabel] = useState('30s');
   const [ratio, setRatio] = useState<AspectRatio>('16:9');
   const [quality, setQuality] = useState<VideoQuality>('720p');
   const [dlFormat, setDlFormat] = useState<'webm' | 'mp4'>('webm');
@@ -124,7 +127,7 @@ export const AnimationStudioPage: React.FC = () => {
   // The prompt must keep the uploaded person's face/likeness and dress
   // them as the selected hero in the 8-second video.
   const heroPromptLine = charUploadUrl
-    ? `Keep the exact same face, likeness, age and identity of the person in the uploaded picture. Dress that same person as ${activeSample.name}, wearing ${activeSample.costume}. Do not change their face. No logo, no watermark, no text anywhere in the video.`
+    ? `The main character is the child in the uploaded photo, exactly as they look there: same face, hair, age and their own clothes. Realistic, true-to-life look. No logo, no watermark, no text anywhere in the video.`
     : `The main character is dressed as ${activeSample.name}, wearing ${activeSample.costume}. No logo, no watermark, no text anywhere in the video.`;
 
   useEffect(() => {
@@ -280,7 +283,12 @@ export const AnimationStudioPage: React.FC = () => {
         title: pageTitleFromText(p.text, idx + 1),
         dialogue: p.dialogue || '',
         narration: p.text,
-        visualPrompt: `${artStyle}, ${heroPromptLine} Same character throughout. ${p.imagePrompt} ${p.videoPrompt}`.trim(),
+        // Photo films keep the child as in the photo, so no cartoon style
+        // or hero costume goes into the scene text.
+        visualPrompt: (charUploadUrl
+          ? `${p.imagePrompt} ${p.videoPrompt}`
+          : `${artStyle}, ${heroPromptLine} Same character throughout. ${p.imagePrompt} ${p.videoPrompt}`
+        ).trim(),
         durationSec: perScene,
         motion,
         seed: (idx + 1) * 131 + activeCharName.length * 17,
@@ -431,8 +439,135 @@ export const AnimationStudioPage: React.FC = () => {
     }
   };
 
+  // Photo film: the child exactly as in the uploaded photo, in a
+  // realistic style, narrated. For each scene:
+  //   1. the picture service draws a realistic still of the child from
+  //      the photo (same method as the picture books),
+  //   2. the video service animates that still (it is the clip's first
+  //      frame, so face and clothes carry into the motion), no audio,
+  //   3. the narrator reads the scene's line,
+  // then the clips and the voice-over are joined into one film.
+  const handlePhotoFilm = async (photo: string) => {
+    const clipCount = Math.max(1, Math.min(scenes.length, Math.round(parseDurationSec() / 8)));
+    const clipScenes = scenes.slice(0, clipCount);
+    rvCancelRef.current = false;
+    setShowVideoAsk(false);
+    setRvBusy(true);
+    setRvStatus('Starting your film…');
+    setRvPct(0);
+    setRvClipUrls([]);
+    setRvJoinedUrl(null);
+    setRvJoinFailed(false);
+
+    const bible = pictureNotes?.character || '';
+    const name = nameFromBible(bible) || 'the child';
+    const stop = (msg: string, title: string) => {
+      setRvStatus(msg);
+      setRvBusy(false);
+      pushToast({ type: 'error', title, description: msg });
+    };
+
+    // Narration for every scene, fetched while the pictures are made.
+    const narrationPromises = clipScenes.map((sc) =>
+      fetchNarrationAudio(sc.narration || sc.dialogue || '', 'narrator').then((r) => ('audioUrl' in r ? r.audioUrl : null))
+    );
+
+    const urls: string[] = [];
+    for (let i = 0; i < clipScenes.length; i++) {
+      if (rvCancelRef.current) return stop('Film cancelled.', 'Film cancelled');
+      const sc = clipScenes[i];
+      const base = i / clipScenes.length;
+      const step = 1 / clipScenes.length;
+
+      // 1. Realistic still of the child for this scene.
+      setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: drawing your child…`);
+      setRvPct(Math.round(base * 100));
+      const stillPrompt = buildPagePrompt({
+        style: REALISTIC_STYLE,
+        bible,
+        scene: sc.visualPrompt,
+        name,
+        hasReference: true,
+      });
+      const img = await submitRealImage({ prompt: stillPrompt, aspectRatio: '16:9', referenceImage: photo });
+      if (!('jobId' in img)) return stop(realImageErrorText(img.error), 'Picture unavailable');
+      const imgDone = await waitForRealImage(img.jobId, () => undefined, () => rvCancelRef.current);
+      if (!('image' in imgDone)) return stop(realImageErrorText(imgDone.error), 'Picture unavailable');
+      let still: string;
+      try {
+        still = await downscaleDataUrl(imgDone.image, 1280);
+      } catch {
+        still = imgDone.image;
+      }
+
+      // 2. Animate the still.
+      setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: bringing it to life…`);
+      setRvPct(Math.round((base + step * 0.3) * 100));
+      const motionPrompt = [
+        "Realistic, true-to-life children's film, natural lighting.",
+        'Animate this exact picture: the child keeps exactly the same face, hair, skin tone and clothes as in the first frame for the whole clip.',
+        cleanSceneText(sc.visualPrompt),
+        'Gentle natural movement and expressions, slow smooth cinematic camera. No speech, no text, no logos.',
+      ].join(' ').slice(0, 1150);
+      const submitted = await submitVideoClip({
+        prompt: motionPrompt,
+        duration: 8,
+        aspectRatio: '16:9',
+        withAudio: false,
+        firstFrameImage: still,
+      });
+      if ('error' in submitted) return stop(videoServiceErrorText(submitted.error), 'Video unavailable');
+      const waited = await waitForVideoClip(
+        submitted.jobId,
+        (pct) => setRvPct(Math.round((base + step * (0.3 + 0.7 * (pct / 100))) * 100)),
+        () => rvCancelRef.current
+      );
+      if ('error' in waited) return stop(videoServiceErrorText(waited.error), 'Video stopped');
+      urls.push(waited.videoUrl);
+      setRvClipUrls([...urls]);
+    }
+
+    // 3. Join clips + narration into one film.
+    setRvStatus('Adding the narrator and joining the scenes…');
+    setRvPct(97);
+    const narrationUrls = await Promise.all(narrationPromises);
+    const joined = await joinVideoClips(urls, {
+      ratio: '16:9',
+      quality,
+      preferredFormat: dlFormat,
+      onProgress: setRvPct,
+      isCancelled: () => rvCancelRef.current,
+      narrationUrls,
+    });
+    narrationUrls.forEach((u) => u && window.setTimeout(() => URL.revokeObjectURL(u), 60000));
+    if ('error' in joined) {
+      setRvJoinFailed(true);
+      setRvStatus('The scenes are ready, but joining did not work in this browser — they play one by one below.');
+      setRvBusy(false);
+      return;
+    }
+    if (rvJoinedUrl) URL.revokeObjectURL(rvJoinedUrl);
+    setRvJoinedUrl(URL.createObjectURL(joined.blob));
+    setRvJoinedExt(joined.extension);
+    setRvStatus(`Done — a ${clipScenes.length * 8}s narrated film of your child.`);
+    setRvPct(100);
+    setRvBusy(false);
+    logGenerationJob({
+      type: 'animation',
+      title,
+      provider: 'Real Video Service',
+      status: 'completed',
+      summary: `${clipScenes.length} photo scenes · narrated · 16:9`,
+    });
+    pushToast({ type: 'success', title: 'Your film is ready!', description: 'Realistic scenes of your child with narration.' });
+  };
+
   const handleRealVideo = async () => {
     if (rvBusy || scenes.length === 0) return;
+    if (charUploadUrl) {
+      await handlePhotoFilm(charUploadUrl);
+      return;
+    }
     const clipScenes = charUploadUrl ? scenes.slice(0, 1) : scenes.slice(0, Math.max(1, Math.round(parseDurationSec() / 8)));
     rvCancelRef.current = false;
     setShowVideoAsk(false);
@@ -928,7 +1063,7 @@ export const AnimationStudioPage: React.FC = () => {
                 disabled={rvBusy || scenes.length === 0}
               >
                 <Video size={15} />
-                {rvBusy ? 'Generating real video…' : charUploadUrl ? `Generate 8-Second ${activeSample.name} Video` : 'Generate Real Video'}
+                {rvBusy ? 'Generating real video…' : charUploadUrl ? `Make a ${Math.round(parseDurationSec() / 8) * 8}s Film of Your Child` : 'Generate Real Video'}
               </button>
               {rvBusy && (
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => { rvCancelRef.current = true; }}>

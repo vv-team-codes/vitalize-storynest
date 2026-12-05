@@ -69,6 +69,13 @@ const ECHOED_RULES: RegExp[] = [
   /No words, letters, titles,? or text in the picture\.?/gi,
 ];
 
+/** A scene description with any echoed story-writer rules removed. */
+export function cleanSceneText(raw: string): string {
+  let scene = raw || '';
+  for (const re of ECHOED_RULES) scene = scene.replace(re, ' ');
+  return squash(scene);
+}
+
 function stripBibleFromScene(rawScene: string, bible: string): string {
   let scene = rawScene;
   for (const re of ECHOED_RULES) scene = scene.replace(re, ' ');

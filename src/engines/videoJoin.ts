@@ -91,6 +91,12 @@ export async function joinVideoClips(
     preferredFormat: 'webm' | 'mp4';
     onProgress: (pct: number) => void;
     isCancelled: () => boolean;
+    /**
+     * Optional voice-over, one audio URL per clip (null = none). It is
+     * mixed into the film, and the clip's last frame is held until the
+     * line finishes (up to a few seconds) so no sentence is cut off.
+     */
+    narrationUrls?: (string | null)[];
   }
 ): Promise<{ blob: Blob; extension: string } | { error: string }> {
   const { width, height } = getCanvasDimensions(opts.ratio, opts.quality);
@@ -163,12 +169,43 @@ export async function joinVideoClips(
       } catch {
         source = null;
       }
+      // Voice-over for this clip, mixed into the same recording.
+      let voice: HTMLAudioElement | null = null;
+      let voiceSource: MediaElementAudioSourceNode | null = null;
+      let voiceEnded = true;
+      const voiceUrl = opts.narrationUrls?.[i] || null;
+      if (voiceUrl && audioCtx && audioDest) {
+        try {
+          voice = new Audio(voiceUrl);
+          voice.preload = 'auto';
+          voiceSource = audioCtx.createMediaElementSource(voice);
+          voiceSource.connect(audioDest);
+          voiceEnded = false;
+          voice.onended = () => {
+            voiceEnded = true;
+          };
+        } catch {
+          voice = null;
+          voiceEnded = true;
+        }
+      }
+      try {
+        if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
+      } catch {
+        // Ignore resume errors.
+      }
       try {
         await video.play();
       } catch {
         // Autoplay blocked: still draw frames so the picture joins.
       }
+      if (voice) {
+        voice.play().catch(() => {
+          voiceEnded = true;
+        });
+      }
       const clipSeconds = video.duration && Number.isFinite(video.duration) ? video.duration : 8;
+      const holdLimitMs = (clipSeconds + 4) * 1000;
       const started = performance.now();
       await new Promise<void>((resolve) => {
         let raf = 0;
@@ -190,7 +227,11 @@ export async function joinVideoClips(
               )
             )
           );
-          if (video.ended || video.currentTime >= clipSeconds - 0.05 || performance.now() - started > (clipSeconds + 20) * 1000) {
+          const clipDone = video.ended || video.currentTime >= clipSeconds - 0.05;
+          const elapsed = performance.now() - started;
+          // Hold the last frame while the voice-over finishes its line.
+          const voiceDone = voiceEnded || elapsed > holdLimitMs;
+          if ((clipDone && voiceDone) || elapsed > (clipSeconds + 20) * 1000) {
             cancelAnimationFrame(raf);
             resolve();
           } else {
@@ -201,8 +242,13 @@ export async function joinVideoClips(
       });
       try {
         source?.disconnect();
+        voiceSource?.disconnect();
       } catch {
         // Ignore disconnect errors.
+      }
+      if (voice) {
+        voice.pause();
+        voice.removeAttribute('src');
       }
       video.pause();
       video.removeAttribute('src');

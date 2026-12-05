@@ -68,7 +68,7 @@ export function stopNarration(): void {
   stopSpeech();
 }
 
-async function fetchNarrationAudio(
+export async function fetchNarrationAudio(
   text: string,
   voice: NarrationVoice
 ): Promise<{ audioUrl: string } | { error: NarrationError }> {
