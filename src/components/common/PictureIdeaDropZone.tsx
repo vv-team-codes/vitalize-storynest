@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { ImagePlus } from 'lucide-react';
 import { downscaleImage } from '../../engines/realImage';
 import { fetchPictureDescription, type PictureDescription } from '../../engines/storyBrain';
+import { PhotoGuide } from './PhotoGuide';
 
 // The drag-and-drop picture idea zone, shared by every studio that
 // takes a picture idea: Book Studio, Text Story and Animation
@@ -49,8 +50,8 @@ export const PictureIdeaDropZone: React.FC<PictureIdeaDropZoneProps> = ({
       onInvalid('That is not a picture', 'Please drop a JPG, PNG or WebP image.');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      onInvalid('Picture too big', 'Please use a picture under 5 MB.');
+    if (file.size > 15 * 1024 * 1024) {
+      onInvalid('Picture too big', 'Please use a picture under 15 MB.');
       return;
     }
     onReading();
@@ -126,7 +127,7 @@ export const PictureIdeaDropZone: React.FC<PictureIdeaDropZoneProps> = ({
               <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
                 {status === 'reading' && 'Reading your picture…'}
                 {status === 'ready' && 'Picture understood — idea filled in.'}
-                {status === 'fallback' && 'Using your picture as inspiration.'}
+                {status === 'fallback' && 'Photo ready — brightened and sharpened.'}
               </div>
             </div>
             <button
@@ -144,7 +145,7 @@ export const PictureIdeaDropZone: React.FC<PictureIdeaDropZoneProps> = ({
           <div>
             <div style={{ fontWeight: 700 }}>Drag &amp; drop a picture here</div>
             <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
-              or tap to browse · JPG, PNG or WebP, up to 5 MB
+              or tap to browse · JPG, PNG or WebP, up to 15 MB
             </div>
           </div>
         )}
@@ -159,6 +160,7 @@ export const PictureIdeaDropZone: React.FC<PictureIdeaDropZoneProps> = ({
           }}
         />
       </div>
+      {!picture && <PhotoGuide />}
     </div>
   );
 };

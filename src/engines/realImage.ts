@@ -1,3 +1,4 @@
+import { enhancePhotoCanvas } from './photoEnhance';
 // Real pictures through the site's own image service (a serverless
 // proxy). The browser never sees a provider name, a model name, or any
 // key. Pictures are made one page at a time, then stored with the book.
@@ -197,6 +198,7 @@ function encodeImageFile(file: File, maxSide: number, quality: number): Promise<
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, w, h);
         URL.revokeObjectURL(url);
+        enhancePhotoCanvas(ctx, w, h);
         resolve(canvas.toDataURL('image/jpeg', quality));
       } catch (e) {
         URL.revokeObjectURL(url);

@@ -427,11 +427,13 @@ function wordCount(s) {
 // "story" is a refusal note. Treat that as a failure so the next
 // provider (or the site's own engine) writes the book instead.
 const REFUSAL_RE = /\b(i can[’']?t|i cannot|i can not|i am unable|i'm unable|i’m unable|i'm sorry|i’m sorry|unable to create|can[’']?t create|cannot create|not able to create)\b/i;
+// A refusal usually starts the text ("Sorry, ...", "I can't ...").
+const REFUSAL_START_RE = /^\s*(sorry|unfortunately|apologies|as an ai|i[\u2019']?m sorry|i can[\u2019']?t|i cannot|i won[\u2019']?t|i[\u2019']?m (not able|unable)|i am (not able|unable)|i (do not|don[\u2019']?t) (create|write))/i;
 function looksLikeRefusal(title, pages) {
-  if (REFUSAL_RE.test(title)) return true;
+  if (REFUSAL_RE.test(title) || REFUSAL_START_RE.test(title)) return true;
   for (let i = 0; i < Math.min(2, pages.length); i++) {
     const p = pages[i];
-    if (p && typeof p.text === 'string' && REFUSAL_RE.test(p.text)) return true;
+    if (p && typeof p.text === 'string' && (REFUSAL_RE.test(p.text) || REFUSAL_START_RE.test(p.text))) return true;
   }
   return false;
 }

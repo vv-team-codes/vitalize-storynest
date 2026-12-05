@@ -392,7 +392,7 @@ export const BookStudioPage: React.FC = () => {
         genre,
         language,
         count: pagesCount,
-        heroName,
+        heroName: hero,
         style: artStyle,
         character: charDraft,
       }).map((pg) => ({ ...pg, illustrationPrompt: pagePrompt(pg.illustrationPrompt) }));
@@ -1817,6 +1817,28 @@ export const BookStudioPage: React.FC = () => {
           )}
         </section>
       </div>
+
+      {/* The finished book, read top to bottom: every page's picture
+          with its story right underneath. */}
+      {pages.length > 0 && (
+        <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <div className="section-header">
+            <h2 className="section-title">📖 {title || 'Your story'}</h2>
+          </div>
+          {pages.map((p) => (
+            <article
+              key={`story-${p.id}`}
+              style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', maxWidth: 820, margin: '0 auto', width: '100%' }}
+            >
+              {renderPageImage(p, '16 / 9', false, { borderRadius: 'var(--radius-md)' })}
+              <h3 style={{ fontFamily: bookFont, fontWeight: 800, fontSize: '1.1rem', margin: 0 }}>
+                {p.pageNumber}. {p.title}
+              </h3>
+              <p style={{ fontFamily: bookFont, fontSize: '1.08rem', lineHeight: 1.65, margin: 0 }}>{p.text}</p>
+            </article>
+          ))}
+        </section>
+      )}
 
       {/* Print-Only Full Book Spreads */}
       <div className="print-only" style={{ display: 'none' }}>

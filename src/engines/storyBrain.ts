@@ -100,15 +100,17 @@ function cleanStr(v: unknown, maxLen: number): string | null {
 // built-in engine writes the book instead.
 const REFUSAL_RE = /\b(i can[’']?t|i cannot|i can not|i am unable|i[’']?m unable|i[’']?m sorry|unable to create|can[’']?t create|cannot create|not able to create)\b/i;
 
+const REFUSAL_START_RE = /^\s*(sorry|unfortunately|apologies|as an ai|i[\u2019']?m sorry|i can[\u2019']?t|i cannot|i won[\u2019']?t|i[\u2019']?m (not able|unable)|i am (not able|unable)|i (do not|don[\u2019']?t) (create|write))/i;
+
 function validateRemoteStory(data: unknown, pageCount: number): RemoteStory | null {
   if (!data || typeof data !== 'object') return null;
   const d = data as Record<string, unknown>;
   const title = cleanStr(d.title, 120);
   if (!title) return null;
-  if (REFUSAL_RE.test(title)) return null;
+  if (REFUSAL_RE.test(title) || REFUSAL_START_RE.test(title)) return null;
   if (Array.isArray(d.pages)) {
     for (const p of d.pages.slice(0, 2) as Record<string, unknown>[]) {
-      if (p && typeof p.text === 'string' && REFUSAL_RE.test(p.text)) return null;
+      if (p && typeof p.text === 'string' && (REFUSAL_RE.test(p.text) || REFUSAL_START_RE.test(p.text))) return null;
     }
   }
   if (!Array.isArray(d.pages) || d.pages.length < 3) return null;
