@@ -27,6 +27,7 @@ import {
 import { useEkiddy } from '../../context/EkiddyContext';
 import { SITE_IMAGES } from '../../data/siteImages';
 import type { RouteId } from '../../types/ekiddy';
+import { isRouteHidden } from '../../data/hiddenStudios';
 
 interface NavGroup {
   label: string;
@@ -180,7 +181,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </div>
 
         <nav className="sidebar-scroll" aria-label="Studio destinations">
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((item) => !isRouteHidden(item.id)) })).map((group) => (
             <div key={group.label}>
               <div className="nav-group-label">{group.label}</div>
               <div className="nav-list">

@@ -19,6 +19,7 @@ import { useEkiddy } from '../context/EkiddyContext';
 import { HERO_CHARACTERS } from '../data/presets';
 import { SITE_IMAGES } from '../data/siteImages';
 import type { ProjectType, RouteId } from '../types/ekiddy';
+import { isRouteHidden } from '../data/hiddenStudios';
 
 const QUICK_STUDIOS: {
   id: RouteId;
@@ -224,7 +225,7 @@ export const HomePage: React.FC = () => {
         </div>
 
         <div className="grid-studios">
-          {QUICK_STUDIOS.map((studio) => {
+          {QUICK_STUDIOS.filter((studio) => !isRouteHidden(studio.id)).map((studio) => {
             const Icon = studio.icon;
             return (
               <button
@@ -285,7 +286,7 @@ export const HomePage: React.FC = () => {
         <div className="section-header">
           <div>
             <h2 className="section-title">Choose Your Hero</h2>
-            <p className="section-subtitle">The same 4 heroes in every studio — story, picture book, animation, music video and comic. Tap one to start a story.</p>
+            <p className="section-subtitle">The same 4 heroes in every studio — picture book and animation. Tap one to start a picture book.</p>
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.65rem' }}>
@@ -294,7 +295,7 @@ export const HomePage: React.FC = () => {
               key={hero.id}
               type="button"
               className="card card-interactive"
-              onClick={() => navigate('story', { route: 'story', idea: hero.storyIdea, genre: 'Adventure', heroId: hero.id })}
+              onClick={() => navigate('book', { route: 'book', idea: hero.storyIdea, genre: 'Adventure', heroId: hero.id })}
               style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.4rem', alignItems: 'center', cursor: 'pointer', padding: '0.6rem' }}
             >
               <img src={hero.image} alt={hero.name} style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 10 }} />
@@ -324,9 +325,9 @@ export const HomePage: React.FC = () => {
             title="No stories or projects yet"
             description="Start your first chaptered story, illustrated picture book, animation, song, or comic in seconds."
             action={
-              <button type="button" className="btn btn-primary" onClick={() => navigate('story')}>
+              <button type="button" className="btn btn-primary" onClick={() => navigate('book')}>
                 <BookText size={17} />
-                Create First Story
+                Create First Picture Book
               </button>
             }
             secondaryAction={

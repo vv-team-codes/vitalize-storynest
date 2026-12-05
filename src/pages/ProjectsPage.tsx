@@ -76,20 +76,11 @@ export const ProjectsPage: React.FC = () => {
           <p className="section-subtitle">Start any project type and return to it anytime.</p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('story')}>
-            <Plus size={14} /> Story
-          </button>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('book')}>
             <Plus size={14} /> Picture Book
           </button>
           <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('animation')}>
             <Plus size={14} /> Animation
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('music')}>
-            <Plus size={14} /> Song
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => navigate('comic')}>
-            <Plus size={14} /> Comic
           </button>
         </div>
       </section>
@@ -169,9 +160,9 @@ export const ProjectsPage: React.FC = () => {
             </button>
           }
           secondaryAction={
-            <button type="button" className="btn btn-outline" onClick={() => navigate('story')}>
+            <button type="button" className="btn btn-outline" onClick={() => navigate('book')}>
               <BookText size={17} />
-              Write a Story
+              Make a Picture Book
             </button>
           }
         />

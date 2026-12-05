@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { DEFAULT_CHARACTER } from '../data/presets';
 import { firebaseAuth, PRIVATE_LOGIN_DOMAIN } from '../lib/firebase';
+import { isRouteHidden } from '../data/hiddenStudios';
 import type {
   AppNotification,
   AppSettings,
@@ -228,7 +229,9 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setToasts((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const navigate = (route: RouteId, seed?: StudioTemplateSeed | null) => {
+  const navigate = (requested: RouteId, seed?: StudioTemplateSeed | null) => {
+    // Hidden studios (see data/hiddenStudios.ts) open the Picture Book instead.
+    const route: RouteId = isRouteHidden(requested) ? 'book' : requested;
     // Studios need the private sign-in; the welcome page stays open.
     if (route !== 'home' && route !== 'pricing' && !state.user.signedIn) {
       setSignInModalOpen(true);
