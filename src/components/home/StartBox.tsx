@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { BookOpen, Film, Wand2 } from 'lucide-react';
 import { useEkiddy } from '../../context/EkiddyContext';
 import { AGE_GROUPS } from '../../data/presets';
+import { HERO_IMAGES } from '../../data/heroImages';
+import { HERO_STYLES, type HeroStyle } from '../../data/heroStories';
 import type { PictureDescription } from '../../engines/storyBrain';
 import type { AgeGroup } from '../../types/ekiddy';
 import { PictureIdeaDropZone, type DroppedPicture, type PictureIdeaStatus } from '../common/PictureIdeaDropZone';
@@ -30,6 +32,7 @@ export const StartBox: React.FC = () => {
   const [status, setStatus] = useState<PictureIdeaStatus>('idle');
   const [idea, setIdea] = useState('');
   const [childName, setChildName] = useState('');
+  const [heroId, setHeroId] = useState<HeroStyle['id']>('superman');
   const [age, setAge] = useState<AgeGroup>('4-6');
   const [length, setLength] = useState(30);
 
@@ -40,10 +43,10 @@ export const StartBox: React.FC = () => {
     }
     navigate(mode, {
       route: mode,
-      idea:
-        idea.trim() ||
-        notes?.idea ||
-        'The child from the photo goes on a gentle, magical adventure and makes a new friend.',
+      // No idea typed: the chosen hero's own hand-written story is used.
+      idea: idea.trim(),
+      heroStyleId: heroId,
+      presetStory: !idea.trim(),
       photo: picture,
       photoNotes: notes,
       childName: childName.trim().slice(0, 30),
@@ -101,8 +104,40 @@ export const StartBox: React.FC = () => {
       />
 
       <div className="field-group">
+        <div className="field-label">2. Pick your child’s hero</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.5rem' }}>
+          {HERO_STYLES.map((h) => {
+            const active = h.id === heroId;
+            return (
+              <button
+                key={h.id}
+                type="button"
+                onClick={() => setHeroId(h.id)}
+                aria-pressed={active}
+                className="card card-interactive"
+                style={{
+                  padding: '0.45rem',
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                  border: active ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
+                }}
+              >
+                <img
+                  src={(HERO_IMAGES as Record<string, string>)[h.imageKey]}
+                  alt={h.label}
+                  style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 8 }}
+                />
+                <div style={{ fontWeight: 800, marginTop: 4 }}>{h.label}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--color-text-secondary)' }}>{h.styleOf}</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="field-group">
         <label className="field-label" htmlFor="startName">
-          2. Child’s name (optional)
+          3. Child’s name (optional)
         </label>
         <input
           id="startName"
@@ -116,7 +151,7 @@ export const StartBox: React.FC = () => {
 
       <div className="field-group">
         <label className="field-label" htmlFor="startIdea">
-          3. What happens? (one line, optional)
+          4. Your own story idea (optional — leave empty for the hero’s story)
         </label>
         <input
           id="startIdea"

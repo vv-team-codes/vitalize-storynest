@@ -69,6 +69,7 @@ import { characterBibleLine, fetchRemoteStory, pageTitleFromText } from '../engi
 import type { PictureDescription } from '../engines/storyBrain';
 import { buildPagePrompt, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
 import { HERO_COSTUME, superheroIdea } from '../engines/superhero';
+import { fillHeroText, findHeroStyle, type HeroStyle } from '../data/heroStories';
 import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../engines/videoService';
 import { useVoiceInput } from '../engines/voiceInput';
 import type {
@@ -168,6 +169,9 @@ export const BookStudioPage: React.FC = () => {
   // Set by a one-shot start from the home page: make the book as soon
   // as the photo and idea are in place.
   const [autoGenerate, setAutoGenerate] = useState(false);
+  // Hero picked on the home page, and whether to use its own story.
+  const [heroStyle, setHeroStyle] = useState<HeroStyle | undefined>(undefined);
+  const [usePresetStory, setUsePresetStory] = useState(false);
 
   // Sample video from the dropped picture: the story service
   // describes the picture and writes the clip prompt, then the
@@ -280,6 +284,10 @@ export const BookStudioPage: React.FC = () => {
         setHeroName(templateSeed.childName || pictured || 'the child');
         setPages([]);
         setProjectId(`book-${Date.now()}`);
+        const hs = findHeroStyle(templateSeed.heroStyleId);
+        setHeroStyle(hs);
+        setUsePresetStory(!!(hs && templateSeed.presetStory));
+        if (hs && templateSeed.presetStory) setPagesCount(hs.story.pages.length);
         if (templateSeed.autoStart) setAutoGenerate(true);
       }
       const hero = HERO_CHARACTERS.find((h) => h.id === templateSeed.heroId);
@@ -368,13 +376,25 @@ export const BookStudioPage: React.FC = () => {
         scene,
         name: hero,
         hasReference,
-        outfit: hasReference ? HERO_COSTUME : undefined,
+        outfit: hasReference ? heroStyle?.costume || HERO_COSTUME : undefined,
         cinematic: hasReference && artStyle === REALISTIC_STYLE,
       });
+    // The hero's own hand-written story when no idea was typed.
+    const preset = hasReference && usePresetStory && heroStyle ? heroStyle.story : null;
     const remote = manuscript.trim()
       ? null
+      : preset
+      ? {
+          title: fillHeroText(preset.title, hero === 'the child' ? '' : hero),
+          pages: preset.pages.map((p) => ({
+            text: fillHeroText(p.text, hero === 'the child' ? '' : hero),
+            imagePrompt: fillHeroText(p.scene, hero === 'the child' ? 'the child' : hero),
+            videoPrompt: fillHeroText(p.motion, hero === 'the child' ? 'the child' : hero),
+            dialogue: '',
+          })),
+        }
       : await fetchRemoteStory({
-          idea: hasReference ? superheroIdea(idea, hero) : idea,
+          idea: hasReference ? superheroIdea(idea, hero, heroStyle?.costume) : idea,
           ageGroup,
           storyType: genre,
           pages: pagesCount,

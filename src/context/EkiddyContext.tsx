@@ -29,6 +29,10 @@ export interface StudioTemplateSeed {
   ageGroup?: EkiddyProject['ageGroup'];
   /** Animation length in seconds (30, 60 or 90). */
   durationSec?: number;
+  /** Hero style picked on the home page (see data/heroStories.ts). */
+  heroStyleId?: string;
+  /** Use that hero's hand-written story (no idea was typed). */
+  presetStory?: boolean;
   /** The child's first name, used in the story and the end title. */
   childName?: string;
   /** Make the book / film straight away, no more steps. */

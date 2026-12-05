@@ -38,6 +38,7 @@ import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../eng
 import { downscaleDataUrl, realImageErrorText, submitRealImage, waitForRealImage } from '../engines/realImage';
 import { buildPagePrompt, cleanSceneText, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
 import { HERO_COSTUME, superheroIdea } from '../engines/superhero';
+import { fillHeroText, findHeroStyle, type HeroStyle } from '../data/heroStories';
 import type {
   AnimationMotion,
   AnimationScene,
@@ -67,6 +68,9 @@ export const AnimationStudioPage: React.FC = () => {
   const [autoStep, setAutoStep] = useState<'storyboard' | 'film' | null>(null);
   // Child's first name from the home page (story + end title).
   const [childName, setChildName] = useState('');
+  const [heroStyle, setHeroStyle] = useState<HeroStyle | undefined>(undefined);
+  const [usePresetStory, setUsePresetStory] = useState(false);
+  const costume = heroStyle?.costume || HERO_COSTUME;
 
   const [projectId, setProjectId] = useState(() => `anim-${Date.now()}`);
   // The title, topic and wish-list details are worked out by the
@@ -144,7 +148,7 @@ export const AnimationStudioPage: React.FC = () => {
   // The prompt must keep the uploaded person's face/likeness and dress
   // them as the selected hero in the 8-second video.
   const heroPromptLine = charUploadUrl
-    ? `The main character is the child in the uploaded photo as a young superhero: exactly the same face, hair, skin tone and age, wearing ${HERO_COSTUME}. Ultra-realistic cinematic movie look. No logo, no watermark, no text anywhere in the video.`
+    ? `The main character is the child in the uploaded photo as a young superhero: exactly the same face, hair, skin tone and age, wearing ${costume}. Ultra-realistic cinematic movie look. No logo, no watermark, no text anywhere in the video.`
     : `The main character is dressed as ${activeSample.name}, wearing ${activeSample.costume}. No logo, no watermark, no text anywhere in the video.`;
 
   useEffect(() => {
@@ -273,12 +277,24 @@ export const AnimationStudioPage: React.FC = () => {
     const photoHeroName = childName.trim() || nameFromBible(pictureNotes?.character) || 'the child';
     const rawIdea = prompt.trim() || pictureNotes?.idea || 'A kind adventure';
     // Photo films are superhero short films by default (safe and heroic).
-    const ideaText = charUploadUrl ? superheroIdea(rawIdea, photoHeroName) : rawIdea;
+    const ideaText = charUploadUrl ? superheroIdea(rawIdea, photoHeroName, costume) : rawIdea;
     const templateLine = selectedTemplate ? ` Follow the ${selectedTemplate} theme and style.` : '';
     const charactersLine = ` ${heroPromptLine}`;
     const combinedIdea = `${ideaText}${templateLine}${charactersLine}`;
     setUnderstanding(true);
-    const remote = await fetchRemoteStory({
+    // The hero's own hand-written story when no idea was typed.
+    const presetName = photoHeroName === 'the child' ? '' : photoHeroName;
+    const remote = charUploadUrl && usePresetStory && heroStyle
+      ? {
+          title: fillHeroText(heroStyle.story.title, presetName),
+          pages: heroStyle.story.pages.map((p) => ({
+            text: fillHeroText(p.text, presetName),
+            imagePrompt: fillHeroText(p.scene, photoHeroName),
+            videoPrompt: fillHeroText(p.motion, photoHeroName),
+            dialogue: '',
+          })),
+        }
+      : await fetchRemoteStory({
       idea: pictureNotes
         ? `${combinedIdea} The picture shows: ${pictureNotes.description} Character in the picture: ${pictureNotes.character} Apply the instruction to that character and picture.`
         : combinedIdea,
@@ -525,7 +541,7 @@ export const AnimationStudioPage: React.FC = () => {
         scene: sc.visualPrompt,
         name,
         hasReference: true,
-        outfit: HERO_COSTUME,
+        outfit: costume,
         cinematic: true,
       });
       // Later scenes also see scene 1's picture, so the outfit and look
@@ -598,7 +614,7 @@ export const AnimationStudioPage: React.FC = () => {
       clipVolume: 0.35,
       endTitle: {
         title: name && name !== 'the child' ? name.toUpperCase() : (title || 'Our Little Hero').toUpperCase(),
-        subtitle: name && name !== 'the child' ? 'THE LITTLE SUPERHERO' : '',
+        subtitle: name && name !== 'the child' ? (heroStyle ? `THE ${heroStyle.label.toUpperCase()}` : 'THE LITTLE SUPERHERO') : '',
         tagline: 'A little hero. A big heart.',
       },
     });
@@ -637,6 +653,9 @@ export const AnimationStudioPage: React.FC = () => {
     }
     setPrompt(templateSeed.idea);
     setChildName(templateSeed.childName || '');
+    const hs = findHeroStyle(templateSeed.heroStyleId);
+    setHeroStyle(hs);
+    setUsePresetStory(!!(hs && templateSeed.presetStory));
     setPlan(null);
     const sec = templateSeed.durationSec || 30;
     setDurationLabel(sec >= 90 ? '1.5 min' : sec >= 60 ? '1 min' : '30s');
@@ -644,6 +663,7 @@ export const AnimationStudioPage: React.FC = () => {
     setScenes([]);
     setProjectId(`anim-${Date.now()}`);
     if (templateSeed.autoStart && templateSeed.photo) setAutoStep('storyboard');
+    if (hs && templateSeed.presetStory) setPrompt(fillHeroText(hs.story.title, templateSeed.childName || ''));
     clearTemplateSeed();
   }, [templateSeed, clearTemplateSeed]);
 
