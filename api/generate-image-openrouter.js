@@ -220,7 +220,7 @@ async function handleSubmit(req, res, key) {
   const tried = [];
   // Whole-request budget so a slow first model can't push the request
   // past the platform's function time limit.
-  const deadline = Date.now() + 58000;
+  const deadline = Date.now() + 50000; // stay well inside the platform time limit
   for (let a = 0; a < attempts.length; a++) {
     const att = attempts[a];
     const remaining = deadline - Date.now();
