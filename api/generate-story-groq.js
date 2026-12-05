@@ -75,6 +75,15 @@
 // Brain order for stories: OpenAI (ChatGPT) first, then free fallbacks.
 const STORY_PROVIDERS = [
   {
+    // Stronger writer first (5 Dec 2026): better cinematic shot lists for
+    // superhero short films. Same OpenRouter key as pictures and video.
+    name: 'openrouter-sol',
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'openai/gpt-6.1-sol',
+    keyEnv: 'OPENROUTER_API_KEY',
+    headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
+  },
+  {
     name: 'openai',
     url: 'https://api.openai.com/v1/chat/completions',
     model: 'gpt-4o-mini',
@@ -200,7 +209,8 @@ const SYSTEM_PROMPT = [
   'Follow the user prompt exactly: the characters, place, action and style must be exactly what the user asked for in the story, every imagePrompt and every videoPrompt. If the user prompt changes, the story and prompts change with it. Never substitute a different character, animal, place or style.',
   'Write completely original stories. Never copy any existing book, film or plot.',
   'If the request names a famous character (for example a superhero), the hero is an ordinary child who loves that character and dresses up as them in a homemade costume: write an original adventure for that child. NEVER refuse and NEVER reply with a note, apology or explanation instead of the story: always return the full story JSON.',
-  'Child-safe only: gentle, kind, no fear, no violence, no sadness that lingers.',
+  'Child-safe: exciting and heroic is welcome (rescues, flying, saving the day), but never scary or violent: no injuries, no villains hurting anyone, nothing frightening up close, everyone ends safe and happy.',
+  'Make every imagePrompt a vivid, cinematic shot with real action and a clear camera framing, different from the other pages, so the story visibly moves forward.',
 ].join(' ');
 
 function todayKey() {
