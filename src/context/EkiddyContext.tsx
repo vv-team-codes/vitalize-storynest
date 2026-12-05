@@ -3,6 +3,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebas
 import { DEFAULT_CHARACTER } from '../data/presets';
 import { firebaseAuth, PRIVATE_LOGIN_DOMAIN } from '../lib/firebase';
 import { isRouteHidden } from '../data/hiddenStudios';
+import { LOGIN_REQUIRED } from '../data/siteConfig';
 import type {
   AppNotification,
   AppSettings,
@@ -150,7 +151,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activeRoute, setActiveRoute] = useState<RouteId>('home');
   const [templateSeed, setTemplateSeed] = useState<StudioTemplateSeed | null>(null);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
-  const [signInModalOpen, setSignInModalOpen] = useState(true);
+  const [signInModalOpen, setSignInModalOpen] = useState(LOGIN_REQUIRED);
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [readerProject, setReaderProject] = useState<EkiddyProject | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -171,6 +172,21 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // owner account is accepted; any other Firebase session, including an
   // old Google session, is signed out immediately.
   useEffect(() => {
+    // Login switched off (data/siteConfig.ts): everyone gets in.
+    if (!LOGIN_REQUIRED) {
+      setSignInModalOpen(false);
+      setState((prev) => ({
+        ...prev,
+        user: {
+          signedIn: true,
+          name: 'Creator',
+          email: 'Open access',
+          avatarInitial: 'C',
+          provider: 'local',
+        },
+      }));
+      return;
+    }
     const unsub = onAuthStateChanged(firebaseAuth, (fbUser) => {
       const privateEmail = fbUser?.email?.toLowerCase() || '';
       const isPrivateOwner =
@@ -384,6 +400,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const signOutUser = () => {
+    if (!LOGIN_REQUIRED) return; // nothing to sign out of while login is off
     signOut(firebaseAuth).catch(() => {
       // Local sign-out still applies even if the server call fails.
     });
