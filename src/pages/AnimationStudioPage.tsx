@@ -48,6 +48,19 @@ import type {
   VideoQuality,
 } from '../types/ekiddy';
 
+// Photo films are built from short clips of this length (the testing
+// video model, Mischief-1, makes 3 or 5 second clips).
+const PHOTO_CLIP_SEC = 5 as const;
+
+// One short narrator line per clip, so the voice fits the clip length
+// (about 2.5 words per second) and the film stays close to its length.
+function shortLine(text: string): string {
+  const first = (text.match(/[^.!?]+[.!?]/) || [text])[0].trim();
+  const words = first.split(/\s+/).filter(Boolean);
+  const max = Math.round(PHOTO_CLIP_SEC * 2.6);
+  return words.length <= max ? first : `${words.slice(0, max).join(' ').replace(/[,;:]$/, '')}.`;
+}
+
 export const AnimationStudioPage: React.FC = () => {
   const { projects, editingProjectId, saveProject, logGenerationJob, pushToast, settings, templateSeed, clearTemplateSeed } = useEkiddy();
   // One-shot start from the home page: 'storyboard' -> 'film' -> done.
@@ -247,7 +260,7 @@ export const AnimationStudioPage: React.FC = () => {
   // storyboard, which uses the prompt as-is.
   const handleGenerateStoryboard = async () => {
     const totalSec = parseDurationSec();
-    const count = Math.max(1, Math.round(totalSec / 8));
+    const count = Math.max(1, Math.round(totalSec / (charUploadUrl ? PHOTO_CLIP_SEC : 8)));
     const perScene = Math.max(4, Math.round(totalSec / count));
     if (!prompt.trim() && !pictureNotes) {
       pushToast({
@@ -458,7 +471,7 @@ export const AnimationStudioPage: React.FC = () => {
   //   3. the narrator reads the scene's line,
   // then the clips and the voice-over are joined into one film.
   const handlePhotoFilm = async (photo: string) => {
-    const clipCount = Math.max(1, Math.min(scenes.length, Math.round(parseDurationSec() / 8)));
+    const clipCount = Math.max(1, Math.min(scenes.length, Math.round(parseDurationSec() / PHOTO_CLIP_SEC)));
     const clipScenes = scenes.slice(0, clipCount);
     rvCancelRef.current = false;
     setShowVideoAsk(false);
@@ -486,7 +499,7 @@ export const AnimationStudioPage: React.FC = () => {
         let got: string | null = null;
         for (let attempt = 0; attempt < 3 && !got; attempt++) {
           if (attempt > 0) await new Promise((r) => window.setTimeout(r, 2500));
-          const r = await fetchNarrationAudio(sc.narration || sc.dialogue || '', 'narrator');
+          const r = await fetchNarrationAudio(shortLine(sc.narration || sc.dialogue || ''), 'narrator');
           got = 'audioUrl' in r ? r.audioUrl : null;
         }
         urls.push(got);
@@ -517,12 +530,20 @@ export const AnimationStudioPage: React.FC = () => {
       });
       // Later scenes also see scene 1's picture, so the outfit and look
       // stay the same across the whole film.
-      const img = await submitRealImage({
-        prompt: firstStill ? `${stillPrompt} Same outfit and look as in the second reference picture.`.slice(0, 1190) : stillPrompt,
-        aspectRatio: '16:9',
-        referenceImage: photo,
-        extraReferences: firstStill ? [firstStill] : undefined,
-      });
+      // One retry: a busy moment at the picture service shouldn't stop
+      // the whole film.
+      const askStill = () =>
+        submitRealImage({
+          prompt: firstStill ? `${stillPrompt} Same outfit and look as in the second reference picture.`.slice(0, 1190) : stillPrompt,
+          aspectRatio: '16:9',
+          referenceImage: photo,
+          extraReferences: firstStill ? [firstStill] : undefined,
+        });
+      let img = await askStill();
+      if (!('jobId' in img) && img.error === 'unavailable') {
+        await new Promise((r) => window.setTimeout(r, 4000));
+        img = await askStill();
+      }
       if (!('jobId' in img)) return stop(realImageErrorText(img.error), 'Picture unavailable');
       const imgDone = await waitForRealImage(img.jobId, () => undefined, () => rvCancelRef.current);
       if (!('image' in imgDone)) return stop(realImageErrorText(imgDone.error), 'Picture unavailable');
@@ -546,9 +567,9 @@ export const AnimationStudioPage: React.FC = () => {
       ].join(' ').slice(0, 1150);
       const submitted = await submitVideoClip({
         prompt: motionPrompt,
-        duration: 8,
+        duration: PHOTO_CLIP_SEC,
         aspectRatio: '16:9',
-        withAudio: true,
+        withAudio: false,
         firstFrameImage: still,
       });
       if ('error' in submitted) return stop(videoServiceErrorText(submitted.error), 'Video unavailable');
@@ -568,7 +589,7 @@ export const AnimationStudioPage: React.FC = () => {
     const narrationUrls = await narrationAll;
     const joined = await joinVideoClips(urls, {
       ratio: '16:9',
-      quality: '1080p',
+      quality: '720p', // matches the 720p test model
       preferredFormat: dlFormat,
       onProgress: setRvPct,
       isCancelled: () => rvCancelRef.current,
@@ -591,7 +612,7 @@ export const AnimationStudioPage: React.FC = () => {
     if (rvJoinedUrl) URL.revokeObjectURL(rvJoinedUrl);
     setRvJoinedUrl(URL.createObjectURL(joined.blob));
     setRvJoinedExt(joined.extension);
-    setRvStatus(`Done — a ${clipScenes.length * 8}s narrated film of your child.`);
+    setRvStatus(`Done — a ${clipScenes.length * PHOTO_CLIP_SEC}s narrated film of your child.`);
     setRvPct(100);
     setRvBusy(false);
     logGenerationJob({
@@ -1136,7 +1157,7 @@ export const AnimationStudioPage: React.FC = () => {
                 disabled={rvBusy || scenes.length === 0}
               >
                 <Video size={15} />
-                {rvBusy ? 'Generating real video…' : charUploadUrl ? `Make a ${Math.round(parseDurationSec() / 8) * 8}s Film of Your Child` : 'Generate Real Video'}
+                {rvBusy ? 'Generating real video…' : charUploadUrl ? `Make a ${Math.round(parseDurationSec() / PHOTO_CLIP_SEC) * PHOTO_CLIP_SEC}s Film of Your Child` : 'Generate Real Video'}
               </button>
               {rvBusy && (
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => { rvCancelRef.current = true; }}>

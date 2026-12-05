@@ -10,7 +10,7 @@ export type VideoServiceError = 'not-configured' | 'limit' | 'unavailable' | 'pa
 
 export interface VideoClipRequest {
   prompt: string;
-  duration?: 4 | 6 | 8;
+  duration?: 3 | 4 | 5 | 6 | 8;
   aspectRatio?: '16:9' | '9:16' | '1:1';
   withAudio?: boolean;
   firstFrameImage?: string | null;
