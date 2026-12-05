@@ -267,8 +267,8 @@ async function handleSubmit(req, res, key) {
       tried.push(e && e.name === 'AbortError' ? 'timeout' : 'error');
     }
   }
-  if (sawLimit) return send(res, 429, { error: 'limit' });
-  return send(res, 502, { error: 'unavailable' });
+  if (sawLimit) return send(res, 429, { error: 'limit', tried: tried });
+  return send(res, 502, { error: 'unavailable', tried: tried });
 }
 
 async function handleStatus(req, res) {
