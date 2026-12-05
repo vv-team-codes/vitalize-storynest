@@ -179,8 +179,8 @@ const VISION_PROVIDERS = [
 const GLOBAL_DAY_LIMIT = 150;
 const PER_IP_DAY_LIMIT = 30;
 const PER_IP_MIN_GAP_MS = 3000;
-const MAX_TOKENS = 2800;
-const MAX_TOTAL_WORDS = 1500;
+const MAX_TOKENS = 4500;
+const MAX_TOTAL_WORDS = 4500; // was 1500: long character descriptions repeated per page pushed real stories over it
 // Whole request budget: the chain stops trying new providers once
 // this is spent, so a slow provider cannot hang the request past
 // the platform's function limit.
@@ -194,7 +194,7 @@ const SYSTEM_PROMPT = [
   'pages (array of exactly the requested number of objects, each with:',
   'text (2-3 short sentences, picture-book length, warm and kind),',
   'imagePrompt (one vivid visual description for an illustrator, max 60 words: the setting, time of day, what the main character is doing, their pose and expression, other characters and key objects, and the camera framing (e.g. mid-shot, wide shot); refer to the main character by name and do NOT re-describe their face, hair or outfit — the site adds the Character Bible to every picture itself; NEVER any words, letters, titles or text in the picture),',
-  'videoPrompt (one short motion description for a video clip of this scene: what moves and how the camera moves; repeat the Character Bible verbatim at the start of EVERY videoPrompt),',
+  'videoPrompt (one short motion description for a video clip of this scene: what moves and how the camera moves; refer to the main character by name only, do not re-describe them),',
   'dialogue (one short line the main character says aloud in this scene)).',
   'Keep the same main character on every page, with the same face, hair, outfit and colours.',
   'Follow the user prompt exactly: the characters, place, action and style must be exactly what the user asked for in the story, every imagePrompt and every videoPrompt. If the user prompt changes, the story and prompts change with it. Never substitute a different character, animal, place or style.',
