@@ -22,7 +22,6 @@ import {
   Square,
   Trash2,
   Upload,
-  UserCheck,
   Volume2,
 } from 'lucide-react';
 import { EmptyState } from '../components/common/EmptyState';
@@ -54,6 +53,7 @@ import { generateIllustrationSvg } from '../engines/illustrationEngine';
 import {
   downscaleDataUrl,
   realImageErrorText,
+  peekFinishedImage,
   submitRealImage,
   waitForRealImage,
 } from '../engines/realImage';
@@ -164,6 +164,9 @@ export const BookStudioPage: React.FC = () => {
   const [ideaImage, setIdeaImage] = useState<{ name: string; dataUrl: string } | null>(null);
   const [ideaImageStatus, setIdeaImageStatus] = useState<'idle' | 'reading' | 'ready' | 'fallback'>('idle');
   const [pictureNotes, setPictureNotes] = useState<PictureDescription | null>(null);
+  // Set by a one-shot start from the home page: make the book as soon
+  // as the photo and idea are in place.
+  const [autoGenerate, setAutoGenerate] = useState(false);
 
   // Sample video from the dropped picture: the story service
   // describes the picture and writes the clip prompt, then the
@@ -263,6 +266,21 @@ export const BookStudioPage: React.FC = () => {
     if (templateSeed && templateSeed.route === 'book') {
       setIdea(templateSeed.idea);
       if (templateSeed.genre) setGenre(templateSeed.genre);
+      if (templateSeed.ageGroup) setAgeGroup(templateSeed.ageGroup);
+      if (templateSeed.photo) {
+        // One-shot start from the home page: the photo is the hero.
+        const notes = templateSeed.photoNotes || null;
+        setIdeaImage(templateSeed.photo);
+        setPictureNotes(notes);
+        setIdeaImageStatus(notes ? 'ready' : 'fallback');
+        setArtStyle(REALISTIC_STYLE);
+        setSelectedHeroId(null);
+        const pictured = notes ? nameFromBible(notes.character) : '';
+        setHeroName(pictured || 'the child');
+        setPages([]);
+        setProjectId(`book-${Date.now()}`);
+        if (templateSeed.autoStart) setAutoGenerate(true);
+      }
       const hero = HERO_CHARACTERS.find((h) => h.id === templateSeed.heroId);
       if (hero) {
         setSelectedHeroId(hero.id);
@@ -451,6 +469,15 @@ export const BookStudioPage: React.FC = () => {
     void upgradePagesToRealPictures(generatedPages, nextTitle);
   };
 
+  // One-shot start: once the photo, notes and idea from the home page
+  // are in state, make the whole book.
+  useEffect(() => {
+    if (!autoGenerate || !ideaImage || generating) return;
+    setAutoGenerate(false);
+    void handleGenerateBook();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoGenerate, ideaImage, generating]);
+
   // Built-in illustration for one page, made only when it is
   // actually needed as the fallback — never as a placeholder shown
   // while a real picture is still on its way.
@@ -541,6 +568,9 @@ export const BookStudioPage: React.FC = () => {
     // request per IP every few seconds), then poll them all together.
     const jobs: { idx: number; jobId: string }[] = [];
     const resolved = new Set<number>();
+    // The first finished page is shown to the picture service with every
+    // later page, so the child's look and outfit stay the same.
+    let firstRef: string | undefined;
     for (const { pg, idx } of targets) {
       if (realImageRunRef.current !== run) return;
       setImageJobs((prev) => ({
@@ -548,14 +578,28 @@ export const BookStudioPage: React.FC = () => {
         [pg.id]: { phase: 'sending', pct: Math.max(prev[pg.id]?.pct ?? 0, 10) },
       }));
       const res = await submitRealImage({
-        prompt: pg.illustrationPrompt,
+        prompt:
+          ideaImage && firstRef
+            ? `${pg.illustrationPrompt} Same child, outfit and look as in the second reference picture.`.slice(0, 1190)
+            : pg.illustrationPrompt,
         aspectRatio: '16:9',
         seed: pg.seed,
         referenceImage: ideaImage?.dataUrl,
+        extraReferences: ideaImage && firstRef ? [firstRef] : undefined,
       });
       if (realImageRunRef.current !== run) return;
       if ('jobId' in res) {
         jobs.push({ idx, jobId: res.jobId });
+        if (ideaImage && !firstRef) {
+          const ready = peekFinishedImage(res.jobId);
+          if (ready) {
+            try {
+              firstRef = await downscaleDataUrl(ready, 1024);
+            } catch {
+              firstRef = undefined;
+            }
+          }
+        }
         setImageJobs((prev) => ({
           ...prev,
           [pg.id]: { phase: 'drawing', pct: Math.max(prev[pg.id]?.pct ?? 0, 25) },
@@ -1417,7 +1461,6 @@ export const BookStudioPage: React.FC = () => {
             {(
               [
                 { id: 'story', label: 'Story', icon: Sparkles },
-                { id: 'characters', label: 'Hero', icon: UserCheck },
                 { id: 'illustrate', label: 'Art', icon: ImageIcon },
                 { id: 'design', label: 'Style', icon: Palette },
               ] as const
@@ -1612,8 +1655,6 @@ export const BookStudioPage: React.FC = () => {
                   ))}
                 </select>
               </div>
-
-              <HeroPicker selectedId={selectedHeroId} onPick={handleHeroPick} />
 
               <div className="field-group">
                 <label className="field-label" htmlFor="bkHero">

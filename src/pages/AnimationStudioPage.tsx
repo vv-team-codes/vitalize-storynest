@@ -14,7 +14,6 @@ import {
   Volume2,
 } from 'lucide-react';
 import { EmptyState } from '../components/common/EmptyState';
-import { HeroPicker } from '../components/common/HeroPicker';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
 import { HERO_VIDEO_IDEAS, HERO_VIDEO_OPTIONS, STORY_GENRES } from '../data/presets';
@@ -49,7 +48,9 @@ import type {
 } from '../types/ekiddy';
 
 export const AnimationStudioPage: React.FC = () => {
-  const { projects, editingProjectId, saveProject, logGenerationJob, pushToast, settings } = useEkiddy();
+  const { projects, editingProjectId, saveProject, logGenerationJob, pushToast, settings, templateSeed, clearTemplateSeed } = useEkiddy();
+  // One-shot start from the home page: 'storyboard' -> 'film' -> done.
+  const [autoStep, setAutoStep] = useState<'storyboard' | 'film' | null>(null);
 
   const [projectId, setProjectId] = useState(() => `anim-${Date.now()}`);
   // The title, topic and wish-list details are worked out by the
@@ -471,9 +472,22 @@ export const AnimationStudioPage: React.FC = () => {
     };
 
     // Narration for every scene, fetched while the pictures are made.
-    const narrationPromises = clipScenes.map((sc) =>
-      fetchNarrationAudio(sc.narration || sc.dialogue || '', 'narrator').then((r) => ('audioUrl' in r ? r.audioUrl : null))
-    );
+    // One at a time: the narration service allows one request every
+    // couple of seconds, so parallel requests were refused.
+    const narrationAll = (async () => {
+      const urls: (string | null)[] = [];
+      for (const sc of clipScenes) {
+        let got: string | null = null;
+        for (let attempt = 0; attempt < 3 && !got; attempt++) {
+          if (attempt > 0) await new Promise((r) => window.setTimeout(r, 2500));
+          const r = await fetchNarrationAudio(sc.narration || sc.dialogue || '', 'narrator');
+          got = 'audioUrl' in r ? r.audioUrl : null;
+        }
+        urls.push(got);
+        await new Promise((r) => window.setTimeout(r, 2300));
+      }
+      return urls;
+    })();
 
     const urls: string[] = [];
     let firstStill: string | null = null;
@@ -542,7 +556,7 @@ export const AnimationStudioPage: React.FC = () => {
     // 3. Join clips + narration into one film.
     setRvStatus('Adding the narrator and joining the scenes…');
     setRvPct(97);
-    const narrationUrls = await Promise.all(narrationPromises);
+    const narrationUrls = await narrationAll;
     const joined = await joinVideoClips(urls, {
       ratio: '16:9',
       quality,
@@ -573,6 +587,38 @@ export const AnimationStudioPage: React.FC = () => {
     });
     pushToast({ type: 'success', title: 'Your film is ready!', description: 'Realistic scenes of your child with narration.' });
   };
+
+  // One-shot start: photo, idea and length arrive from the home page;
+  // then the storyboard and the film are made with no more taps.
+  useEffect(() => {
+    if (!templateSeed || templateSeed.route !== 'animation') return;
+    if (templateSeed.photo) {
+      setAnimPicture(templateSeed.photo);
+      setCharUploadUrl(templateSeed.photo.dataUrl);
+      setPictureNotes(templateSeed.photoNotes || null);
+      setAnimPictureStatus(templateSeed.photoNotes ? 'ready' : 'fallback');
+    }
+    setPrompt(templateSeed.idea);
+    setPlan(null);
+    const sec = templateSeed.durationSec || 30;
+    setDurationLabel(sec >= 90 ? '1.5 min' : sec >= 60 ? '1 min' : '30s');
+    setRatio('16:9');
+    setScenes([]);
+    setProjectId(`anim-${Date.now()}`);
+    if (templateSeed.autoStart && templateSeed.photo) setAutoStep('storyboard');
+    clearTemplateSeed();
+  }, [templateSeed, clearTemplateSeed]);
+
+  useEffect(() => {
+    if (autoStep === 'storyboard' && charUploadUrl && prompt.trim() && !understanding) {
+      setAutoStep('film');
+      void handleGenerateStoryboard();
+    } else if (autoStep === 'film' && scenes.length > 0 && !understanding && !rvBusy) {
+      setAutoStep(null);
+      void handleRealVideo();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStep, charUploadUrl, prompt, scenes, understanding, rvBusy]);
 
   const handleRealVideo = async () => {
     if (rvBusy || scenes.length === 0) return;
@@ -691,16 +737,9 @@ export const AnimationStudioPage: React.FC = () => {
             <h2 className="section-title">⚡ Quick Video & Storyboard</h2>
           </div>
 
-          {/* 1 — Character first: only the four heroes */}
-          <HeroPicker
-            label="1. Choose your hero — only 4 options"
-            selectedId={selectedSampleId}
-            onPick={(hero) => setSelectedSampleId(hero.id)}
-          />
-
           {/* 2 — Your photo: the face is kept and dressed as the hero */}
           <PictureIdeaDropZone
-            label="2. Upload your photo — your face is kept"
+            label="1. Upload your child’s photo"
             picture={animPicture}
             status={animPictureStatus}
             onReading={() => setAnimPictureStatus('reading')}

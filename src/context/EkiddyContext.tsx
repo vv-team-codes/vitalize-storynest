@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { DEFAULT_CHARACTER } from '../data/presets';
 import { firebaseAuth, PRIVATE_LOGIN_DOMAIN } from '../lib/firebase';
-import { isRouteHidden } from '../data/hiddenStudios';
+import { hiddenRouteRedirect, isRouteHidden } from '../data/hiddenStudios';
 import { LOGIN_REQUIRED } from '../data/siteConfig';
 import type {
   AppNotification,
@@ -23,6 +23,14 @@ export interface StudioTemplateSeed {
   idea: string;
   genre?: EkiddyProject['genre'];
   heroId?: string;
+  /** One-shot start from the home page: the child's photo (already cleaned up and read). */
+  photo?: { name: string; dataUrl: string };
+  photoNotes?: import('../engines/storyBrain').PictureDescription | null;
+  ageGroup?: EkiddyProject['ageGroup'];
+  /** Animation length in seconds (30, 60 or 90). */
+  durationSec?: number;
+  /** Make the book / film straight away, no more steps. */
+  autoStart?: boolean;
 }
 
 interface PersistedState {
@@ -247,7 +255,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const navigate = (requested: RouteId, seed?: StudioTemplateSeed | null) => {
     // Hidden studios (see data/hiddenStudios.ts) open the Picture Book instead.
-    const route: RouteId = isRouteHidden(requested) ? 'book' : requested;
+    const route: RouteId = isRouteHidden(requested) ? hiddenRouteRedirect(requested) : requested;
     // Studios need the private sign-in; the welcome page stays open.
     if (route !== 'home' && route !== 'pricing' && !state.user.signedIn) {
       setSignInModalOpen(true);

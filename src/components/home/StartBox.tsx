@@ -1,0 +1,158 @@
+import React, { useState } from 'react';
+import { BookOpen, Film, Wand2 } from 'lucide-react';
+import { useEkiddy } from '../../context/EkiddyContext';
+import { AGE_GROUPS } from '../../data/presets';
+import type { PictureDescription } from '../../engines/storyBrain';
+import type { AgeGroup } from '../../types/ekiddy';
+import { PictureIdeaDropZone, type DroppedPicture, type PictureIdeaStatus } from '../common/PictureIdeaDropZone';
+
+// The one place to start: the child's photo, one line of idea, and
+// Storybook or Animation. One tap makes the whole thing — no further
+// steps — with the child looking as close to the photo as possible.
+
+type Mode = 'book' | 'animation';
+
+const IDEA_CHIPS: { label: string; idea: string }[] = [
+  { label: 'Bedtime adventure', idea: 'A cosy bedtime adventure where the child follows a friendly star across the night sky and comes home sleepy and happy.' },
+  { label: 'First day of school', idea: 'The child’s brave first day at a new school, making a kind new friend by lunchtime.' },
+  { label: 'Family memory', idea: 'A warm family day out at the park, with a picnic, a kite and lots of laughter.' },
+  { label: 'Birthday surprise', idea: 'The child plans a surprise birthday party for someone they love.' },
+  { label: 'Under the sea', idea: 'The child explores a gentle underwater world and helps a little lost fish find its family.' },
+  { label: 'Surprise me', idea: '' },
+];
+
+export const StartBox: React.FC = () => {
+  const { navigate, pushToast } = useEkiddy();
+  const [mode, setMode] = useState<Mode>('book');
+  const [picture, setPicture] = useState<DroppedPicture | null>(null);
+  const [notes, setNotes] = useState<PictureDescription | null>(null);
+  const [status, setStatus] = useState<PictureIdeaStatus>('idle');
+  const [idea, setIdea] = useState('');
+  const [age, setAge] = useState<AgeGroup>('4-6');
+  const [length, setLength] = useState(30);
+
+  const create = () => {
+    if (!picture) {
+      pushToast({ type: 'info', title: 'Add a photo first', description: 'Upload one clear photo of the child.' });
+      return;
+    }
+    navigate(mode, {
+      route: mode,
+      idea:
+        idea.trim() ||
+        notes?.idea ||
+        'The child from the photo goes on a gentle, magical adventure and makes a new friend.',
+      photo: picture,
+      photoNotes: notes,
+      ageGroup: age,
+      durationSec: length,
+      autoStart: true,
+    });
+  };
+
+  const tab = (m: Mode, label: string, Icon: typeof BookOpen) => (
+    <button
+      type="button"
+      className={`btn btn-sm ${mode === m ? 'btn-primary' : 'btn-outline'}`}
+      onClick={() => setMode(m)}
+      aria-pressed={mode === m}
+    >
+      <Icon size={15} />
+      {label}
+    </button>
+  );
+
+  return (
+    <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+      <div>
+        <h2 style={{ fontSize: 'clamp(1.25rem, 2vw, 1.7rem)', fontWeight: 800, margin: 0 }}>
+          Turn your child’s photo into a story
+        </h2>
+        <p style={{ color: 'var(--color-text-secondary)', margin: '0.25rem 0 0' }}>
+          One photo, one tap — a storybook or an animated film starring your child.
+        </p>
+      </div>
+
+      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+        {tab('book', 'Storybook', BookOpen)}
+        {tab('animation', 'Animation', Film)}
+      </div>
+
+      <PictureIdeaDropZone
+        label="1. Your child’s photo"
+        picture={picture}
+        status={status}
+        onReading={() => setStatus('reading')}
+        onPictureReady={(pic, n) => {
+          setPicture(pic);
+          setNotes(n);
+          setStatus(n ? 'ready' : 'fallback');
+        }}
+        onReadFailed={() => setStatus('idle')}
+        onInvalid={(title, description) => pushToast({ type: 'error', title, description })}
+        onRemove={() => {
+          setPicture(null);
+          setNotes(null);
+          setStatus('idle');
+        }}
+      />
+
+      <div className="field-group">
+        <label className="field-label" htmlFor="startIdea">
+          2. What happens? (one line, optional)
+        </label>
+        <input
+          id="startIdea"
+          className="input"
+          value={idea}
+          placeholder={notes?.idea || 'e.g. A day at the beach building the biggest sandcastle'}
+          onChange={(e) => setIdea(e.target.value)}
+        />
+        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
+          {IDEA_CHIPS.map((c) => (
+            <button key={c.label} type="button" className="btn btn-ghost btn-sm" onClick={() => setIdea(c.idea)}>
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <div className="field-group" style={{ minWidth: 140 }}>
+          <label className="field-label" htmlFor="startAge">
+            Age
+          </label>
+          <select id="startAge" className="select" value={age} onChange={(e) => setAge(e.target.value as AgeGroup)}>
+            {AGE_GROUPS.map((a) => (
+              <option key={a.value} value={a.value}>
+                {a.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {mode === 'animation' && (
+          <div className="field-group" style={{ minWidth: 140 }}>
+            <label className="field-label" htmlFor="startLen">
+              Film length
+            </label>
+            <select id="startLen" className="select" value={length} onChange={(e) => setLength(Number(e.target.value))}>
+              <option value={30}>30 seconds</option>
+              <option value={60}>60 seconds</option>
+              <option value={90}>90 seconds</option>
+            </select>
+          </div>
+        )}
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={create}
+          disabled={status === 'reading'}
+          style={{ marginLeft: 'auto' }}
+        >
+          <Wand2 size={17} />
+          {status === 'reading' ? 'Reading the photo…' : mode === 'book' ? 'Create my storybook' : 'Create my animation'}
+        </button>
+      </div>
+    </section>
+  );
+};

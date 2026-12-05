@@ -15,6 +15,11 @@ const IMAGE_SERVICE_URL = `${API_BASE}/api/generate-image-openrouter`;
 // status poll doesn't depend on hitting the same server instance.
 const finishedImages = new Map<string, string>();
 
+/** The finished picture for a job, if the service already returned it. */
+export function peekFinishedImage(jobId: string): string | undefined {
+  return finishedImages.get(jobId);
+}
+
 export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-plan' | 'cancelled';
 
 export interface RealImageRequest {

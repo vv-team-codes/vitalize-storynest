@@ -46,8 +46,8 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'home', label: 'Home', shortLabel: 'Home', icon: Home },
       { id: 'story', label: 'Story Generator', shortLabel: 'Story', icon: BookText },
-      { id: 'book', label: 'Picture Book', shortLabel: 'Book', icon: BookOpen },
-      { id: 'animation', label: 'Animation Studio', shortLabel: 'Animate', icon: Film },
+      { id: 'book', label: 'Storybook', shortLabel: 'Story', icon: BookOpen },
+      { id: 'animation', label: 'Animation', shortLabel: 'Animate', icon: Film },
       { id: 'music', label: 'Music Video', shortLabel: 'Music', icon: Music },
       { id: 'comic', label: 'Comic Creator', shortLabel: 'Comic', icon: MessageSquareMore },
     ],
@@ -56,7 +56,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Workspace',
     items: [
       { id: 'library', label: 'Library', shortLabel: 'Library', icon: Library },
-      { id: 'projects', label: 'My Projects', shortLabel: 'Projects', icon: FolderKanban },
+      { id: 'projects', label: 'My Creations', shortLabel: 'Creations', icon: FolderKanban },
       { id: 'dashboard', label: 'Dashboard', shortLabel: 'Stats', icon: BarChart3 },
     ],
   },
@@ -71,7 +71,7 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 const ROUTE_META: Record<RouteId, { title: string; subtitle: string }> = {
-  home: { title: 'Creative Home', subtitle: 'Build magical stories, books, animations, music & comics' },
+  home: { title: 'Home', subtitle: 'One photo — a storybook or an animated film starring your child' },
   story: { title: 'Story Generator', subtitle: 'Chaptered read-aloud tales' },
   book: { title: 'Picture Book Studio', subtitle: 'Write, lock character consistency, illustrate & export PDF' },
   animation: { title: 'Animation Studio', subtitle: 'Quick video & multi-scene storyboard with browser renderer' },
@@ -440,9 +440,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       <nav className="mobile-bottom-nav no-print" aria-label="Quick mobile navigation">
         {[
           { id: 'home' as RouteId, label: 'Home', icon: Home },
-          { id: 'book' as RouteId, label: 'Book', icon: BookOpen },
+          { id: 'book' as RouteId, label: 'Storybook', icon: BookOpen },
           { id: 'animation' as RouteId, label: 'Animate', icon: Film },
-          { id: 'projects' as RouteId, label: 'Projects', icon: FolderKanban },
+          { id: 'projects' as RouteId, label: 'Creations', icon: FolderKanban },
         ].map((item) => {
           const Icon = item.icon;
           const active = activeRoute === item.id;

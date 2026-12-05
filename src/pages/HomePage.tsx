@@ -1,81 +1,16 @@
 import React, { useEffect } from 'react';
 import {
   ArrowRight,
-  BookOpen,
   BookText,
-  Download,
-  Film,
   FolderKanban,
   Library,
-  MessageSquareMore,
-  Music,
-  Sparkles,
-  Wand2,
-  type LucideIcon,
 } from 'lucide-react';
 import { EmptyState } from '../components/common/EmptyState';
+import { StartBox } from '../components/home/StartBox';
 import { ImageNotReady } from '../components/common/ImageProcessing';
 import { useEkiddy } from '../context/EkiddyContext';
-import { HERO_CHARACTERS } from '../data/presets';
 import { SITE_IMAGES } from '../data/siteImages';
-import type { ProjectType, RouteId } from '../types/ekiddy';
-import { isRouteHidden } from '../data/hiddenStudios';
 
-const QUICK_STUDIOS: {
-  id: RouteId;
-  type: ProjectType;
-  title: string;
-  desc: string;
-  badge: string;
-  accent: string;
-  icon: LucideIcon;
-}[] = [
-  {
-    id: 'story',
-    type: 'story',
-    title: 'Story',
-    desc: 'Chaptered tales with read-aloud narration',
-    badge: 'Text + Audio',
-    accent: 'rgba(101, 88, 232, 0.12)',
-    icon: BookText,
-  },
-  {
-    id: 'book',
-    type: 'book',
-    title: 'Picture Book',
-    desc: 'Illustrated pages, Character Bible & PDF',
-    badge: 'Flagship',
-    accent: 'rgba(255, 128, 107, 0.14)',
-    icon: BookOpen,
-  },
-  {
-    id: 'animation',
-    type: 'animation',
-    title: 'Animation',
-    desc: 'Scene storyboards & browser video renderer',
-    badge: '1-Min Film',
-    accent: 'rgba(255, 214, 107, 0.28)',
-    icon: Film,
-  },
-  {
-    id: 'music',
-    type: 'music',
-    title: 'Music Video',
-    desc: 'Kids lyrics, gentle melody & visual scenes',
-    badge: 'Lyrics + Audio',
-    accent: 'rgba(101, 88, 232, 0.14)',
-    icon: Music,
-  },
-  {
-    id: 'comic',
-    type: 'comic',
-    title: 'Comic',
-    desc: 'Multi-panel layouts with speech bubbles',
-    badge: 'Print PDF',
-    accent: 'rgba(255, 128, 107, 0.14)',
-    icon: MessageSquareMore,
-  },
-];
 
 export const HomePage: React.FC = () => {
   // The user's own hero clip (looping video background). The video data
@@ -93,12 +28,9 @@ export const HomePage: React.FC = () => {
   }, []);
 
   const {
-    user,
     projects,
-    characters,
     navigate,
     openProjectInStudio,
-    setInstallModalOpen,
     setReaderProject,
   } = useEkiddy();
 
@@ -106,44 +38,8 @@ export const HomePage: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--section-gap)' }}>
-      {/* Welcome Strip */}
-      <section
-        className="card card-soft"
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '0.85rem',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
-            <span className="badge badge-primary">
-              <Sparkles size={13} />
-              Free · Unlimited · Private
-            </span>
-            <span className="badge badge-neutral">
-              {projects.length} project{projects.length === 1 ? '' : 's'} · {characters.length} character
-              {characters.length === 1 ? '' : 's'}
-            </span>
-          </div>
-          <h2 style={{ fontSize: 'clamp(1.15rem, 1.5vw, 1.5rem)', fontWeight: 800, marginTop: '0.25rem' }}>
-            Welcome back{user.signedIn ? `, ${user.name}` : ''} — what will you create today?
-          </h2>
-        </div>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate('book')}>
-            <Wand2 size={16} />
-            Create Picture Book
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => setInstallModalOpen(true)}>
-            <Download size={16} />
-            Install App
-          </button>
-        </div>
-      </section>
+      {/* One-shot start: photo -> storybook or animation */}
+      <StartBox />
 
       {/* Large Creative Hero Area */}
       <section className="hero-banner" aria-label="Creative hero">
@@ -212,97 +108,6 @@ export const HomePage: React.FC = () => {
             aria-label="Enchanted storybook treehouse, young explorer, puppy, and fairytale castle at sunset"
             style={{ width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', display: 'block' }}
           />
-        </div>
-      </section>
-
-      {/* Quick Creation Studio Cards */}
-      <section style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-        <div className="section-header">
-          <div>
-            <h2 className="section-title">Quick Creation Studios</h2>
-            <p className="section-subtitle">Pick a format to jump straight into its studio workspace.</p>
-          </div>
-        </div>
-
-        <div className="grid-studios">
-          {QUICK_STUDIOS.filter((studio) => !isRouteHidden(studio.id)).map((studio) => {
-            const Icon = studio.icon;
-            return (
-              <button
-                key={studio.id}
-                type="button"
-                className="card card-interactive"
-                onClick={() => navigate(studio.id)}
-                style={{
-                  textAlign: 'left',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.65rem',
-                  cursor: 'pointer',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                  <div
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 14,
-                      background: studio.accent,
-                      color: 'var(--color-primary)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Icon size={22} />
-                  </div>
-                  <span className="badge badge-neutral">{studio.badge}</span>
-                </div>
-                <div>
-                  <h3 style={{ fontSize: '1.05rem', fontWeight: 800, marginBottom: '0.2rem' }}>{studio.title}</h3>
-                  <p style={{ fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>{studio.desc}</p>
-                </div>
-                <span
-                  style={{
-                    marginTop: 'auto',
-                    fontSize: '0.82rem',
-                    fontWeight: 700,
-                    color: 'var(--color-primary)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.3rem',
-                  }}
-                >
-                  Open studio <ArrowRight size={14} />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-            {/* The same four heroes across the whole website */}
-      <section style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-        <div className="section-header">
-          <div>
-            <h2 className="section-title">Choose Your Hero</h2>
-            <p className="section-subtitle">The same 4 heroes in every studio — picture book and animation. Tap one to start a picture book.</p>
-          </div>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.65rem' }}>
-          {HERO_CHARACTERS.map((hero) => (
-            <button
-              key={hero.id}
-              type="button"
-              className="card card-interactive"
-              onClick={() => navigate('book', { route: 'book', idea: hero.storyIdea, genre: 'Adventure', heroId: hero.id })}
-              style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.4rem', alignItems: 'center', cursor: 'pointer', padding: '0.6rem' }}
-            >
-              <img src={hero.image} alt={hero.name} style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 10 }} />
-              <div style={{ fontWeight: 800 }}>{hero.name}</div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)' }}>{hero.role}</div>
-            </button>
-          ))}
         </div>
       </section>
 
