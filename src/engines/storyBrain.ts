@@ -30,6 +30,8 @@ export interface StoryBrainInput {
   hero?: string;
   character?: string;
   picture?: string;
+  /** True when the hero is the child from an uploaded photo (no superhero names). */
+  photoHero?: boolean;
 }
 
 // What the picture service says about a dropped picture: what it
@@ -93,11 +95,22 @@ function cleanStr(v: unknown, maxLen: number): string | null {
   return s.length > maxLen ? s.slice(0, maxLen) : s;
 }
 
+// A refusal note dressed up as a story ("I can't create a picture
+// book…") must never become the book: treat it as no answer, so the
+// built-in engine writes the book instead.
+const REFUSAL_RE = /\b(i can[’']?t|i cannot|i can not|i am unable|i[’']?m unable|i[’']?m sorry|unable to create|can[’']?t create|cannot create|not able to create)\b/i;
+
 function validateRemoteStory(data: unknown, pageCount: number): RemoteStory | null {
   if (!data || typeof data !== 'object') return null;
   const d = data as Record<string, unknown>;
   const title = cleanStr(d.title, 120);
   if (!title) return null;
+  if (REFUSAL_RE.test(title)) return null;
+  if (Array.isArray(d.pages)) {
+    for (const p of d.pages.slice(0, 2) as Record<string, unknown>[]) {
+      if (p && typeof p.text === 'string' && REFUSAL_RE.test(p.text)) return null;
+    }
+  }
   if (!Array.isArray(d.pages) || d.pages.length < 3) return null;
   const pages: RemoteStoryPage[] = [];
   for (let i = 0; i < d.pages.length && pages.length < pageCount; i++) {
@@ -131,7 +144,12 @@ export async function fetchRemoteStory(input: StoryBrainInput): Promise<RemoteSt
           pages: pageCount,
           language: input.language || 'English',
           hero: input.hero || 'Superman',
-          character: [input.character || '', 'Only named characters allowed: Superman, Spider-Man, Iron Man, Batman, and any name the user typed in the idea. Every other character stays unnamed (a friend, a grandma, a puppy).'].filter(Boolean).join(' '),
+          character: [
+            input.character || '',
+            input.photoHero
+              ? 'The hero is the real child from the uploaded photo, as they are (no superhero costume). Other characters stay unnamed (a friend, a grandma, a puppy).'
+              : 'Only named characters allowed: Superman, Spider-Man, Iron Man, Batman, and any name the user typed in the idea. Every other character stays unnamed (a friend, a grandma, a puppy).',
+          ].filter(Boolean).join(' '),
           picture: input.picture || '',
         }),
         signal: controller.signal,

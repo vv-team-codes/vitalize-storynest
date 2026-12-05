@@ -328,16 +328,18 @@ export const BookStudioPage: React.FC = () => {
     // from the customer's child.
     // If the photo couldn't be described, still don't fall back to the
     // default superhero unless the customer picked a hero themselves.
+    // With a photo the child is always the hero, as they look in the
+    // photo (the customer asked for their own child, not a superhero).
     const pictureHero = pictureNotes
       ? nameFromBible(pictureNotes.character) || 'the child'
-      : ideaImage && !selectedHeroId
+      : ideaImage
         ? 'the child'
         : '';
     const hero = pictureHero || heroName.trim() || charDraft.name || 'Batman';
     // A described photo gives the bible. An undescribed photo has no
     // bible: the photo itself is the identity reference, and the
     // default hero's description would contradict it.
-    const bible = pictureNotes?.character || (ideaImage && !selectedHeroId ? '' : characterBibleLine(charDraft));
+    const bible = pictureNotes?.character || (ideaImage ? '' : characterBibleLine(charDraft));
     const hasReference = !!ideaImage;
     const pagePrompt = (scene: string) =>
       buildPagePrompt({ style: artStyle, bible, scene, name: hero, hasReference });
@@ -352,6 +354,7 @@ export const BookStudioPage: React.FC = () => {
           hero,
           character: bible,
           picture: pictureNotes?.description || '',
+          photoHero: hasReference,
         });
 
     let generatedPages: BookPageItem[];
@@ -675,6 +678,13 @@ export const BookStudioPage: React.FC = () => {
     // default to the true-to-photo style (the customer can still pick
     // another style before generating).
     setArtStyle(REALISTIC_STYLE);
+    // The suggested ideas name superheroes; with a photo the child is
+    // the hero, so swap an untouched suggestion for a neutral one.
+    setIdea((prev) =>
+      !prev.trim() || SUGGESTED_IDEAS.includes(prev)
+        ? notes?.idea || 'The child from the photo goes on a gentle, magical adventure and makes a new friend.'
+        : prev
+    );
     if (!notes) {
       setPictureNotes(null);
       setIdeaImageStatus('fallback');

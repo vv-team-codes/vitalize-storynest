@@ -188,7 +188,8 @@ const SYSTEM_PROMPT = [
   'dialogue (one short line the main character says aloud in this scene)).',
   'Keep the same main character on every page, with the same face, hair, outfit and colours.',
   'Follow the user prompt exactly: the characters, place, action and style must be exactly what the user asked for in the story, every imagePrompt and every videoPrompt. If the user prompt changes, the story and prompts change with it. Never substitute a different character, animal, place or style.',
-  'Write completely original stories. Never copy any existing book, film or character, and never use a famous or copyrighted character.',
+  'Write completely original stories. Never copy any existing book, film or plot.',
+  'If the request names a famous character (for example a superhero), the hero is an ordinary child who loves that character and dresses up as them in a homemade costume: write an original adventure for that child. NEVER refuse and NEVER reply with a note, apology or explanation instead of the story: always return the full story JSON.',
   'Child-safe only: gentle, kind, no fear, no violence, no sadness that lingers.',
 ].join(' ');
 
@@ -422,10 +423,23 @@ async function handleDescribeWithFallback(req, res, image) {
 function wordCount(s) {
   return s.split(/\s+/).filter(function (w) { return !!w; }).length;
 }
+// A model that declines sometimes still returns valid JSON whose
+// "story" is a refusal note. Treat that as a failure so the next
+// provider (or the site's own engine) writes the book instead.
+const REFUSAL_RE = /\b(i can[’']?t|i cannot|i can not|i am unable|i'm unable|i’m unable|i'm sorry|i’m sorry|unable to create|can[’']?t create|cannot create|not able to create)\b/i;
+function looksLikeRefusal(title, pages) {
+  if (REFUSAL_RE.test(title)) return true;
+  for (let i = 0; i < Math.min(2, pages.length); i++) {
+    const p = pages[i];
+    if (p && typeof p.text === 'string' && REFUSAL_RE.test(p.text)) return true;
+  }
+  return false;
+}
 function validateStory(data, pageCount) {
   if (!data || typeof data !== 'object') return null;
   const title = cleanStr(data.title, 120);
   if (!title) return null;
+  if (Array.isArray(data.pages) && looksLikeRefusal(title, data.pages)) return null;
   if (!Array.isArray(data.pages) || data.pages.length < 3) return null;
   const pages = [];
   let totalWords = wordCount(title);
