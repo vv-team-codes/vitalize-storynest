@@ -67,7 +67,7 @@ const PER_IP_MIN_GAP_MS = 3000;
 // order; the text-only MODEL above is the last resort.
 const REFERENCE_MODELS = [
   { model: 'google/gemini-3.1-flash-image', extra: { resolution: '1K' } },
-  { model: 'openai/gpt-image-2.6-flare', extra: { quality: 'medium' } },
+  { model: 'openai/gpt-image-2.6-flare', extra: { quality: 'medium', output_format: 'jpeg' } },
 ];
 const MAX_REFERENCE_CHARS = 1400000; // ~1 MB of base64 (site sends ~100 KB)
 const NO_TEXT_SUFFIX = ', no text, no words, no letters, no title';
@@ -160,12 +160,14 @@ async function handleSubmit(req, res, key) {
         url: 'https://api.openai.com/v1/images/edits',
         key: process.env.OPENAI_API_KEY,
         headers: {},
+        usesReference: true,
         payload: {
           model: 'gpt-image-2.6-flare',
           prompt: prompt + NO_TEXT_SUFFIX,
           images: [{ image_url: reference }],
           size: size,
           quality: 'medium',
+          output_format: 'jpeg',
         },
       });
     }
@@ -180,7 +182,7 @@ async function handleSubmit(req, res, key) {
         };
         const extraNames = Object.keys(m.extra);
         for (let e = 0; e < extraNames.length; e++) payload[extraNames[e]] = m.extra[extraNames[e]];
-        attempts.push({ url: PROVIDER_URL, key: key, headers: orHeaders, payload: payload });
+        attempts.push({ url: PROVIDER_URL, key: key, headers: orHeaders, payload: payload, usesReference: true });
       }
     }
   } else if (process.env.OPENAI_API_KEY) {
@@ -235,8 +237,13 @@ async function handleSubmit(req, res, key) {
       const mime = item && typeof item.media_type === 'string' && item.media_type.indexOf('image/') === 0
         ? item.media_type : 'image/png';
       globalCount += 1;
-      const id = storeJob('data:' + mime + ';base64,' + b64);
-      return send(res, 200, { job_id: id });
+      const image = 'data:' + mime + ';base64,' + b64;
+      const id = storeJob(image);
+      // The finished picture goes back right away too: serverless
+      // instances don't share memory, so a later status call can land
+      // on an instance that never saw this job. `ref` says whether a
+      // model that could see the reference photo made it.
+      return send(res, 200, { job_id: id, image: image, ref: !!att.usesReference });
     } catch (e) {
       console.error('image service submit error', e && e.name ? e.name : 'unknown');
     }

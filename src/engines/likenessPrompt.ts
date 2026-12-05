@@ -62,7 +62,17 @@ function cut(s: string, max: number): string {
 // The story writer often repeats the Character Bible at the start of
 // each scene prompt. It is already in the likeness block, so remove
 // it from the scene to leave room for what actually happens.
-function stripBibleFromScene(scene: string, bible: string): string {
+// Rules the site sends to the story writer that sometimes get echoed
+// into a scene description; they mean nothing to a picture model.
+const ECHOED_RULES: RegExp[] = [
+  /Only named characters allowed:[^.]*\.(\s*Every other character stays unnamed[^.)]*\)?\.?)?/gi,
+  /No words, letters, titles,? or text in the picture\.?/gi,
+];
+
+function stripBibleFromScene(rawScene: string, bible: string): string {
+  let scene = rawScene;
+  for (const re of ECHOED_RULES) scene = scene.replace(re, ' ');
+  scene = squash(scene);
   if (!bible) return scene;
   const b = squash(bible).toLowerCase();
   const s = squash(scene);

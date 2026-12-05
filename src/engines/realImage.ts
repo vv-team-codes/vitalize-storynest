@@ -10,6 +10,10 @@
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
 const IMAGE_SERVICE_URL = `${API_BASE}/api/generate-image-openrouter`;
 
+// Pictures the service already returned with the submit call, so the
+// status poll doesn't depend on hitting the same server instance.
+const finishedImages = new Map<string, string>();
+
 export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-plan' | 'cancelled';
 
 export interface RealImageRequest {
@@ -45,6 +49,9 @@ export async function submitRealImage(
     if (res.status === 402) return { error: 'paid-plan' };
     if (res.status === 429) return { error: 'limit' };
     if (!res.ok || !data || typeof data.job_id !== 'string') return { error: 'unavailable' };
+    if (typeof data.image === 'string' && data.image.startsWith('data:image/')) {
+      finishedImages.set(data.job_id, data.image);
+    }
     return { jobId: data.job_id };
   } catch {
     return { error: 'unavailable' };
@@ -58,6 +65,11 @@ export interface RealImagePollResult {
 }
 
 async function pollOnce(jobId: string): Promise<RealImagePollResult | { error: RealImageError }> {
+  const ready = finishedImages.get(jobId);
+  if (ready) {
+    finishedImages.delete(jobId);
+    return { status: 'completed', progress: 100, image: ready };
+  }
   try {
     const res = await fetch(
       `${IMAGE_SERVICE_URL}?action=status&id=${encodeURIComponent(jobId)}`
