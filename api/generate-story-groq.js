@@ -151,6 +151,16 @@ const VISION_PROVIDERS = [
     headers: {},
   },
   {
+    // Paid, very cheap vision model on the OpenRouter key (added 5 Dec
+    // 2026: the free vision models were rate-limited all day, so photo
+    // reading kept failing).
+    name: 'openrouter-chatgpt',
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    model: 'openai/gpt-6-luna',
+    keyEnv: 'OPENROUTER_API_KEY',
+    headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
+  },
+  {
     name: 'gemini',
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     model: 'gemini-2.5-flash',
