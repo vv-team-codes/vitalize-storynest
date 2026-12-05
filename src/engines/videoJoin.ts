@@ -86,6 +86,53 @@ function nextFrame(fn: () => void): number {
   return window.setTimeout(run, 40) as unknown as number;
 }
 
+// Closing title card: the last frame darkens and the hero's name fades
+// in, movie-poster style, for a few seconds of the recording.
+function drawEndTitle(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: { title: string; subtitle?: string; tagline?: string },
+  ms: number
+): Promise<void> {
+  const base = document.createElement('canvas');
+  base.width = w;
+  base.height = h;
+  base.getContext('2d')?.drawImage(ctx.canvas, 0, 0);
+  const started = performance.now();
+  return new Promise((resolve) => {
+    const frame = () => {
+      const k = Math.min(1, (performance.now() - started) / 1200);
+      ctx.drawImage(base, 0, 0);
+      ctx.fillStyle = `rgba(5, 8, 30, ${0.65 * k})`;
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalAlpha = k;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = h * 0.02;
+      ctx.fillStyle = '#FFD45C';
+      ctx.font = `900 ${Math.round(h * 0.13)}px Nunito, Inter, Arial, sans-serif`;
+      ctx.fillText(t.title, w / 2, h * (t.subtitle ? 0.4 : 0.47));
+      if (t.subtitle) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `800 ${Math.round(h * 0.06)}px Nunito, Inter, Arial, sans-serif`;
+        ctx.fillText(t.subtitle, w / 2, h * 0.55);
+      }
+      if (t.tagline) {
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.font = `600 ${Math.round(h * 0.035)}px Inter, Arial, sans-serif`;
+        ctx.fillText(t.tagline, w / 2, h * (t.subtitle ? 0.67 : 0.6));
+      }
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+      if (performance.now() - started >= ms) resolve();
+      else nextFrame(frame);
+    };
+    nextFrame(frame);
+  });
+}
+
 function loadClipVideo(url: string): Promise<HTMLVideoElement> {
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
@@ -112,6 +159,10 @@ export async function joinVideoClips(
      * line finishes (up to a few seconds) so no sentence is cut off.
      */
     narrationUrls?: (string | null)[];
+    /** Volume of the clips' own sound (music / effects) under the voice-over, 0..1. */
+    clipVolume?: number;
+    /** A short closing title card drawn over the last frame. */
+    endTitle?: { title: string; subtitle?: string; tagline?: string };
   }
 ): Promise<{ blob: Blob; extension: string } | { error: string }> {
   const { width, height } = getCanvasDimensions(opts.ratio, opts.quality);
@@ -179,7 +230,14 @@ export async function joinVideoClips(
       try {
         if (audioCtx && audioDest) {
           source = audioCtx.createMediaElementSource(video);
-          source.connect(audioDest);
+          if (typeof opts.clipVolume === 'number') {
+            const gain = audioCtx.createGain();
+            gain.gain.value = Math.max(0, Math.min(1, opts.clipVolume));
+            source.connect(gain);
+            gain.connect(audioDest);
+          } else {
+            source.connect(audioDest);
+          }
         }
       } catch {
         source = null;
@@ -269,6 +327,9 @@ export async function joinVideoClips(
       video.removeAttribute('src');
       video.load();
       video.remove();
+    }
+    if (opts.endTitle && opts.endTitle.title) {
+      await drawEndTitle(ctx, width, height, opts.endTitle, 4500);
     }
     recorder.stop();
     const blob = await donePromise;

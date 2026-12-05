@@ -13,6 +13,7 @@ import { PictureIdeaDropZone, type DroppedPicture, type PictureIdeaStatus } from
 type Mode = 'book' | 'animation';
 
 const IDEA_CHIPS: { label: string; idea: string }[] = [
+  { label: 'Fire rescue hero', idea: 'The little superhero flies to a school where smoke is rising, helps the firefighters and carries every child safely out.' },
   { label: 'Bedtime adventure', idea: 'A cosy bedtime adventure where the child follows a friendly star across the night sky and comes home sleepy and happy.' },
   { label: 'First day of school', idea: 'The child’s brave first day at a new school, making a kind new friend by lunchtime.' },
   { label: 'Family memory', idea: 'A warm family day out at the park, with a picnic, a kite and lots of laughter.' },
@@ -28,6 +29,7 @@ export const StartBox: React.FC = () => {
   const [notes, setNotes] = useState<PictureDescription | null>(null);
   const [status, setStatus] = useState<PictureIdeaStatus>('idle');
   const [idea, setIdea] = useState('');
+  const [childName, setChildName] = useState('');
   const [age, setAge] = useState<AgeGroup>('4-6');
   const [length, setLength] = useState(30);
 
@@ -44,6 +46,7 @@ export const StartBox: React.FC = () => {
         'The child from the photo goes on a gentle, magical adventure and makes a new friend.',
       photo: picture,
       photoNotes: notes,
+      childName: childName.trim().slice(0, 30),
       ageGroup: age,
       durationSec: length,
       autoStart: true,
@@ -69,7 +72,7 @@ export const StartBox: React.FC = () => {
           Turn your child’s photo into a story
         </h2>
         <p style={{ color: 'var(--color-text-secondary)', margin: '0.25rem 0 0' }}>
-          One photo, one tap — a storybook or an animated film starring your child.
+          One photo, one tap — a superhero storybook or short film starring your child.
         </p>
       </div>
 
@@ -98,8 +101,22 @@ export const StartBox: React.FC = () => {
       />
 
       <div className="field-group">
+        <label className="field-label" htmlFor="startName">
+          2. Child’s name (optional)
+        </label>
+        <input
+          id="startName"
+          className="input"
+          value={childName}
+          maxLength={30}
+          placeholder="e.g. Rithvik"
+          onChange={(e) => setChildName(e.target.value)}
+        />
+      </div>
+
+      <div className="field-group">
         <label className="field-label" htmlFor="startIdea">
-          2. What happens? (one line, optional)
+          3. What happens? (one line, optional)
         </label>
         <input
           id="startIdea"

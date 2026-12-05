@@ -37,6 +37,7 @@ import { extractLastFrame, joinVideoClips, rasterizeSceneFrame } from '../engine
 import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../engines/videoService';
 import { downscaleDataUrl, realImageErrorText, submitRealImage, waitForRealImage } from '../engines/realImage';
 import { buildPagePrompt, cleanSceneText, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
+import { HERO_COSTUME, superheroIdea } from '../engines/superhero';
 import type {
   AnimationMotion,
   AnimationScene,
@@ -51,6 +52,8 @@ export const AnimationStudioPage: React.FC = () => {
   const { projects, editingProjectId, saveProject, logGenerationJob, pushToast, settings, templateSeed, clearTemplateSeed } = useEkiddy();
   // One-shot start from the home page: 'storyboard' -> 'film' -> done.
   const [autoStep, setAutoStep] = useState<'storyboard' | 'film' | null>(null);
+  // Child's first name from the home page (story + end title).
+  const [childName, setChildName] = useState('');
 
   const [projectId, setProjectId] = useState(() => `anim-${Date.now()}`);
   // The title, topic and wish-list details are worked out by the
@@ -128,7 +131,7 @@ export const AnimationStudioPage: React.FC = () => {
   // The prompt must keep the uploaded person's face/likeness and dress
   // them as the selected hero in the 8-second video.
   const heroPromptLine = charUploadUrl
-    ? `The main character is the child in the uploaded photo, exactly as they look there: same face, hair, age and their own clothes. Realistic, true-to-life look. No logo, no watermark, no text anywhere in the video.`
+    ? `The main character is the child in the uploaded photo as a young superhero: exactly the same face, hair, skin tone and age, wearing ${HERO_COSTUME}. Ultra-realistic cinematic movie look. No logo, no watermark, no text anywhere in the video.`
     : `The main character is dressed as ${activeSample.name}, wearing ${activeSample.costume}. No logo, no watermark, no text anywhere in the video.`;
 
   useEffect(() => {
@@ -254,7 +257,10 @@ export const AnimationStudioPage: React.FC = () => {
       });
       return;
     }
-    const ideaText = prompt.trim() || pictureNotes?.idea || 'A kind adventure';
+    const photoHeroName = childName.trim() || nameFromBible(pictureNotes?.character) || 'the child';
+    const rawIdea = prompt.trim() || pictureNotes?.idea || 'A kind adventure';
+    // Photo films are superhero short films by default (safe and heroic).
+    const ideaText = charUploadUrl ? superheroIdea(rawIdea, photoHeroName) : rawIdea;
     const templateLine = selectedTemplate ? ` Follow the ${selectedTemplate} theme and style.` : '';
     const charactersLine = ` ${heroPromptLine}`;
     const combinedIdea = `${ideaText}${templateLine}${charactersLine}`;
@@ -268,7 +274,7 @@ export const AnimationStudioPage: React.FC = () => {
       pages: count,
       language: 'English',
       // With a photo the child in it is the hero (no superhero name).
-      hero: charUploadUrl ? nameFromBible(pictureNotes?.character) || 'the child' : activeCharName,
+      hero: charUploadUrl ? photoHeroName : activeCharName,
       character: `${heroPromptLine}${pictureNotes?.character ? ` ${pictureNotes.character}` : ''}`,
       picture: pictureNotes?.description || '',
       photoHero: !!charUploadUrl,
@@ -464,7 +470,7 @@ export const AnimationStudioPage: React.FC = () => {
     setRvJoinFailed(false);
 
     const bible = pictureNotes?.character || '';
-    const name = nameFromBible(bible) || 'the child';
+    const name = childName.trim() || nameFromBible(bible) || 'the child';
     const stop = (msg: string, title: string) => {
       setRvStatus(msg);
       setRvBusy(false);
@@ -506,6 +512,8 @@ export const AnimationStudioPage: React.FC = () => {
         scene: sc.visualPrompt,
         name,
         hasReference: true,
+        outfit: HERO_COSTUME,
+        cinematic: true,
       });
       // Later scenes also see scene 1's picture, so the outfit and look
       // stay the same across the whole film.
@@ -530,16 +538,17 @@ export const AnimationStudioPage: React.FC = () => {
       setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: bringing it to life…`);
       setRvPct(Math.round((base + step * 0.3) * 100));
       const motionPrompt = [
-        "Realistic, true-to-life children's film, natural lighting.",
-        'Animate this exact picture: the child keeps exactly the same face, hair, skin tone and clothes as in the first frame for the whole clip.',
+        'Ultra-realistic cinematic superhero movie shot, blockbuster quality, dramatic lighting.',
+        'Animate this exact picture: the young hero keeps exactly the same face, hair, skin tone and superhero costume as in the first frame for the whole clip.',
         cleanSceneText(sc.visualPrompt),
-        'Gentle natural movement and expressions, slow smooth cinematic camera. No speech, no text, no logos.',
+        'Dynamic heroic action: flying, cape flowing in the wind, sweeping camera moves, a slow-motion hero moment, smooth realistic motion and expressions.',
+        'Sound: uplifting orchestral superhero music and matching sound effects, no speech or singing. No text, no logos.',
       ].join(' ').slice(0, 1150);
       const submitted = await submitVideoClip({
         prompt: motionPrompt,
         duration: 8,
         aspectRatio: '16:9',
-        withAudio: false,
+        withAudio: true,
         firstFrameImage: still,
       });
       if ('error' in submitted) return stop(videoServiceErrorText(submitted.error), 'Video unavailable');
@@ -559,11 +568,18 @@ export const AnimationStudioPage: React.FC = () => {
     const narrationUrls = await narrationAll;
     const joined = await joinVideoClips(urls, {
       ratio: '16:9',
-      quality,
+      quality: '1080p',
       preferredFormat: dlFormat,
       onProgress: setRvPct,
       isCancelled: () => rvCancelRef.current,
       narrationUrls,
+      // Music under the narrator, then a short title card.
+      clipVolume: 0.35,
+      endTitle: {
+        title: name && name !== 'the child' ? name.toUpperCase() : (title || 'Our Little Hero').toUpperCase(),
+        subtitle: name && name !== 'the child' ? 'THE LITTLE SUPERHERO' : '',
+        tagline: 'A little hero. A big heart.',
+      },
     });
     narrationUrls.forEach((u) => u && window.setTimeout(() => URL.revokeObjectURL(u), 60000));
     if ('error' in joined) {
@@ -599,6 +615,7 @@ export const AnimationStudioPage: React.FC = () => {
       setAnimPictureStatus(templateSeed.photoNotes ? 'ready' : 'fallback');
     }
     setPrompt(templateSeed.idea);
+    setChildName(templateSeed.childName || '');
     setPlan(null);
     const sec = templateSeed.durationSec || 30;
     setDurationLabel(sec >= 90 ? '1.5 min' : sec >= 60 ? '1 min' : '30s');

@@ -46,6 +46,10 @@ export interface PagePromptInput {
   name?: string;
   /** True when the customer's photo is sent along as a reference. */
   hasReference: boolean;
+  /** What the hero wears instead of the photo's clothes (e.g. a superhero costume). */
+  outfit?: string;
+  /** Realistic movie-still look (superhero short films). */
+  cinematic?: boolean;
 }
 
 function squash(s: string): string {
@@ -106,20 +110,28 @@ export function buildPagePrompt(input: PagePromptInput): string {
   const style = String(input.style || 'Storybook Illustration');
   const styleHint = STYLE_HINTS[style as ArtStyle] || style;
   const name = squash(input.name || '') || 'the main character';
-  const bible = squash(input.bible);
+  // With a costume, the photo's clothes must not be described.
+  const bible = input.outfit
+    ? squash(input.bible).replace(/(outfit|clothes|accessories)\s*:[^;.]*[;.]?/gi, '')
+    : squash(input.bible);
   const scene = stripBibleFromScene(squash(input.scene), bible);
 
-  const opener = `Children's picture-book illustration, ${styleHint}.`;
+  const opener = input.cinematic
+    ? 'Ultra-realistic cinematic movie still from a family superhero film: photorealistic, natural skin and hair detail, dramatic film lighting, shallow depth of field, widescreen.'
+    : `Children's picture-book illustration, ${styleHint}.`;
 
   const realistic = style === REALISTIC_STYLE;
-  const likeness = input.hasReference
+  const likeness = input.hasReference && input.outfit
+    ? `Main character ${name} IS the exact child in the reference photo: same face, eyes, nose, smile, skin tone, hair, age and body, instantly recognisable, now wearing ${input.outfit}. Only the costume, pose, scene and background change.`
+    : input.hasReference
     ? realistic
       ? `Main character ${name} IS the exact person in the reference photo: same face, features, skin tone, hair, age, body and clothes, as true to the photo as possible, so the family instantly recognises them; only the pose, scene and background change.`
       : `Main character ${name} IS the child in the reference photo: keep the exact face, eyes, skin tone, hair colour and style, age and outfit colours so the parent instantly recognises them; restyle as ${style}, new background.`
     : `Main character: ${name}, identical on every page.`;
 
-  const rules =
-    'Character clearly visible with a happy expressive face. Warm soft light, harmonious colours, clean composition, child-safe. No text or watermarks.';
+  const rules = input.cinematic
+    ? 'Hero clearly visible with a brave, confident, happy face. Exciting but safe and kind, no injuries. No text, letters, logos or watermarks.'
+    : 'Character clearly visible with a happy expressive face. Warm soft light, harmonious colours, clean composition, child-safe. No text or watermarks.';
 
   const fixed = `${opener} ${likeness}  ${rules}`;
   let room = MAX_PROMPT_CHARS - fixed.length - 'Character details: . Scene: .'.length - 4;

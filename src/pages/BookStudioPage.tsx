@@ -68,6 +68,7 @@ import { generatePictureBookPages } from '../engines/storyEngine';
 import { characterBibleLine, fetchRemoteStory, pageTitleFromText } from '../engines/storyBrain';
 import type { PictureDescription } from '../engines/storyBrain';
 import { buildPagePrompt, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
+import { HERO_COSTUME, superheroIdea } from '../engines/superhero';
 import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../engines/videoService';
 import { useVoiceInput } from '../engines/voiceInput';
 import type {
@@ -276,7 +277,7 @@ export const BookStudioPage: React.FC = () => {
         setArtStyle(REALISTIC_STYLE);
         setSelectedHeroId(null);
         const pictured = notes ? nameFromBible(notes.character) : '';
-        setHeroName(pictured || 'the child');
+        setHeroName(templateSeed.childName || pictured || 'the child');
         setPages([]);
         setProjectId(`book-${Date.now()}`);
         if (templateSeed.autoStart) setAutoGenerate(true);
@@ -348,23 +349,32 @@ export const BookStudioPage: React.FC = () => {
     // default superhero unless the customer picked a hero themselves.
     // With a photo the child is always the hero, as they look in the
     // photo (the customer asked for their own child, not a superhero).
-    const pictureHero = pictureNotes
-      ? nameFromBible(pictureNotes.character) || 'the child'
-      : ideaImage
-        ? 'the child'
-        : '';
+    const typedHero = heroName.trim() && !/^(batman|superman|spider-?man|iron ?man)$/i.test(heroName.trim()) ? heroName.trim() : '';
+    const pictureHero = ideaImage
+      ? typedHero || (pictureNotes ? nameFromBible(pictureNotes.character) : '') || 'the child'
+      : '';
     const hero = pictureHero || heroName.trim() || charDraft.name || 'Batman';
     // A described photo gives the bible. An undescribed photo has no
     // bible: the photo itself is the identity reference, and the
     // default hero's description would contradict it.
     const bible = pictureNotes?.character || (ideaImage ? '' : characterBibleLine(charDraft));
     const hasReference = !!ideaImage;
+    // With a photo: a superhero storybook, realistic movie look, the child
+    // in an original hero costume (user, 5 Dec 2026).
     const pagePrompt = (scene: string) =>
-      buildPagePrompt({ style: artStyle, bible, scene, name: hero, hasReference });
+      buildPagePrompt({
+        style: artStyle,
+        bible,
+        scene,
+        name: hero,
+        hasReference,
+        outfit: hasReference ? HERO_COSTUME : undefined,
+        cinematic: hasReference && artStyle === REALISTIC_STYLE,
+      });
     const remote = manuscript.trim()
       ? null
       : await fetchRemoteStory({
-          idea,
+          idea: hasReference ? superheroIdea(idea, hero) : idea,
           ageGroup,
           storyType: genre,
           pages: pagesCount,
