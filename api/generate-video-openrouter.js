@@ -231,10 +231,11 @@ async function handleStatus(req, res, key) {
       if (videoUrl) {
         out.video_url = videoUrl;
       } else {
-        // No signed copy to hand the browser: the finished video
-        // expired before download. The client treats this as a
-        // failed clip and falls back to the built-in renderer.
-        out.error = 'expired';
+        // Seen live (5 Dec 2026): a job can report "completed" a moment
+        // before its download link is attached. Tell the site to keep
+        // polling instead of failing the whole film; the site's own
+        // timeout still ends a clip that never gets a link.
+        return send(res, 200, { status: 'generating', progress: 99 });
       }
       if (data.usage && typeof data.usage.cost === 'number') out.cost = data.usage.cost;
       return send(res, 200, out);
