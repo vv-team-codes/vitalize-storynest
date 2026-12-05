@@ -56,8 +56,8 @@
 const PROVIDER_URL = 'https://openrouter.ai/api/v1/images';
 const MODEL = 'recraft/recraft-v4.1-flash-v2'; // paid, $0.007/image — the :free variant was removed by the provider (Dec 2026)
 const KEY_ENV = 'OPENROUTER_API_KEY';
-const GLOBAL_DAY_LIMIT = 40; // free-tier model — keep small
-const PER_IP_DAY_LIMIT = 6; // one 6-page book per IP per day
+const GLOBAL_DAY_LIMIT = 200; // paid models; raised 5 Dec 2026 (user OK)
+const PER_IP_DAY_LIMIT = 40; // several books (or a 90 s film) per family per day
 const PER_IP_MIN_GAP_MS = 3000;
 // Likeness: when the site sends the customer's photo (reference_image),
 // the picture must be made by a model that can SEE that photo — a

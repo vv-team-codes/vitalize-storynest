@@ -55,8 +55,8 @@
 const PROVIDER_URL = 'https://openrouter.ai/api/v1/videos';
 const MODEL_ID = 'google/veo-3.1-lite';
 const KEY_ENV = 'OPENROUTER_API_KEY';
-const GLOBAL_DAY_LIMIT = 40; // 8s clips with audio
-const PER_IP_DAY_LIMIT = 10; // one full 1-minute film (8 clips) + spare
+const GLOBAL_DAY_LIMIT = 80; // 8s clips; raised 5 Dec 2026 (user OK) for 90 s films
+const PER_IP_DAY_LIMIT = 24; // two 90 s films (11 clips each) per family per day
 const PER_IP_MIN_GAP_MS = 10000;
 const RESOLUTION = '720p';
 const DURATIONS = [4, 6, 8];

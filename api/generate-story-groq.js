@@ -166,8 +166,8 @@ const VISION_PROVIDERS = [
   },
 ];
 
-const GLOBAL_DAY_LIMIT = 20;
-const PER_IP_DAY_LIMIT = 5;
+const GLOBAL_DAY_LIMIT = 150;
+const PER_IP_DAY_LIMIT = 30;
 const PER_IP_MIN_GAP_MS = 3000;
 const MAX_TOKENS = 2800;
 const MAX_TOTAL_WORDS = 1500;
@@ -251,8 +251,8 @@ const DESCRIBE_SYSTEM_PROMPT = [
 ].join(' ');
 const DESCRIBE_MAX_TOKENS = 900;
 const DESCRIBE_MAX_IMAGE_CHARS = 1400000; // ~1 MB of base64
-const DESCRIBE_GLOBAL_DAY_LIMIT = 20;
-const DESCRIBE_PER_IP_DAY_LIMIT = 5;
+const DESCRIBE_GLOBAL_DAY_LIMIT = 150;
+const DESCRIBE_PER_IP_DAY_LIMIT = 30;
 
 // Describe counters (separate from story counters, same style).
 let describeDay = todayKey();

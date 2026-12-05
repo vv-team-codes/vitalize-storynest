@@ -225,10 +225,11 @@ export const AnimationStudioPage: React.FC = () => {
   }, [isPlaying, activeSceneIdx]);
 
   const parseDurationSec = (): number => {
-    if (durationLabel === '15s') return 15;
+    // Films are 30 to 90 seconds (older saved choices map into that range).
+    if (durationLabel === '15s') return 30;
     if (durationLabel === '30s') return 30;
     if (durationLabel === '1.5 min') return 90;
-    if (durationLabel === '2 min') return 120;
+    if (durationLabel === '2 min') return 90;
     return 60;
   };
 
@@ -265,9 +266,11 @@ export const AnimationStudioPage: React.FC = () => {
       storyType: 'Adventure',
       pages: count,
       language: 'English',
-      hero: activeCharName,
+      // With a photo the child in it is the hero (no superhero name).
+      hero: charUploadUrl ? nameFromBible(pictureNotes?.character) || 'the child' : activeCharName,
       character: `${heroPromptLine}${pictureNotes?.character ? ` ${pictureNotes.character}` : ''}`,
       picture: pictureNotes?.description || '',
+      photoHero: !!charUploadUrl,
     });
     setUnderstanding(false);
     if (remote) {
@@ -838,9 +841,13 @@ export const AnimationStudioPage: React.FC = () => {
                 value={durationLabel}
                 onChange={(e) => setDurationLabel(e.target.value)}
               >
-                {['15s', '30s', '1 min', '1.5 min', '2 min'].map((d) => (
-                  <option key={d} value={d}>
-                    {d}
+                {[
+                  { v: '30s', l: '30 seconds' },
+                  { v: '1 min', l: '60 seconds' },
+                  { v: '1.5 min', l: '90 seconds' },
+                ].map((d) => (
+                  <option key={d.v} value={d.v}>
+                    {d.l}
                   </option>
                 ))}
               </select>
