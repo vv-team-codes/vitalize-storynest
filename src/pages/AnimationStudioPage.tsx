@@ -54,6 +54,19 @@ function shortLine(text: string): string {
   return words.length <= max ? first : `${words.slice(0, max).join(' ').replace(/[,;:]$/, '')}.`;
 }
 
+// Internal prompt-repair (user, 10 Dec 2026): if generation errors,
+// retry automatically with a rewritten safe/legal prompt. Local
+// rule-based only — zero API cost, never wastes credits.
+function repairPrompt(prompt: string, attempt: number): string {
+  if (attempt === 0) return prompt;
+  let p = prompt
+    .replace(/\b(kill|killing|blood|weapon|gun|knife|fight|fighting|attack|war|dead|death|scary|horror|sexy|superman|batman|spider-?man|iron man|marvel|dc comics)\b/gi, 'hero')
+    .replace(/cape flowing/gi, 'heroic pose');
+  p += ' Safe, family-friendly, kind and gentle action only. Everyone is safe and happy. Original character and original outfit exactly as in the first frame — no cape, no emblem, no logos, no brand names, no text.';
+  if (attempt >= 2) p = 'A kind young hero in the exact outfit from the first frame gently helps people in a bright city, smiling, safe family-friendly cinematic scene. No cape, no emblem, no logos, no text.';
+  return p.slice(0, 1150);
+}
+
 export const AnimationStudioPage: React.FC = () => {
   const { projects, editingProjectId, saveProject, logGenerationJob, pushToast, settings, templateSeed, clearTemplateSeed } = useEkiddy();
   // One-shot start from the home page: 'storyboard' -> 'film' -> done.
@@ -62,7 +75,6 @@ export const AnimationStudioPage: React.FC = () => {
   const [childName, setChildName] = useState('');
   const [heroStyle, setHeroStyle] = useState<HeroStyle | undefined>(undefined);
   const [usePresetStory, setUsePresetStory] = useState(false);
-  const costume = heroStyle?.costume || HERO_COSTUME;
 
   const [projectId, setProjectId] = useState(() => `anim-${Date.now()}`);
   // The title, topic and wish-list details are worked out by the
@@ -92,6 +104,9 @@ export const AnimationStudioPage: React.FC = () => {
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [selectedSampleId, setSelectedSampleId] = useState(HERO_VIDEO_OPTIONS[0].id);
   const [charUploadUrl, setCharUploadUrl] = useState<string | undefined>(undefined);
+  // Photo flow: outfit IN the sent photo is the costume — no template
+  // suit/cape/emblem added (user, 10 Dec 2026).
+  const costume = charUploadUrl ? 'the exact outfit already worn in the uploaded photo, unchanged — no cape, no emblem, no added colours or accessories' : heroStyle?.costume || HERO_COSTUME;
   const [artStyle, setArtStyle] = useState<ArtStyle>('3D Cartoon');
   const [motion, setMotion] = useState<AnimationMotion>('Talk & smile');
   const [durationLabel, setDurationLabel] = useState('30s');
@@ -113,10 +128,10 @@ export const AnimationStudioPage: React.FC = () => {
   const [rvBusy, setRvBusy] = useState(false);
   const [rvStatus, setRvStatus] = useState('');
   const [rvPct, setRvPct] = useState(0);
-  const [rvClipUrls, setRvClipUrls] = useState<string[]>([]);
+  const [, setRvClipUrls] = useState<string[]>([]);
   const [rvJoinedUrl, setRvJoinedUrl] = useState<string | null>(null);
   const [rvJoinedExt, setRvJoinedExt] = useState('webm');
-  const [rvJoinFailed, setRvJoinFailed] = useState(false);
+  const [, setRvJoinFailed] = useState(false);
   const rvCancelRef = useRef(false);
   // After a storyboard is created, ask before generating the video.
   const [showVideoAsk, setShowVideoAsk] = useState(false);
@@ -390,7 +405,7 @@ export const AnimationStudioPage: React.FC = () => {
     rvCancelRef.current = false;
     setShowVideoAsk(false);
     setRvBusy(true);
-    setRvStatus('Starting your film…');
+    setRvStatus('Generating your video…');
     setRvPct(0);
     setRvClipUrls([]);
     setRvJoinedUrl(null);
@@ -423,6 +438,7 @@ export const AnimationStudioPage: React.FC = () => {
     })();
 
     const urls: string[] = [];
+    const doneIdx: number[] = [];
     let firstStill: string | null = null;
     for (let i = 0; i < clipScenes.length; i++) {
       if (rvCancelRef.current) return stop('Film cancelled.', 'Film cancelled');
@@ -442,11 +458,11 @@ export const AnimationStudioPage: React.FC = () => {
       setRvPct(Math.round(base * 100));
       let still: string | null = null;
       if (i > 0) {
-        setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: continuing from the last scene…`);
-        still = await extractLastFrame(urls[i - 1], '16:9', 1280);
+        setRvStatus('Generating your video…');
+        still = urls.length ? await extractLastFrame(urls[urls.length - 1], '16:9', 1280) : null;
       }
       if (!still) {
-      setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: drawing your child…`);
+      setRvStatus('Generating your video…');
       const stillPrompt = buildPagePrompt({
         style: REALISTIC_STYLE,
         bible,
@@ -462,7 +478,7 @@ export const AnimationStudioPage: React.FC = () => {
       // the whole film.
       const askStill = () =>
         submitRealImage({
-          prompt: `${stillPrompt} Keep the EXACT same shirt/costume as in the reference photo — same colours, same design, never a different shirt.${firstStill ? ' Same outfit and look as in the second reference picture.' : ''}`.slice(0, 1190),
+          prompt: `${stillPrompt} Keep the EXACT same shirt/costume as in the reference photo — same colours, same design, never a different shirt. Do NOT add a cape, emblem, logo or any new colours/accessories.${firstStill ? ' Same outfit and look as in the second reference picture.' : ''}`.slice(0, 1190),
           aspectRatio: '16:9',
           referenceImage: photo,
           extraReferences: firstStill ? [firstStill] : undefined,
@@ -484,38 +500,55 @@ export const AnimationStudioPage: React.FC = () => {
       }
 
       // 2. Animate the still.
-      setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: bringing it to life…`);
+      setRvStatus('Generating your video…');
       setRvPct(Math.round((base + step * 0.3) * 100));
       const motionPrompt = [
         'Ultra-realistic cinematic superhero movie shot, blockbuster quality, dramatic lighting.',
         'Animate this exact picture as one continuous shot continuing from the first frame: the young hero keeps exactly the same face, hair and skin tone, and wears the EXACT same shirt/costume in the exact same colours as in the first frame for the whole clip — his shirt never changes, is never recoloured and is never replaced by another shirt.',
         cleanSceneText(sc.visualPrompt),
-        'Dynamic heroic action: flying, cape flowing in the wind, sweeping camera moves, a slow-motion hero moment, smooth realistic motion and expressions.',
+        'Dynamic heroic action: flying, sweeping camera moves, a slow-motion hero moment, smooth realistic motion and expressions. Do NOT add a cape, emblem, logo, belt or any new colours/accessories — the outfit stays exactly as in the first frame.',
         'Sound: uplifting orchestral superhero music and matching sound effects, no speech or singing. No text, no logos.',
       ].join(' ').slice(0, 1150);
-      const submitted = await submitVideoClip({
-        prompt: motionPrompt,
-        duration: PHOTO_CLIP_SEC,
-        aspectRatio: '16:9',
-        withAudio: false,
-        firstFrameImage: still,
-        identityLock: true,
-      });
-      if ('error' in submitted) return stop(videoServiceErrorText(submitted.error), 'Video unavailable');
-      const waited = await waitForVideoClip(
-        submitted.jobId,
-        (pct) => setRvPct(Math.round((base + step * (0.3 + 0.7 * (pct / 100))) * 100)),
-        () => rvCancelRef.current
-      );
-      if ('error' in waited) return stop(videoServiceErrorText(waited.error), 'Video stopped');
-      urls.push(waited.videoUrl);
+      // Retry a failed clip (backend-only; user sees only %): one
+      // transient render failure must not abort the whole film
+      // (10 Dec 2026: stopped at scene 3). After 3 attempts, skip
+      // that part and continue with the rest.
+      let clipUrl: string | null = null;
+      let lastErr: string | null = null;
+      for (let attempt = 0; attempt < 3 && !clipUrl; attempt++) {
+        if (rvCancelRef.current) return stop('Film cancelled.', 'Film cancelled');
+        if (attempt > 0) await new Promise((r) => window.setTimeout(r, 4000 * attempt));
+        const submitted = await submitVideoClip({
+          prompt: repairPrompt(motionPrompt, attempt),
+          duration: PHOTO_CLIP_SEC,
+          aspectRatio: '16:9',
+          withAudio: false,
+          firstFrameImage: still,
+          identityLock: true,
+        });
+        if ('error' in submitted) { lastErr = submitted.error; continue; }
+        const waited = await waitForVideoClip(
+          submitted.jobId,
+          (pct) => setRvPct(Math.round((base + step * (0.3 + 0.7 * (pct / 100))) * 100)),
+          () => rvCancelRef.current
+        );
+        if ('error' in waited) { lastErr = waited.error; continue; }
+        clipUrl = waited.videoUrl;
+      }
+      if (!clipUrl) {
+        if (urls.length === 0 && i === clipScenes.length - 1) return stop(videoServiceErrorText((lastErr || 'failed') as never), 'Video unavailable');
+        continue;
+      }
+      urls.push(clipUrl);
+      doneIdx.push(i);
       setRvClipUrls([...urls]);
     }
 
     // 3. Join clips + narration into one film.
-    setRvStatus('Adding the narrator and joining the scenes…');
+    setRvStatus('Generating your video…');
     setRvPct(97);
-    const narrationUrls = await narrationAll;
+    if (urls.length === 0) return stop('Your video could not be generated — please try again.', 'Video unavailable');
+    const narrationUrls = (await narrationAll).filter((_, idx) => doneIdx.includes(idx));
     const joined = await joinVideoClips(urls, {
       ratio: '16:9',
       quality: '720p', // matches the 720p test model
@@ -534,14 +567,14 @@ export const AnimationStudioPage: React.FC = () => {
     narrationUrls.forEach((u) => u && window.setTimeout(() => URL.revokeObjectURL(u), 60000));
     if ('error' in joined) {
       setRvJoinFailed(true);
-      setRvStatus('The scenes are ready, but joining did not work in this browser — they play one by one below.');
+      setRvStatus('Your video could not be finished in this browser — please try again.');
       setRvBusy(false);
       return;
     }
     if (rvJoinedUrl) URL.revokeObjectURL(rvJoinedUrl);
     setRvJoinedUrl(URL.createObjectURL(joined.blob));
     setRvJoinedExt(joined.extension);
-    setRvStatus(`Done — a ${clipScenes.length * PHOTO_CLIP_SEC}s narrated film of your child.`);
+    setRvStatus('Your video is ready!');
     setRvPct(100);
     setRvBusy(false);
     logGenerationJob({
@@ -601,7 +634,7 @@ export const AnimationStudioPage: React.FC = () => {
     rvCancelRef.current = false;
     setShowVideoAsk(false);
     setRvBusy(true);
-    setRvStatus('Starting real video…');
+    setRvStatus('Generating your video…');
     setRvPct(0);
     setRvClipUrls([]);
     setRvJoinedUrl(null);
@@ -613,42 +646,38 @@ export const AnimationStudioPage: React.FC = () => {
     const urls: string[] = [];
     for (let i = 0; i < clipScenes.length; i++) {
       const sc = clipScenes[i];
-      setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: requesting clip…`);
+      setRvStatus('Generating your video…');
       setRvPct(Math.round((i / clipScenes.length) * 100));
       // First frame: never a scene card (user rule, 10 Dec 2026).
       // Scene 1 is text-to-video; later scenes continue from the
       // previous clip's last frame only.
-      const firstFrame = i === 0 ? null : await extractLastFrame(urls[i - 1], ratio);
-      const submitted = await submitVideoClip({
-        prompt: clipPrompt(sc),
-        duration: 8,
-        aspectRatio: ratio === '1:1' ? '1:1' : ratio,
-        withAudio: true,
-        firstFrameImage: firstFrame,
-      });
-      if ('error' in submitted) {
-        setRvStatus(videoServiceErrorText(submitted.error));
-        setRvBusy(false);
-        pushToast({ type: 'error', title: 'Real video unavailable', description: videoServiceErrorText(submitted.error) });
-        return;
+      const firstFrame = urls.length ? await extractLastFrame(urls[urls.length - 1], ratio) : null;
+      let clipUrl: string | null = null;
+      for (let attempt = 0; attempt < 3 && !clipUrl; attempt++) {
+        if (attempt > 0) await new Promise((r) => window.setTimeout(r, 4000 * attempt));
+        const submitted = await submitVideoClip({
+          prompt: repairPrompt(clipPrompt(sc), attempt),
+          duration: 8,
+          aspectRatio: ratio === '1:1' ? '1:1' : ratio,
+          withAudio: true,
+          firstFrameImage: firstFrame,
+        });
+        if ('error' in submitted) continue;
+        const waited = await waitForVideoClip(
+          submitted.jobId,
+          (pct) => setRvPct(Math.round(((i + pct / 100) / clipScenes.length) * 100)),
+          () => rvCancelRef.current
+        );
+        if ('error' in waited) continue;
+        clipUrl = waited.videoUrl;
       }
-      setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: rendering clip…`);
-      const waited = await waitForVideoClip(
-        submitted.jobId,
-        (pct) => setRvPct(Math.round(((i + pct / 100) / clipScenes.length) * 100)),
-        () => rvCancelRef.current
-      );
-      if ('error' in waited) {
-        setRvStatus(videoServiceErrorText(waited.error));
-        setRvBusy(false);
-        pushToast({ type: 'error', title: 'Real video stopped', description: videoServiceErrorText(waited.error) });
-        return;
-      }
-      urls.push(waited.videoUrl);
+      if (!clipUrl) continue; // skip failed part, finish the rest
+      urls.push(clipUrl);
       setRvClipUrls([...urls]);
     }
 
-    setRvStatus('Joining clips into one film…');
+    if (urls.length === 0) { setRvStatus('Your video could not be generated — please try again.'); setRvBusy(false); return; }
+    setRvStatus('Generating your video…');
     setRvPct(98);
     const joined = await joinVideoClips(urls, {
       ratio,
@@ -659,7 +688,7 @@ export const AnimationStudioPage: React.FC = () => {
     });
     if ('error' in joined) {
       setRvJoinFailed(true);
-      setRvStatus('Clips are ready, but the join did not work in this browser — they play one by one below.');
+      setRvStatus('Your video could not be finished in this browser — please try again.');
       setRvBusy(false);
       pushToast({ type: 'info', title: 'Clips ready (join skipped)', description: joined.error });
       return;
@@ -668,7 +697,7 @@ export const AnimationStudioPage: React.FC = () => {
     const url = URL.createObjectURL(joined.blob);
     setRvJoinedUrl(url);
     setRvJoinedExt(joined.extension);
-    setRvStatus(`Done — one ${clipScenes.length * 8}s film with spoken dialogue.`);
+    setRvStatus('Your video is ready!');
     setRvPct(100);
     setRvBusy(false);
     logGenerationJob({
@@ -1055,18 +1084,6 @@ export const AnimationStudioPage: React.FC = () => {
                 <div style={{ width: `${rvPct}%`, height: '100%', background: 'var(--gradient-brand)', transition: 'width 200ms linear' }} />
               </div>
             )}
-            {rvClipUrls.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                {rvClipUrls.map((u, i) => (
-                  <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', fontSize: '0.84rem' }}>
-                    <span>Scene {i + 1} clip ready</span>
-                    <a href={u} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
-                      <Download size={13} /> Clip {i + 1}
-                    </a>
-                  </div>
-                ))}
-              </div>
-            )}
             {rvJoinedUrl && (
               <div className="card-soft" style={{ padding: '0.75rem 0.9rem', borderRadius: 'var(--radius-md)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                 <video src={rvJoinedUrl} controls playsInline style={{ width: '100%', borderRadius: 'var(--radius-md)', background: '#141422' }} />
@@ -1083,15 +1100,10 @@ export const AnimationStudioPage: React.FC = () => {
                 </div>
               </div>
             )}
-            {rvJoinFailed && rvClipUrls.length > 0 && (
-              <p style={{ fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
-                The clips above play one by one — download each clip from its link.
-              </p>
-            )}
           </div>
 
-          {/* Interactive Timeline Bar */}
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+          {/* Timeline hidden: clips are backend-only (user, 10 Dec 2026) */}
+          <div className="card" style={{ display: 'none' }}>
             <div className="section-header">
               <h3 style={{ fontSize: '0.98rem', fontWeight: 800 }}>Timeline ({scenes.length} scenes)</h3>
               <button type="button" className="btn btn-outline btn-sm" onClick={handleCopyPrompts}>

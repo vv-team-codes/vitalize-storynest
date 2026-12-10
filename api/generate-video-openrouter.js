@@ -137,7 +137,7 @@ async function handleSubmit(req, res, key) {
       ' same face, same hair, same skin tone, same age. He wears the EXACT same shirt/costume' +
       ' as in the first frame, in the exact same colours and design, from start to end.' +
       ' Never change, recolour, redesign or replace his shirt or costume; no new outfit,' +
-      ' no different shirt, no colour shift. Continue seamlessly from the first frame' +
+      ' no different shirt, no colour shift, and never add a cape, emblem, logo, belt or any new colours/accessories. Continue seamlessly from the first frame' +
       ' (the previous clip\'s final moment) with no cut, no scene reset and no new character.';
     prompt = prompt.slice(0, 1200 - lock.length) + lock;
   }
