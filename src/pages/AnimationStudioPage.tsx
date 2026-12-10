@@ -26,6 +26,18 @@ import { generateAnimationStoryboard } from '../engines/storyEngine';
 import { fetchRemoteStory, pageTitleFromText, type PictureDescription } from '../engines/storyBrain';
 import { useVoiceInput } from '../engines/voiceInput';
 import { extractLastFrame, joinVideoClips } from '../engines/videoJoin';
+import {
+  clearOtherResumes,
+  clearResume,
+  fingerprint,
+  latestUnfinished,
+  loadResume,
+  saveClip,
+  saveNarration,
+  saveResume,
+  savedUrl,
+  type ResumeRecord,
+} from '../engines/clipResume';
 import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../engines/videoService';
 import { downscaleDataUrl, realImageErrorText, submitRealImage, waitForRealImage } from '../engines/realImage';
 import { buildPagePrompt, cleanSceneText, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
@@ -133,6 +145,11 @@ export const AnimationStudioPage: React.FC = () => {
   const [rvJoinedExt, setRvJoinedExt] = useState('webm');
   const [, setRvJoinFailed] = useState(false);
   const rvCancelRef = useRef(false);
+  // Resume/reuse (user, 10 Dec 2026): finished clips are persisted
+  // and reused; only remaining clips are generated. Never waste
+  // credits regenerating a clip that already succeeded.
+  const resumeCheckedRef = useRef(false);
+  const [pendingResume, setPendingResume] = useState<ResumeRecord | null>(null);
   // After a storyboard is created, ask before generating the video.
   const [showVideoAsk, setShowVideoAsk] = useState(false);
   // Random ideas cycle through the chosen hero's ten, one per tap.
@@ -391,6 +408,40 @@ export const AnimationStudioPage: React.FC = () => {
     });
   };
 
+
+  // Storyboard identity for clip reuse: same prompt + scenes + photo
+  // + length = same film, so its finished clips are reused.
+  const resumeKeyFor = (flow: 'photo' | 'real', clipScenes: AnimationScene[], photo?: string) =>
+    fingerprint([
+      flow,
+      prompt.trim(),
+      title,
+      durationLabel,
+      ratio,
+      photo ? fingerprint([photo]) : '',
+      ...clipScenes.map((sc) => `${sc.visualPrompt}|${sc.narration}|${sc.dialogue}`),
+    ]);
+
+  const openResume = async (
+    flow: 'photo' | 'real',
+    clipScenes: AnimationScene[],
+    photo?: string
+  ): Promise<ResumeRecord> => {
+    const key = resumeKeyFor(flow, clipScenes, photo);
+    await clearOtherResumes(key);
+    const existing = await loadResume(key);
+    const record: ResumeRecord = existing && !existing.complete
+      ? { ...existing, total: clipScenes.length, scenes: clipScenes as unknown[], prompt, title, photo, durationLabel, ratio, projectId }
+      : {
+          key, flow, projectId, title, prompt, photo, childName,
+          durationLabel, ratio, total: clipScenes.length,
+          scenes: clipScenes as unknown[], clips: {}, narration: {},
+          createdAt: Date.now(), updatedAt: Date.now(),
+        };
+    await saveResume(record);
+    return record;
+  };
+
   // Photo film: the child exactly as in the uploaded photo, in a
   // realistic style, narrated. For each scene:
   //   1. the picture service draws a realistic still of the child from
@@ -419,30 +470,52 @@ export const AnimationStudioPage: React.FC = () => {
       pushToast({ type: 'error', title, description: msg });
     };
 
+    // Reuse clips that already succeeded for this exact storyboard;
+    // generate ONLY the remaining ones (never waste credits).
+    const resume = await openResume('photo', clipScenes, photo);
+    const clipByIndex = new Map<number, string>();
+    clipScenes.forEach((_, i) => {
+      const u = savedUrl(resume.clips[i]);
+      if (u) clipByIndex.set(i, u);
+    });
+    const prevClipUrl = (before: number): string | null => {
+      for (let j = before - 1; j >= 0; j--) if (clipByIndex.has(j)) return clipByIndex.get(j)!;
+      return null;
+    };
+
     // Narration for every scene, fetched while the pictures are made.
     // One at a time: the narration service allows one request every
     // couple of seconds, so parallel requests were refused.
     const narrationAll = (async () => {
       const urls: (string | null)[] = [];
-      for (const sc of clipScenes) {
+      for (let nIdx = 0; nIdx < clipScenes.length; nIdx++) {
+        const sc = clipScenes[nIdx];
+        const saved = savedUrl(resume.narration[nIdx]);
+        if (saved) { urls.push(saved); continue; }
         let got: string | null = null;
         for (let attempt = 0; attempt < 3 && !got; attempt++) {
           if (attempt > 0) await new Promise((r) => window.setTimeout(r, 2500));
           const r = await fetchNarrationAudio(shortLine(sc.narration || sc.dialogue || ''), 'narrator');
           got = 'audioUrl' in r ? r.audioUrl : null;
         }
+        if (got) void saveNarration(resume, nIdx, got);
         urls.push(got);
         await new Promise((r) => window.setTimeout(r, 2300));
       }
       return urls;
     })();
 
-    const urls: string[] = [];
     const doneIdx: number[] = [];
     let firstStill: string | null = null;
     for (let i = 0; i < clipScenes.length; i++) {
       if (rvCancelRef.current) return stop('Film cancelled.', 'Film cancelled');
       const sc = clipScenes[i];
+      if (clipByIndex.has(i)) {
+        // Already generated earlier — reuse it, spend nothing.
+        doneIdx.push(i);
+        setRvPct(Math.round(((i + 1) / clipScenes.length) * 100));
+        continue;
+      }
       const base = i / clipScenes.length;
       const step = 1 / clipScenes.length;
 
@@ -459,7 +532,8 @@ export const AnimationStudioPage: React.FC = () => {
       let still: string | null = null;
       if (i > 0) {
         setRvStatus('Generating your video…');
-        still = urls.length ? await extractLastFrame(urls[urls.length - 1], '16:9', 1280) : null;
+        const prev = prevClipUrl(i);
+        still = prev ? await extractLastFrame(prev, '16:9', 1280) : null;
       }
       if (!still) {
       setRvStatus('Generating your video…');
@@ -536,17 +610,20 @@ export const AnimationStudioPage: React.FC = () => {
         clipUrl = waited.videoUrl;
       }
       if (!clipUrl) {
-        if (urls.length === 0 && i === clipScenes.length - 1) return stop(videoServiceErrorText((lastErr || 'failed') as never), 'Video unavailable');
+        if (clipByIndex.size === 0 && i === clipScenes.length - 1) return stop(videoServiceErrorText((lastErr || 'failed') as never), 'Video unavailable');
         continue;
       }
-      urls.push(clipUrl);
+      clipByIndex.set(i, clipUrl);
       doneIdx.push(i);
-      setRvClipUrls([...urls]);
+      setRvClipUrls([...clipByIndex.values()]);
+      // Persist immediately: a later failure/reload reuses this clip.
+      await saveClip(resume, i, clipUrl, motionPrompt);
     }
 
     // 3. Join clips + narration into one film.
     setRvStatus('Generating your video…');
     setRvPct(97);
+    const urls = [...doneIdx].sort((a, b) => a - b).map((i) => clipByIndex.get(i)!).filter(Boolean);
     if (urls.length === 0) return stop('Your video could not be generated — please try again.', 'Video unavailable');
     const narrationUrls = (await narrationAll).filter((_, idx) => doneIdx.includes(idx));
     const joined = await joinVideoClips(urls, {
@@ -577,6 +654,7 @@ export const AnimationStudioPage: React.FC = () => {
     setRvStatus('Your video is ready!');
     setRvPct(100);
     setRvBusy(false);
+    await clearResume(resume.key);
     logGenerationJob({
       type: 'animation',
       title,
@@ -624,6 +702,44 @@ export const AnimationStudioPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStep, charUploadUrl, prompt, scenes, understanding, rvBusy]);
 
+
+  // Auto-resume an unfinished film on return/reload (user, 10 Dec
+  // 2026): restore its storyboard/photo and finish it automatically,
+  // reusing every clip already generated — only the remaining clips
+  // are created, so no credits are wasted.
+  useEffect(() => {
+    if (resumeCheckedRef.current || templateSeed) return;
+    resumeCheckedRef.current = true;
+    void (async () => {
+      const rec = await latestUnfinished();
+      if (!rec || Date.now() - rec.updatedAt > 24 * 60 * 60 * 1000) return;
+      if (editingProjectId && rec.projectId !== editingProjectId) return;
+      if (!Array.isArray(rec.scenes) || rec.scenes.length === 0) return;
+      setProjectId(rec.projectId);
+      setTitle(rec.title);
+      setPrompt(rec.prompt);
+      setChildName(rec.childName || '');
+      setDurationLabel(rec.durationLabel);
+      if (rec.ratio === '16:9' || rec.ratio === '9:16' || rec.ratio === '1:1') setRatio(rec.ratio);
+      if (rec.photo) {
+        setCharUploadUrl(rec.photo);
+        setAnimPicture({ name: 'Your picture', dataUrl: rec.photo });
+        setAnimPictureStatus('fallback');
+      }
+      setScenes(rec.scenes as AnimationScene[]);
+      setPendingResume(rec);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!pendingResume || rvBusy || scenes.length === 0) return;
+    if (pendingResume.flow === 'photo' && !charUploadUrl) return;
+    setPendingResume(null);
+    void handleRealVideo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingResume, scenes, charUploadUrl, rvBusy]);
+
   const handleRealVideo = async () => {
     if (rvBusy || scenes.length === 0) return;
     if (charUploadUrl) {
@@ -643,15 +759,28 @@ export const AnimationStudioPage: React.FC = () => {
     const clipPrompt = (sc: AnimationScene) =>
       `${artStyle} children's animation. ${heroPromptLine} ${sc.visualPrompt} The character says aloud: "${sc.dialogue}". ${sc.narration}`.slice(0, 1150);
 
-    const urls: string[] = [];
+    // Reuse finished clips for this storyboard; generate only the rest.
+    const resume = await openResume('real', clipScenes);
+    const clipByIndex = new Map<number, string>();
+    clipScenes.forEach((_, i) => {
+      const u = savedUrl(resume.clips[i]);
+      if (u) clipByIndex.set(i, u);
+    });
+    const prevClipUrl = (before: number): string | null => {
+      for (let j = before - 1; j >= 0; j--) if (clipByIndex.has(j)) return clipByIndex.get(j)!;
+      return null;
+    };
+
     for (let i = 0; i < clipScenes.length; i++) {
       const sc = clipScenes[i];
       setRvStatus('Generating your video…');
       setRvPct(Math.round((i / clipScenes.length) * 100));
+      if (clipByIndex.has(i)) continue; // already paid for — reuse
       // First frame: never a scene card (user rule, 10 Dec 2026).
       // Scene 1 is text-to-video; later scenes continue from the
       // previous clip's last frame only.
-      const firstFrame = urls.length ? await extractLastFrame(urls[urls.length - 1], ratio) : null;
+      const prev = prevClipUrl(i);
+      const firstFrame = prev ? await extractLastFrame(prev, ratio) : null;
       let clipUrl: string | null = null;
       for (let attempt = 0; attempt < 3 && !clipUrl; attempt++) {
         if (attempt > 0) await new Promise((r) => window.setTimeout(r, 4000 * attempt));
@@ -672,10 +801,12 @@ export const AnimationStudioPage: React.FC = () => {
         clipUrl = waited.videoUrl;
       }
       if (!clipUrl) continue; // skip failed part, finish the rest
-      urls.push(clipUrl);
-      setRvClipUrls([...urls]);
+      clipByIndex.set(i, clipUrl);
+      setRvClipUrls([...clipByIndex.values()]);
+      await saveClip(resume, i, clipUrl, clipPrompt(sc));
     }
 
+    const urls = [...clipByIndex.entries()].sort((a, b) => a[0] - b[0]).map(([, u]) => u);
     if (urls.length === 0) { setRvStatus('Your video could not be generated — please try again.'); setRvBusy(false); return; }
     setRvStatus('Generating your video…');
     setRvPct(98);
@@ -700,6 +831,7 @@ export const AnimationStudioPage: React.FC = () => {
     setRvStatus('Your video is ready!');
     setRvPct(100);
     setRvBusy(false);
+    await clearResume(resume.key);
     logGenerationJob({
       type: 'animation',
       title,
