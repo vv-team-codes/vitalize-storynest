@@ -14,6 +14,9 @@ export interface VideoClipRequest {
   aspectRatio?: '16:9' | '9:16' | '1:1';
   withAudio?: boolean;
   firstFrameImage?: string | null;
+  // Photo films: server appends a face + shirt/costume colour lock
+  // to every clip prompt, so identity cannot drift between clips.
+  identityLock?: boolean;
 }
 
 export async function submitVideoClip(
@@ -29,6 +32,7 @@ export async function submitVideoClip(
         aspect_ratio: req.aspectRatio || '16:9',
         with_audio: req.withAudio !== false,
         ...(req.firstFrameImage ? { image: req.firstFrameImage } : {}),
+        ...(req.identityLock ? { identity_lock: true } : {}),
       }),
     });
     const data = await res.json().catch(() => null);

@@ -121,8 +121,26 @@ function upstreamErrorName(status) {
 async function handleSubmit(req, res, key) {
   const body = parseBody(req);
   if (!body) return send(res, 400, { error: 'bad-request' });
-  const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+  let prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
   if (!prompt || prompt.length > 1200) return send(res, 400, { error: 'bad-request' });
+  // Identity lock (photo films, user rule 10 Dec 2026): the boy in the
+  // sent photo must stay the same to the very end — same face, and the
+  // EXACT same shirt/costume in the exact same colours, never changed
+  // to another shirt. Appended server-side on EVERY clip so no caller
+  // can forget it. The model takes a first frame only (no separate
+  // reference-image field), so the frontend chains clips by sending
+  // the previous clip's last frame as this clip's first frame; this
+  // lock text is what carries face + shirt across that chain.
+  if (body.identity_lock === true) {
+    const lock =
+      ' IDENTITY LOCK: exactly the same boy as in the first frame for the whole clip —' +
+      ' same face, same hair, same skin tone, same age. He wears the EXACT same shirt/costume' +
+      ' as in the first frame, in the exact same colours and design, from start to end.' +
+      ' Never change, recolour, redesign or replace his shirt or costume; no new outfit,' +
+      ' no different shirt, no colour shift. Continue seamlessly from the first frame' +
+      ' (the previous clip\'s final moment) with no cut, no scene reset and no new character.';
+    prompt = prompt.slice(0, 1200 - lock.length) + lock;
+  }
   const duration = DURATIONS.indexOf(body.duration) >= 0 ? body.duration : DURATIONS[DURATIONS.length - 1];
   const aspect = ASPECTS.indexOf(body.aspect_ratio) >= 0 ? body.aspect_ratio : '16:9';
   const withAudio = body.with_audio !== false;

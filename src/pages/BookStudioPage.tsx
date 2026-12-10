@@ -871,6 +871,7 @@ export const BookStudioPage: React.FC = () => {
       aspectRatio: '16:9',
       withAudio: true,
       firstFrameImage: ideaImage.dataUrl,
+      identityLock: true,
     });
     if (runId !== sampleVideoRunRef.current) return;
     if ('error' in submitted) {

@@ -532,9 +532,23 @@ export const AnimationStudioPage: React.FC = () => {
       const base = i / clipScenes.length;
       const step = 1 / clipScenes.length;
 
-      // 1. Realistic still of the child for this scene.
-      setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: drawing your child…`);
+      // 1. First frame for this clip.
+      //    Scene 1: a realistic still drawn from the sent photo.
+      //    Every later scene: the PREVIOUS clip's last frame, so the
+      //    film is one continuous shot — the same boy, same face and
+      //    the exact same shirt/costume in the same colours carry
+      //    through to the end (user rule, 10 Dec 2026). Drawing a
+      //    fresh still per scene is what changed his face/shirt
+      //    between scenes, so that only happens now if the last
+      //    frame cannot be read from the previous clip.
       setRvPct(Math.round(base * 100));
+      let still: string | null = null;
+      if (i > 0) {
+        setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: continuing from the last scene…`);
+        still = await extractLastFrame(urls[i - 1], '16:9', 1280);
+      }
+      if (!still) {
+      setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: drawing your child…`);
       const stillPrompt = buildPagePrompt({
         style: REALISTIC_STYLE,
         bible,
@@ -550,7 +564,7 @@ export const AnimationStudioPage: React.FC = () => {
       // the whole film.
       const askStill = () =>
         submitRealImage({
-          prompt: firstStill ? `${stillPrompt} Same outfit and look as in the second reference picture.`.slice(0, 1190) : stillPrompt,
+          prompt: `${stillPrompt} Keep the EXACT same shirt/costume as in the reference photo — same colours, same design, never a different shirt.${firstStill ? ' Same outfit and look as in the second reference picture.' : ''}`.slice(0, 1190),
           aspectRatio: '16:9',
           referenceImage: photo,
           extraReferences: firstStill ? [firstStill] : undefined,
@@ -563,20 +577,20 @@ export const AnimationStudioPage: React.FC = () => {
       if (!('jobId' in img)) return stop(realImageErrorText(img.error), 'Picture unavailable');
       const imgDone = await waitForRealImage(img.jobId, () => undefined, () => rvCancelRef.current);
       if (!('image' in imgDone)) return stop(realImageErrorText(imgDone.error), 'Picture unavailable');
-      let still: string;
       try {
         still = await downscaleDataUrl(imgDone.image, 1280);
       } catch {
         still = imgDone.image;
       }
       if (!firstStill) firstStill = still;
+      }
 
       // 2. Animate the still.
       setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: bringing it to life…`);
       setRvPct(Math.round((base + step * 0.3) * 100));
       const motionPrompt = [
         'Ultra-realistic cinematic superhero movie shot, blockbuster quality, dramatic lighting.',
-        'Animate this exact picture: the young hero keeps exactly the same face, hair, skin tone and superhero costume as in the first frame for the whole clip.',
+        'Animate this exact picture as one continuous shot continuing from the first frame: the young hero keeps exactly the same face, hair and skin tone, and wears the EXACT same shirt/costume in the exact same colours as in the first frame for the whole clip — his shirt never changes, is never recoloured and is never replaced by another shirt.',
         cleanSceneText(sc.visualPrompt),
         'Dynamic heroic action: flying, cape flowing in the wind, sweeping camera moves, a slow-motion hero moment, smooth realistic motion and expressions.',
         'Sound: uplifting orchestral superhero music and matching sound effects, no speech or singing. No text, no logos.',
@@ -587,6 +601,7 @@ export const AnimationStudioPage: React.FC = () => {
         aspectRatio: '16:9',
         withAudio: false,
         firstFrameImage: still,
+        identityLock: true,
       });
       if ('error' in submitted) return stop(videoServiceErrorText(submitted.error), 'Video unavailable');
       const waited = await waitForVideoClip(
