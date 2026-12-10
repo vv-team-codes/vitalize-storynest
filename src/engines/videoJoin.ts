@@ -146,6 +146,8 @@ export async function joinVideoClips(
     clipVolume?: number;
     /** A short closing title card drawn over the last frame. */
     endTitle?: { title: string; subtitle?: string; tagline?: string };
+    /** Exact seconds per part; joined length = parts x this. No extra title/hold seconds. */
+    maxClipSec?: number;
   }
 ): Promise<{ blob: Blob; extension: string } | { error: string }> {
   const { width, height } = getCanvasDimensions(opts.ratio, opts.quality);
@@ -260,8 +262,8 @@ export async function joinVideoClips(
           voiceEnded = true;
         });
       }
-      const clipSeconds = video.duration && Number.isFinite(video.duration) ? video.duration : 8;
-      const holdLimitMs = (clipSeconds + 4) * 1000;
+      const clipSeconds = opts.maxClipSec || (video.duration && Number.isFinite(video.duration) ? video.duration : 8);
+      const holdLimitMs = clipSeconds * 1000; // exact duration: never hold past the part length
       const started = performance.now();
       await new Promise<void>((resolve) => {
         let raf = 0;
@@ -287,7 +289,7 @@ export async function joinVideoClips(
           const elapsed = performance.now() - started;
           // Hold the last frame while the voice-over finishes its line.
           const voiceDone = voiceEnded || elapsed > holdLimitMs;
-          if ((clipDone && voiceDone) || elapsed > (clipSeconds + 20) * 1000) {
+          if ((clipDone && voiceDone) || elapsed >= clipSeconds * 1000 + 250) {
             cancelAnimationFrame(raf); window.clearTimeout(raf);
             resolve();
           } else {

@@ -42,6 +42,7 @@ import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../eng
 import { downscaleDataUrl, realImageErrorText, submitRealImage, waitForRealImage } from '../engines/realImage';
 import { buildPagePrompt, cleanSceneText, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
 import { HERO_COSTUME, superheroIdea } from '../engines/superhero';
+import { VIDEO_CONCEPTS, conceptPrompt, conceptScenes, type VideoConcept } from '../data/videoConcepts';
 import { fillHeroText, findHeroStyle, type HeroStyle } from '../data/heroStories';
 import type {
   AnimationMotion,
@@ -87,6 +88,8 @@ export const AnimationStudioPage: React.FC = () => {
   const [childName, setChildName] = useState('');
   const [heroStyle, setHeroStyle] = useState<HeroStyle | undefined>(undefined);
   const [usePresetStory, setUsePresetStory] = useState(false);
+  const [selectedConcept, setSelectedConcept] = useState<VideoConcept | null>(null);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
 
   const [projectId, setProjectId] = useState(() => `anim-${Date.now()}`);
   // The title, topic and wish-list details are worked out by the
@@ -254,6 +257,25 @@ export const AnimationStudioPage: React.FC = () => {
     const templateLine = selectedTemplate ? ` Follow the ${selectedTemplate} theme and style.` : '';
     const charactersLine = ` ${heroPromptLine}`;
     const combinedIdea = `${ideaText}${templateLine}${charactersLine}`;
+    // Concept picked: complete script prepared locally, free —
+    // no paid credits for prompt/script preparation.
+    if (selectedConcept) {
+      const beats = conceptScenes(selectedConcept, count);
+      const nextScenes: AnimationScene[] = beats.map((b, idx) => ({
+        id: `scene-${Date.now()}-${idx + 1}`, index: idx + 1,
+        title: selectedConcept.title, dialogue: b.dialogue,
+        narration: b.dialogue,
+        visualPrompt: `${b.action}. The hero speaks aloud with clear lip movement: "${b.dialogue}" ${heroPromptLine}`,
+        durationSec: perScene, motion,
+        seed: (idx + 1) * 131,
+      }));
+      setTitle(selectedConcept.title); setTopic(selectedConcept.summary);
+      setPlan({ title: selectedConcept.title, topic: selectedConcept.summary, wishes: '' });
+      setScenes(nextScenes); setActiveSceneIdx(0); setRvJoinedUrl(null); setShowVideoAsk(true);
+      if (settings.autoSave) saveAnimProject(nextScenes);
+      pushToast({ type: 'success', title: 'Script ready!', description: 'Shall we generate the video?' });
+      return;
+    }
     setUnderstanding(true);
     // The hero's own hand-written story when no idea was typed.
     const presetName = photoHeroName === 'the child' ? '' : photoHeroName;
@@ -495,7 +517,7 @@ export const AnimationStudioPage: React.FC = () => {
         let got: string | null = null;
         for (let attempt = 0; attempt < 3 && !got; attempt++) {
           if (attempt > 0) await new Promise((r) => window.setTimeout(r, 2500));
-          const r = await fetchNarrationAudio(shortLine(sc.narration || sc.dialogue || ''), 'narrator');
+          const r = await fetchNarrationAudio(shortLine(sc.dialogue || sc.narration || ''), 'max');
           got = 'audioUrl' in r ? r.audioUrl : null;
         }
         if (got) void saveNarration(resume, nIdx, got);
@@ -581,7 +603,7 @@ export const AnimationStudioPage: React.FC = () => {
         'Animate this exact picture as one continuous shot continuing from the first frame: the young hero keeps exactly the same face, hair and skin tone, and wears the EXACT same shirt/costume in the exact same colours as in the first frame for the whole clip — his shirt never changes, is never recoloured and is never replaced by another shirt.',
         cleanSceneText(sc.visualPrompt),
         'Dynamic heroic action: flying, sweeping camera moves, a slow-motion hero moment, smooth realistic motion and expressions. Do NOT add a cape, emblem, logo, belt or any new colours/accessories — the outfit stays exactly as in the first frame.',
-        'Sound: uplifting orchestral superhero music and matching sound effects, no speech or singing. No text, no logos.',
+        `The hero speaks aloud in a clear young voice with natural lip movement, saying exactly: "${sc.dialogue || 'I am here to help!'}" Other characters reply naturally where the action shows them. Sound: uplifting orchestral superhero music under the voices. No text, no logos.`,
       ].join(' ').slice(0, 1150);
       // Retry a failed clip (backend-only; user sees only %): one
       // transient render failure must not abort the whole film
@@ -596,7 +618,7 @@ export const AnimationStudioPage: React.FC = () => {
           prompt: repairPrompt(motionPrompt, attempt),
           duration: PHOTO_CLIP_SEC,
           aspectRatio: '16:9',
-          withAudio: false,
+          withAudio: true,
           firstFrameImage: still,
           identityLock: true,
         });
@@ -634,12 +656,9 @@ export const AnimationStudioPage: React.FC = () => {
       isCancelled: () => rvCancelRef.current,
       narrationUrls,
       // Music under the narrator, then a short title card.
-      clipVolume: 0.35,
-      endTitle: {
-        title: name && name !== 'the child' ? name.toUpperCase() : (title || 'Our Little Hero').toUpperCase(),
-        subtitle: name && name !== 'the child' ? (heroStyle ? `THE ${heroStyle.label.toUpperCase()}` : 'THE LITTLE SUPERHERO') : '',
-        tagline: 'A little hero. A big heart.',
-      },
+      clipVolume: 0.25,
+      maxClipSec: PHOTO_CLIP_SEC,
+      // No end title card: requested duration is exact (30s = 30s).
     });
     narrationUrls.forEach((u) => u && window.setTimeout(() => URL.revokeObjectURL(u), 60000));
     if ('error' in joined) {
@@ -816,6 +835,7 @@ export const AnimationStudioPage: React.FC = () => {
       preferredFormat: dlFormat,
       onProgress: setRvPct,
       isCancelled: () => rvCancelRef.current,
+      maxClipSec: 8,
     });
     if ('error' in joined) {
       setRvJoinFailed(true);
@@ -847,7 +867,7 @@ export const AnimationStudioPage: React.FC = () => {
     if (ideas.length === 0) return;
     let idx = randomIdeaIdxRef.current[activeSample.id] ?? Math.floor(Math.random() * ideas.length);
     if (ideas[idx] === prompt) idx = (idx + 1) % ideas.length;
-    setPrompt(ideas[idx]);
+    setSelectedConcept(null); setPrompt(ideas[idx]);
     randomIdeaIdxRef.current[activeSample.id] = (idx + 1) % ideas.length;
     setPlan(null);
   };
@@ -908,6 +928,23 @@ export const AnimationStudioPage: React.FC = () => {
             }}
           />
 
+          {/* 2 — Ready-made video ideas: tap one, full script fills in free */}
+          <div className="field-group">
+            <div className="field-label"><span>2. Choose a video idea</span></div>
+            <p className="field-hint">Upload the photo, tap an idea — the full story script with dialogues is ready free. Then generate.</p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.5rem' }}>
+              {VIDEO_CONCEPTS.map((c) => (
+                <button key={c.id} type="button" className="card card-interactive"
+                  onClick={() => { setSelectedConcept(c); setPrompt(conceptPrompt(c)); setPlan(null); setScenes([]); setShowVideoAsk(false); }}
+                  style={{ textAlign: 'left', padding: '0.65rem', cursor: 'pointer', border: `2px solid ${selectedConcept?.id === c.id ? 'var(--color-primary)' : 'var(--color-border)'}` }}>
+                  <div style={{ fontWeight: 800, fontSize: '0.88rem' }}>{c.emoji} {c.title}</div>
+                  <p style={{ fontSize: '0.76rem', color: 'var(--color-text-secondary)', margin: '0.3rem 0 0', lineHeight: 1.4 }}>{c.summary}</p>
+                  {selectedConcept?.id === c.id && <span className="badge badge-primary">Selected</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* 3 — Prompt box (type or speak) with Random beside it.
               Random cycles the chosen hero's ten ready-made ideas. */}
           <div className="field-group">
@@ -942,7 +979,7 @@ export const AnimationStudioPage: React.FC = () => {
               className="textarea"
               style={{ minHeight: 84 }}
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
+              onChange={(e) => { setPrompt(e.target.value); setSelectedConcept(null); }}
               placeholder={`Describe your ${activeSample.name} video, or tap Random for an idea`}
             />
             {voicePrompt.listening && (
@@ -1115,6 +1152,7 @@ export const AnimationStudioPage: React.FC = () => {
             >
               {rvJoinedUrl ? (
                 <video
+                  ref={previewVideoRef}
                   src={rvJoinedUrl}
                   controls
                   playsInline
@@ -1172,6 +1210,11 @@ export const AnimationStudioPage: React.FC = () => {
                 <option value="webm">WebM (All browsers)</option>
                 <option value="mp4">MP4 (Safari / Supported)</option>
               </select>
+              {rvJoinedUrl && (
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => { const v = previewVideoRef.current; if (v) { v.pause(); v.currentTime = 0; } stopNarration(); }}>
+                  <Square size={13} /> Stop
+                </button>
+              )}
               {narrationNote && (
                 <span style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>{narrationNote}</span>
               )}
@@ -1188,10 +1231,7 @@ export const AnimationStudioPage: React.FC = () => {
               <span className="badge badge-primary">Video Service</span>
             </div>
             <p style={{ fontSize: '0.84rem', color: 'var(--color-text-secondary)' }}>
-              With a photo uploaded, this makes a narrated film of your child exactly as they look in the
-              photo: each scene is drawn from the photo, brought to life as an 8-second clip, and the clips are
-              joined with the narrator's voice. Keep this tab open while the film is joined. Without a photo,
-              each scene becomes an 8-second clip in the hero's style. The service needs credits to run.
+              Your complete video with spoken dialogue, exactly the length you chose. Keep this tab open while it generates.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
               <button
@@ -1271,7 +1311,7 @@ export const AnimationStudioPage: React.FC = () => {
       </div>
 
       {/* Scene Storyboard Cards */}
-      <section style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+      <section style={{ display: 'none' }}>
         <div className="section-header">
           <div>
             <h2 className="section-title">Scene Storyboard & Continuity Lock</h2>
