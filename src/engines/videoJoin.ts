@@ -4,30 +4,13 @@
 // join cannot run (for example the clip host blocks canvas reads),
 // the caller falls back to playing the clips in order — a joined
 // file is never faked.
-import { drawAnimationFrame, getCanvasDimensions } from './mediaEngine';
-import type { AnimationScene, AspectRatio, VideoQuality } from '../types/ekiddy';
+import { getCanvasDimensions } from './mediaEngine';
+import type { AspectRatio, VideoQuality } from '../types/ekiddy';
 
-export async function rasterizeSceneFrame(
-  scene: AnimationScene,
-  ratio: AspectRatio,
-  characterName: string,
-  characterImage: HTMLImageElement | null,
-  maxWidth = 1024
-): Promise<string | null> {
-  try {
-    const { width, height } = getCanvasDimensions(ratio, '720p');
-    const scale = Math.min(1, maxWidth / width);
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    drawAnimationFrame(ctx, canvas.width, canvas.height, scene, 0.25, characterName, characterImage);
-    return canvas.toDataURL('image/jpeg', 0.85);
-  } catch {
-    return null;
-  }
-}
+// NOTE (user rule, 10 Dec 2026): rasterizeSceneFrame (the canvas
+// scene-card used as a clip first frame) was removed. A clip's first
+// frame is now only a real image: the sent photo / a real generated
+// still, or the previous clip's last frame. Never a scene card.
 
 export async function extractLastFrame(
   videoUrl: string,

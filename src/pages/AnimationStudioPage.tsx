@@ -5,8 +5,6 @@ import {
   Download,
   Film,
   Mic,
-  Pause,
-  Play,
   Save,
   Sparkles,
   Square,
@@ -18,12 +16,6 @@ import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
 import { HERO_VIDEO_IDEAS, HERO_VIDEO_OPTIONS, STORY_GENRES } from '../data/presets';
 import {
-  drawAnimationFrame,
-  getCanvasDimensions,
-  playGentleMelody,
-  renderAnimationVideoBlob,
-} from '../engines/mediaEngine';
-import {
   fetchNarrationAudio,
   NARRATION_FALLBACK_NOTE,
   playNarration,
@@ -33,7 +25,7 @@ import {
 import { generateAnimationStoryboard } from '../engines/storyEngine';
 import { fetchRemoteStory, pageTitleFromText, type PictureDescription } from '../engines/storyBrain';
 import { useVoiceInput } from '../engines/voiceInput';
-import { extractLastFrame, joinVideoClips, rasterizeSceneFrame } from '../engines/videoJoin';
+import { extractLastFrame, joinVideoClips } from '../engines/videoJoin';
 import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../engines/videoService';
 import { downscaleDataUrl, realImageErrorText, submitRealImage, waitForRealImage } from '../engines/realImage';
 import { buildPagePrompt, cleanSceneText, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
@@ -112,15 +104,10 @@ export const AnimationStudioPage: React.FC = () => {
   const [scenes, setScenes] = useState<AnimationScene[]>([]);
 
   const [activeSceneIdx, setActiveSceneIdx] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
   // Scene dialogue read aloud in the character's voice. Falls back
   // to the browser voice when the narration service is unavailable.
   const [speakingSceneIdx, setSpeakingSceneIdx] = useState<number | null>(null);
   const [narrationNote, setNarrationNote] = useState<string | null>(null);
-  const [rendering, setRendering] = useState(false);
-  const [renderPct, setRenderPct] = useState(0);
-  const [renderedVideoUrl, setRenderedVideoUrl] = useState<string | null>(null);
-  const [renderedExt, setRenderedExt] = useState('webm');
 
   // Real video (moving clips with spoken dialogue, via the site's video service)
   const [rvBusy, setRvBusy] = useState(false);
@@ -137,7 +124,6 @@ export const AnimationStudioPage: React.FC = () => {
   const randomIdeaIdxRef = useRef<Record<string, number>>({});
 
 
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const uploadedImgRef = useRef<HTMLImageElement | null>(null);
   const stopAudioRef = useRef<(() => void) | null>(null);
 
@@ -188,62 +174,17 @@ export const AnimationStudioPage: React.FC = () => {
     img.src = charUploadUrl;
   }, [charUploadUrl]);
 
-  // Live Canvas preview renderer loop
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || scenes.length === 0) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const { width, height } = getCanvasDimensions(ratio, '720p');
-    canvas.width = width;
-    canvas.height = height;
-
-    const currentScene = scenes[activeSceneIdx] || scenes[0];
-    if (!isPlaying) {
-      drawAnimationFrame(ctx, width, height, currentScene, 0.25, activeCharName, uploadedImgRef.current);
-      return;
-    }
-
-    let rafId = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const elapsed = ((now - start) / 2400) % 1;
-      drawAnimationFrame(ctx, width, height, currentScene, elapsed, activeCharName, uploadedImgRef.current);
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [scenes, activeSceneIdx, isPlaying, ratio, activeCharName]);
+  // Live preview (user rule, 10 Dec 2026): NO scene-card placeholder
+  // ever — no gradient/hills/circular-photo/caption card. While
+  // generating, only a plain loading indicator; afterwards the real
+  // generated video itself. (Canvas preview renderer removed.)
 
   useEffect(() => {
     return () => {
       stopAudioRef.current?.();
       stopNarration();
-      if (renderedVideoUrl) URL.revokeObjectURL(renderedVideoUrl);
     };
-  }, [renderedVideoUrl]);
-
-  // While the preview plays, the active scene's dialogue is spoken
-  // in the character's voice alongside the music bed. Switching
-  // scenes while playing speaks the new scene's dialogue. Pausing
-  // stops the voice.
-  useEffect(() => {
-    if (!isPlaying) {
-      stopNarration();
-      setSpeakingSceneIdx(null);
-      return;
-    }
-    const scene = scenes[activeSceneIdx];
-    if (!scene || !scene.dialogue.trim()) return;
-    setNarrationNote(null);
-    setSpeakingSceneIdx(activeSceneIdx);
-    playNarration(scene.dialogue, voiceForCharacter(activeCharName), {
-      onEnd: () => setSpeakingSceneIdx((cur) => (cur === activeSceneIdx ? null : cur)),
-      onFallback: () => setNarrationNote(NARRATION_FALLBACK_NOTE),
-    });
-    // Speak on play / scene change only — not on every scene edit.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying, activeSceneIdx]);
+  }, []);
 
   const parseDurationSec = (): number => {
     // Films are 30 to 90 seconds (older saved choices map into that range).
@@ -334,7 +275,7 @@ export const AnimationStudioPage: React.FC = () => {
       }));
       setScenes(nextScenes);
       setActiveSceneIdx(0);
-      setRenderedVideoUrl(null);
+      setRvJoinedUrl(null);
       setShowVideoAsk(true);
       logGenerationJob({
         type: 'animation',
@@ -367,11 +308,11 @@ export const AnimationStudioPage: React.FC = () => {
     });
     setScenes(nextScenes);
     setActiveSceneIdx(0);
-    setRenderedVideoUrl(null);
+    setRvJoinedUrl(null);
     logGenerationJob({
       type: 'animation',
       title: fallbackTitle,
-      provider: 'Storyboard & Canvas Renderer',
+      provider: 'Storyboard',
       status: 'completed',
       summary: `${nextScenes.length} scenes · ${ratio} · ${artStyle}`,
     });
@@ -418,19 +359,6 @@ export const AnimationStudioPage: React.FC = () => {
     saveProject(proj);
   };
 
-  const handleTogglePlay = () => {
-    if (isPlaying) {
-      setIsPlaying(false);
-      stopAudioRef.current?.();
-      stopAudioRef.current = null;
-      stopNarration();
-      setSpeakingSceneIdx(null);
-    } else {
-      setIsPlaying(true);
-      stopAudioRef.current = playGentleMelody('Cheerful pop', 6000);
-    }
-  };
-
   // Hear one scene's dialogue in the character's voice, with Stop.
   const handleHearScene = (idx: number) => {
     const sc = scenes[idx];
@@ -446,36 +374,6 @@ export const AnimationStudioPage: React.FC = () => {
       onEnd: () => setSpeakingSceneIdx(null),
       onFallback: () => setNarrationNote(NARRATION_FALLBACK_NOTE),
     });
-  };
-
-  const handleRenderVideo = async () => {
-    if (scenes.length === 0) return;
-    setRendering(true);
-    setRenderPct(0);
-    try {
-      const { blob, extension } = await renderAnimationVideoBlob({
-        scenes,
-        ratio,
-        quality,
-        characterName: activeCharName,
-        characterImageUrl: charUploadUrl,
-        preferredFormat: dlFormat,
-        onProgress: setRenderPct,
-      });
-      if (renderedVideoUrl) URL.revokeObjectURL(renderedVideoUrl);
-      const url = URL.createObjectURL(blob);
-      setRenderedVideoUrl(url);
-      setRenderedExt(extension);
-      pushToast({
-        type: 'success',
-        title: `Video rendered (.${extension})!`,
-        description: 'Ready to preview or download right from your browser.',
-      });
-    } catch {
-      pushToast({ type: 'error', title: 'Browser MediaRecorder not supported here' });
-    } finally {
-      setRendering(false);
-    }
   };
 
   // Photo film: the child exactly as in the uploaded photo, in a
@@ -717,11 +615,10 @@ export const AnimationStudioPage: React.FC = () => {
       const sc = clipScenes[i];
       setRvStatus(`Scene ${i + 1} of ${clipScenes.length}: requesting clip…`);
       setRvPct(Math.round((i / clipScenes.length) * 100));
-      const firstFrame =
-        i === 0
-          ? await rasterizeSceneFrame(sc, ratio, activeCharName, uploadedImgRef.current)
-          : (await extractLastFrame(urls[i - 1], ratio)) ||
-            (await rasterizeSceneFrame(sc, ratio, activeCharName, uploadedImgRef.current));
+      // First frame: never a scene card (user rule, 10 Dec 2026).
+      // Scene 1 is text-to-video; later scenes continue from the
+      // previous clip's last frame only.
+      const firstFrame = i === 0 ? null : await extractLastFrame(urls[i - 1], ratio);
       const submitted = await submitVideoClip({
         prompt: clipPrompt(sc),
         duration: 8,
@@ -1055,7 +952,35 @@ export const AnimationStudioPage: React.FC = () => {
                 minHeight: 240,
               }}
             >
-              {scenes.length === 0 ? (
+              {rvJoinedUrl ? (
+                <video
+                  src={rvJoinedUrl}
+                  controls
+                  playsInline
+                  style={{ width: '100%', maxHeight: 420, aspectRatio: ratio.replace(':', ' / '), background: '#141422' }}
+                />
+              ) : rvBusy ? (
+                <div
+                  style={{
+                    width: ratio === '9:16' ? 'min(100%, 300px)' : '100%',
+                    maxHeight: 420,
+                    aspectRatio: ratio.replace(':', ' / '),
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.75rem',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    padding: '1rem',
+                    color: 'rgba(255, 255, 255, 0.85)',
+                    fontWeight: 600,
+                    fontSize: '0.95rem',
+                  }}
+                >
+                  <span className="ekiddy-spinner" aria-label="Loading" />
+                  <span>Loading… {rvPct}%</span>
+                </div>
+              ) : (
                 <div
                   style={{
                     width: ratio === '9:16' ? 'min(100%, 300px)' : '100%',
@@ -1071,102 +996,25 @@ export const AnimationStudioPage: React.FC = () => {
                     fontSize: '0.95rem',
                   }}
                 >
-                  Your video preview will appear here
+                  Your video will appear here
                 </div>
-              ) : (
-                <canvas
-                  ref={canvasRef}
-                  style={{
-                    width: ratio === '9:16' ? 'min(100%, 300px)' : '100%',
-                    maxHeight: 420,
-                    aspectRatio: ratio.replace(':', ' / '),
-                  }}
-                />
               )}
             </div>
-
-            {/* Playback & Browser Render Controls */}
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.6rem',
-              }}
-            >
-              <button type="button" className="btn btn-primary btn-sm" onClick={handleTogglePlay} disabled={scenes.length === 0}>
-                {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-                {isPlaying ? 'Pause Preview' : 'Play Preview + Music'}
-              </button>
-              {narrationNote && (
-                <span style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
-                  {narrationNote}
-                </span>
-              )}
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
-                <select
-                  aria-label="Download format"
-                  className="select"
-                  style={{ minHeight: 38, width: 'auto' }}
-                  value={dlFormat}
-                  onChange={(e) => setDlFormat(e.target.value as 'webm' | 'mp4')}
-                >
-                  <option value="webm">WebM (All browsers)</option>
-                  <option value="mp4">MP4 (Safari / Supported)</option>
-                </select>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleRenderVideo}
-                  disabled={rendering || scenes.length === 0}
-                >
-                  <Video size={15} />
-                  {rendering ? `Rendering ${renderPct}%...` : 'Render Video in Browser'}
-                </button>
-              </div>
-            </div>
-
-            {rendering && (
-              <div style={{ width: '100%', height: 8, borderRadius: 999, background: 'var(--color-surface-muted)', overflow: 'hidden' }}>
-                <div
-                  style={{
-                    width: `${renderPct}%`,
-                    height: '100%',
-                    background: 'var(--gradient-brand)',
-                    transition: 'width 120ms linear',
-                  }}
-                />
-              </div>
-            )}
-
-            {renderedVideoUrl && (
-              <div
-                className="card-soft"
-                style={{
-                  padding: '0.75rem 0.9rem',
-                  borderRadius: 'var(--radius-md)',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.6rem',
-                }}
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              <select
+                aria-label="Download format"
+                className="select"
+                style={{ minHeight: 38, width: 'auto' }}
+                value={dlFormat}
+                onChange={(e) => setDlFormat(e.target.value as 'webm' | 'mp4')}
               >
-                <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>
-                  Rendered .{renderedExt} video is ready!
-                </span>
-                <a
-                  href={renderedVideoUrl}
-                  download={`${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${renderedExt}`}
-                  className="btn btn-primary btn-sm"
-                >
-                  <Download size={15} />
-                  Download Video
-                </a>
-              </div>
-            )}
+                <option value="webm">WebM (All browsers)</option>
+                <option value="mp4">MP4 (Safari / Supported)</option>
+              </select>
+              {narrationNote && (
+                <span style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>{narrationNote}</span>
+              )}
+            </div>
           </div>
 
           {/* Real Video — moving clips with spoken dialogue */}
