@@ -42,8 +42,8 @@ import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../eng
 import { downscaleDataUrl, realImageErrorText, submitRealImage, waitForRealImage } from '../engines/realImage';
 import { buildPagePrompt, cleanSceneText, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
 import { HERO_COSTUME, superheroIdea } from '../engines/superhero';
-import { VIDEO_CONCEPTS, conceptPrompt, conceptScenes, type VideoConcept } from '../data/videoConcepts';
-import { fillHeroText, findHeroStyle, type HeroStyle } from '../data/heroStories';
+import { conceptsForHero, conceptPrompt, conceptScenes, type VideoConcept } from '../data/videoConcepts';
+import { HERO_STYLES, fillHeroText, findHeroStyle, type HeroStyle } from '../data/heroStories';
 import type {
   AnimationMotion,
   AnimationScene,
@@ -75,9 +75,27 @@ function repairPrompt(prompt: string, attempt: number): string {
   let p = prompt
     .replace(/\b(kill|killing|blood|weapon|gun|knife|fight|fighting|attack|war|dead|death|scary|horror|sexy|superman|batman|spider-?man|iron man|marvel|dc comics)\b/gi, 'hero')
     .replace(/cape flowing/gi, 'heroic pose');
-  p += ' Safe, family-friendly, kind and gentle action only. Everyone is safe and happy. Original character and original outfit exactly as in the first frame — no cape, no emblem, no logos, no brand names, no text.';
-  if (attempt >= 2) p = 'A kind young hero in the exact outfit from the first frame gently helps people in a bright city, smiling, safe family-friendly cinematic scene. No cape, no emblem, no logos, no text.';
+  p += ' Safe, family-friendly, kind and gentle action only. Everyone is safe and happy. Original character and original outfit exactly as in the first frame — no emblem, no logos, no brand names, no text.';
+  if (attempt >= 2) p = 'A kind young hero in the exact outfit from the first frame gently helps people in a bright city, smiling, safe family-friendly cinematic scene. No emblem, no logos, no text.';
   return p.slice(0, 1150);
+}
+
+// Recognise the person in the uploaded photo from the existing
+// picture-understanding notes (free route already used on upload):
+// boy face -> boy hero body, girl face -> girl hero body, with
+// age-appropriate proportions. Prompt-based fallback when the
+// notes do not say: keep the exact person from the photo.
+function recognisePerson(notes: PictureDescription | null): { kind: 'boy' | 'girl' | 'child'; label: string; bodyLine: string } {
+  const text = `${notes?.character || ''} ${notes?.description || ''}`.toLowerCase();
+  const age = text.match(/\b(\d{1,2})\s*(?:years? old|yr\b|y\/o)/)?.[1];
+  const ageBit = age ? `about ${age} years old, ` : '';
+  if (/\b(girl|female|daughter|she|her)\b/.test(text) && !/\b(boy|male|son|he|his)\b/.test(text)) {
+    return { kind: 'girl', label: `girl${age ? `, about ${age}` : ''}`, bodyLine: `a girl hero body matching her — ${ageBit}age-appropriate girl proportions, same height and build as the person in the photo` };
+  }
+  if (/\b(boy|male|son|he|his)\b/.test(text)) {
+    return { kind: 'boy', label: `boy${age ? `, about ${age}` : ''}`, bodyLine: `a boy hero body matching him — ${ageBit}age-appropriate boy proportions, same height and build as the person in the photo` };
+  }
+  return { kind: 'child', label: 'child from your photo', bodyLine: `body proportions exactly matching the child in the photo — ${ageBit}same height, build and age` };
 }
 
 export const AnimationStudioPage: React.FC = () => {
@@ -119,9 +137,16 @@ export const AnimationStudioPage: React.FC = () => {
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [selectedSampleId, setSelectedSampleId] = useState(HERO_VIDEO_OPTIONS[0].id);
   const [charUploadUrl, setCharUploadUrl] = useState<string | undefined>(undefined);
-  // Photo flow: outfit IN the sent photo is the costume — no template
-  // suit/cape/emblem added (user, 10 Dec 2026).
-  const costume = charUploadUrl ? 'the exact outfit already worn in the uploaded photo, unchanged — no cape, no emblem, no added colours or accessories' : heroStyle?.costume || HERO_COSTUME;
+  // Flow (user, 10 Dec 19:43 IST): upload face photo -> recognise
+  // boy/girl + body -> choose 1 of 4 heroes -> hero-specific ideas.
+  // Chosen hero dress is fitted to the recognised body; without a
+  // hero choice the photo outfit stays exactly as sent.
+  const person = recognisePerson(pictureNotes);
+  const costume = heroStyle
+    ? `${heroStyle.costume}, fitted to ${person.bodyLine}`
+    : charUploadUrl
+      ? 'the exact outfit already worn in the uploaded photo, unchanged — no added colours or accessories'
+      : HERO_COSTUME;
   const [artStyle, setArtStyle] = useState<ArtStyle>('3D Cartoon');
   const [motion, setMotion] = useState<AnimationMotion>('Talk & smile');
   const [durationLabel, setDurationLabel] = useState('30s');
@@ -169,7 +194,7 @@ export const AnimationStudioPage: React.FC = () => {
   // The prompt must keep the uploaded person's face/likeness and dress
   // them as the selected hero in the 8-second video.
   const heroPromptLine = charUploadUrl
-    ? `The main character is the child in the uploaded photo as a young superhero: exactly the same face, hair, skin tone and age, wearing ${costume}. Ultra-realistic cinematic movie look. No logo, no watermark, no text anywhere in the video.`
+    ? `The main character is the exact person in the uploaded photo dressed as ${heroStyle ? heroStyle.styleOf.replace(' style', '') : 'a young superhero'}: exactly the same face and head, hair, skin tone and age, with ${person.bodyLine}, wearing ${costume}. Same face, body, outfit and colours in every part. Ultra-realistic cinematic movie look. No logo, no watermark, no text anywhere in the video.`
     : `The main character is dressed as ${activeSample.name}, wearing ${activeSample.costume}. No logo, no watermark, no text anywhere in the video.`;
 
   useEffect(() => {
@@ -242,6 +267,10 @@ export const AnimationStudioPage: React.FC = () => {
     const totalSec = parseDurationSec();
     const count = Math.max(1, Math.round(totalSec / (charUploadUrl ? PHOTO_CLIP_SEC : 8)));
     const perScene = Math.max(4, Math.round(totalSec / count));
+    if (charUploadUrl && !heroStyle) {
+      pushToast({ type: 'info', title: 'Choose your hero first', description: 'Pick Superman, Spider-Man, Iron Man or Batman, then choose an idea.' });
+      return;
+    }
     if (!prompt.trim() && !pictureNotes) {
       pushToast({
         type: 'info',
@@ -574,7 +603,7 @@ export const AnimationStudioPage: React.FC = () => {
       // the whole film.
       const askStill = () =>
         submitRealImage({
-          prompt: `${stillPrompt} Keep the EXACT same shirt/costume as in the reference photo — same colours, same design, never a different shirt. Do NOT add a cape, emblem, logo or any new colours/accessories.${firstStill ? ' Same outfit and look as in the second reference picture.' : ''}`.slice(0, 1190),
+          prompt: `${stillPrompt} Keep the EXACT same face and head as in the reference photo, with ${person.bodyLine}. Dress that exact person in ${costume} — same costume and colours throughout, never a different shirt. Do NOT add any emblem, logo or text.${firstStill ? ' Same outfit and look as in the second reference picture.' : ''}`.slice(0, 1190),
           aspectRatio: '16:9',
           referenceImage: photo,
           extraReferences: firstStill ? [firstStill] : undefined,
@@ -600,9 +629,9 @@ export const AnimationStudioPage: React.FC = () => {
       setRvPct(Math.round((base + step * 0.3) * 100));
       const motionPrompt = [
         'Ultra-realistic cinematic superhero movie shot, blockbuster quality, dramatic lighting.',
-        'Animate this exact picture as one continuous shot continuing from the first frame: the young hero keeps exactly the same face, hair and skin tone, and wears the EXACT same shirt/costume in the exact same colours as in the first frame for the whole clip — his shirt never changes, is never recoloured and is never replaced by another shirt.',
+        'Animate this exact picture as one continuous shot continuing from the first frame: the young hero keeps exactly the same face and head, hair, skin tone and body, and wears the EXACT same costume in the exact same colours as in the first frame for the whole clip — the costume never changes, is never recoloured and is never replaced by another outfit.',
         cleanSceneText(sc.visualPrompt),
-        'Dynamic heroic action: flying, sweeping camera moves, a slow-motion hero moment, smooth realistic motion and expressions. Do NOT add a cape, emblem, logo, belt or any new colours/accessories — the outfit stays exactly as in the first frame.',
+        'Dynamic heroic action: flying, sweeping camera moves, a slow-motion hero moment, smooth realistic motion and expressions. Do NOT add any emblem, logo or new colours/accessories — the outfit stays exactly as in the first frame.',
         `The hero speaks aloud in a clear young voice with natural lip movement, saying exactly: "${sc.dialogue || 'I am here to help!'}" Other characters reply naturally where the action shows them. Sound: uplifting orchestral superhero music under the voices. No text, no logos.`,
       ].join(' ').slice(0, 1150);
       // Retry a failed clip (backend-only; user sees only %): one
@@ -863,6 +892,14 @@ export const AnimationStudioPage: React.FC = () => {
   };
 
   const handleRandomIdea = () => {
+    if (heroStyle) {
+      const list = conceptsForHero(heroStyle.id);
+      const c = list[Math.floor(Math.random() * list.length)];
+      setSelectedConcept(c);
+      setPrompt(conceptPrompt(c, { heroLabel: heroStyle.styleOf.replace(' style', ''), costume, bodyLine: person.bodyLine }));
+      setPlan(null); setScenes([]); setShowVideoAsk(false);
+      return;
+    }
     const ideas = HERO_VIDEO_IDEAS[activeSample.id] || [];
     if (ideas.length === 0) return;
     let idx = randomIdeaIdxRef.current[activeSample.id] ?? Math.floor(Math.random() * ideas.length);
@@ -900,22 +937,21 @@ export const AnimationStudioPage: React.FC = () => {
               if (!notes) {
                 setPictureNotes(null);
                 setAnimPictureStatus('fallback');
+                setSelectedConcept(null);
                 pushToast({
                   type: 'info',
                   title: 'Photo ready',
-                  description: 'Now write a prompt or tap Random, then Generate Storyboard.',
+                  description: 'Now choose your hero: Superman, Spider-Man, Iron Man or Batman.',
                 });
                 return;
               }
               setPictureNotes(notes);
-              // Fill the prompt from the picture only when the user
-              // has not typed their own instruction yet.
-              setPrompt((prev) => (prev.trim() === '' ? notes.idea : prev));
+              setSelectedConcept(null);
               setAnimPictureStatus('ready');
               pushToast({
                 type: 'success',
                 title: 'Picture understood',
-                description: 'Now write a prompt or tap Random, then Generate Storyboard.',
+                description: 'Face recognised. Now choose your hero.',
               });
             }}
             onReadFailed={() => setAnimPictureStatus('idle')}
@@ -925,17 +961,42 @@ export const AnimationStudioPage: React.FC = () => {
               setPictureNotes(null);
               setAnimPictureStatus('idle');
               setCharUploadUrl(undefined);
+              setHeroStyle(undefined);
+              setSelectedConcept(null);
             }}
           />
 
-          {/* 2 — Ready-made video ideas: tap one, full script fills in free */}
+          {/* 2 — Recognised person + choose 1 of 4 heroes */}
+          {charUploadUrl && (
+            <div className="field-group">
+              <div className="field-label"><span>2. Choose your hero</span></div>
+              <p className="field-hint">
+                Recognised from your photo: <strong>{person.label}</strong> — the same face and head will be kept,
+                with a matching {person.kind === 'child' ? 'child' : person.kind} hero body. Pick the hero dress:
+              </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '0.5rem' }}>
+                {HERO_STYLES.map((h) => (
+                  <button key={h.id} type="button" className="card card-interactive"
+                    onClick={() => { setHeroStyle(h); setUsePresetStory(false); setSelectedConcept(null); setPrompt(''); setPlan(null); setScenes([]); setShowVideoAsk(false); }}
+                    style={{ textAlign: 'left', padding: '0.65rem', cursor: 'pointer', border: `2px solid ${heroStyle?.id === h.id ? 'var(--color-primary)' : 'var(--color-border)'}` }}>
+                    <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>{h.styleOf.replace(' style', '')}</div>
+                    <p style={{ fontSize: '0.76rem', color: 'var(--color-text-secondary)', margin: '0.3rem 0 0', lineHeight: 1.4 }}>{h.label} dress, fitted to the recognised body</p>
+                    {heroStyle?.id === h.id && <span className="badge badge-primary">Selected</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 3 — Ideas specific to the chosen hero */}
           <div className="field-group">
-            <div className="field-label"><span>2. Choose a video idea</span></div>
-            <p className="field-hint">Upload the photo, tap an idea — the full story script with dialogues is ready free. Then generate.</p>
+            <div className="field-label"><span>{charUploadUrl ? '3' : '2'}. Choose a video idea{heroStyle ? ` for ${heroStyle.styleOf.replace(' style', '')}` : ''}</span></div>
+            <p className="field-hint">{charUploadUrl && !heroStyle ? 'Choose a hero first — ideas for that hero will appear here.' : 'Tap an idea — the full story script with dialogues is ready free. Then generate.'}</p>
+            {(!charUploadUrl || heroStyle) && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.5rem' }}>
-              {VIDEO_CONCEPTS.map((c) => (
+              {conceptsForHero(heroStyle?.id).map((c) => (
                 <button key={c.id} type="button" className="card card-interactive"
-                  onClick={() => { setSelectedConcept(c); setPrompt(conceptPrompt(c)); setPlan(null); setScenes([]); setShowVideoAsk(false); }}
+                  onClick={() => { setSelectedConcept(c); setPrompt(conceptPrompt(c, { heroLabel: heroStyle?.styleOf.replace(' style', ''), costume, bodyLine: person.bodyLine })); setPlan(null); setScenes([]); setShowVideoAsk(false); }}
                   style={{ textAlign: 'left', padding: '0.65rem', cursor: 'pointer', border: `2px solid ${selectedConcept?.id === c.id ? 'var(--color-primary)' : 'var(--color-border)'}` }}>
                   <div style={{ fontWeight: 800, fontSize: '0.88rem' }}>{c.emoji} {c.title}</div>
                   <p style={{ fontSize: '0.76rem', color: 'var(--color-text-secondary)', margin: '0.3rem 0 0', lineHeight: 1.4 }}>{c.summary}</p>
@@ -943,13 +1004,14 @@ export const AnimationStudioPage: React.FC = () => {
                 </button>
               ))}
             </div>
+            )}
           </div>
 
-          {/* 3 — Prompt box (type or speak) with Random beside it.
+          {/* 4 — Prompt box (type or speak) with Random beside it.
               Random cycles the chosen hero's ten ready-made ideas. */}
           <div className="field-group">
             <div className="field-label">
-              <span>3. Video prompt — type or speak</span>
+              <span>{charUploadUrl ? '4' : '3'}. Video prompt — type or speak</span>
               <div style={{ display: 'flex', gap: '0.25rem' }}>
                 <button
                   type="button"
@@ -1020,7 +1082,7 @@ export const AnimationStudioPage: React.FC = () => {
             )}
           </div>
 
-          {/* 4 — Aspect ratio, duration, quality */}
+          {/* 5 — Aspect ratio, duration, quality */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.65rem' }}>
             <div className="field-group">
               <label className="field-label" htmlFor="anRatio">
