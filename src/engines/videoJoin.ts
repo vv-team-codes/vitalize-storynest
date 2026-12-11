@@ -76,7 +76,8 @@ function drawEndTitle(
   w: number,
   h: number,
   t: { title: string; subtitle?: string; tagline?: string },
-  ms: number
+  ms: number,
+  pushFrame?: () => void
 ): Promise<void> {
   const base = document.createElement('canvas');
   base.width = w;
@@ -109,6 +110,7 @@ function drawEndTitle(
       }
       ctx.globalAlpha = 1;
       ctx.shadowBlur = 0;
+      pushFrame?.();
       if (performance.now() - started >= ms) resolve();
       else nextFrame(frame);
     };
@@ -121,10 +123,16 @@ function loadClipVideo(url: string): Promise<HTMLVideoElement> {
     const video = document.createElement('video');
     video.crossOrigin = 'anonymous';
     video.preload = 'auto';
+    video.playsInline = true;
     video.src = url;
-    video.onloadeddata = () => resolve(video);
-    video.onerror = () => reject(new Error('clip failed to load'));
-    window.setTimeout(() => reject(new Error('clip load timeout')), 60000);
+    let settled = false;
+    const ok = () => { if (!settled) { settled = true; resolve(video); } };
+    // Wait until enough is buffered to play through without stalling;
+    // a stall mid-recording is baked into the file as lag/freeze.
+    video.oncanplaythrough = ok;
+    video.onloadeddata = () => window.setTimeout(ok, 1500);
+    video.onerror = () => { if (!settled) { settled = true; reject(new Error('clip failed to load')); } };
+    window.setTimeout(ok, 20000);
   });
 }
 
@@ -136,17 +144,9 @@ export async function joinVideoClips(
     preferredFormat: 'webm' | 'mp4';
     onProgress: (pct: number) => void;
     isCancelled: () => boolean;
-    /**
-     * Optional voice-over, one audio URL per clip (null = none). It is
-     * mixed into the film, and the clip's last frame is held until the
-     * line finishes (up to a few seconds) so no sentence is cut off.
-     */
     narrationUrls?: (string | null)[];
-    /** Volume of the clips' own sound (music / effects) under the voice-over, 0..1. */
     clipVolume?: number;
-    /** A short closing title card drawn over the last frame. */
     endTitle?: { title: string; subtitle?: string; tagline?: string };
-    /** Exact seconds per part; joined length = parts x this. No extra title/hold seconds. */
     maxClipSec?: number;
   }
 ): Promise<{ blob: Blob; extension: string } | { error: string }> {
@@ -157,60 +157,80 @@ export async function joinVideoClips(
   const ctx = canvas.getContext('2d');
   if (!ctx) return { error: 'Canvas 2D context unavailable' };
 
-  const mp4Mime = 'video/mp4';
-  const webmMime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-    ? 'video/webm;codecs=vp9'
+  // LAG FIX (user complaint 10 Dec 20:46). Root causes of the old join:
+  //  1. Clips loaded one-by-one WHILE recording -> every load gap was
+  //     recorded as a freeze between clips.
+  //  2. Source clips are 16 fps but canvas.captureStream(30) + rAF
+  //     drawing duplicated frames unevenly -> judder/lag look.
+  //  3. No bitrate set + VP9 software encode -> encoder drops frames
+  //     on phones, baked into the file.
+  // Fixes: preload EVERYTHING before recording; manual frame push
+  // (captureStream(0) + requestFrame) only when the clip presents a
+  // NEW frame, so output fps = source fps with zero duplicates;
+  // prefer hardware H.264 MP4, else VP8 (much lighter than VP9);
+  // explicit sane bitrate (~2.6 Mbps at 720p) + 128 kbps audio.
+  const mp4Mime = 'video/mp4;codecs=avc1.640028,mp4a.40.2';
+  const webmMime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+    ? 'video/webm;codecs=vp8,opus'
     : 'video/webm';
-  const useMp4 = opts.preferredFormat === 'mp4' && MediaRecorder.isTypeSupported(mp4Mime);
-  const mimeType = useMp4 ? mp4Mime : webmMime;
+  const useMp4 = MediaRecorder.isTypeSupported(mp4Mime) || MediaRecorder.isTypeSupported('video/mp4');
+  const mimeType = useMp4 ? (MediaRecorder.isTypeSupported(mp4Mime) ? mp4Mime : 'video/mp4') : webmMime;
   const extension = useMp4 ? 'mp4' : 'webm';
-
-  let audioCtx: AudioContext | null = null;
-  let audioDest: MediaStreamAudioDestinationNode | null = null;
-  try {
-    const AC = window.AudioContext;
-    if (AC) {
-      audioCtx = new AC();
-      audioDest = audioCtx.createMediaStreamDestination();
-    }
-  } catch {
-    audioCtx = null;
-    audioDest = null;
-  }
-
-  const canvasStream = canvas.captureStream(30);
-  const tracks = [...canvasStream.getVideoTracks()];
-  if (audioDest) tracks.push(...audioDest.stream.getAudioTracks());
-  const combined = new MediaStream(tracks);
-
-  let recorder: MediaRecorder;
-  try {
-    recorder = new MediaRecorder(combined, { mimeType });
-  } catch {
-    return { error: 'This browser cannot record the joined video.' };
-  }
-  const chunks: BlobPart[] = [];
-  recorder.ondataavailable = (ev) => {
-    if (ev.data.size > 0) chunks.push(ev.data);
-  };
-  const donePromise = new Promise<Blob>((resolve) => {
-    recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
-  });
+  const videoBitsPerSecond = Math.round(Math.min(5000000, Math.max(1200000, width * height * 2.8)));
 
   const holder = document.createElement('div');
   holder.style.cssText = 'position:fixed;left:-9999px;top:0;width:10px;height:10px;overflow:hidden;';
   document.body.appendChild(holder);
 
+  let audioCtx: AudioContext | null = null;
+  let audioDest: MediaStreamAudioDestinationNode | null = null;
   try {
-    recorder.start(200);
-    for (let i = 0; i < clipUrls.length; i++) {
-      if (opts.isCancelled()) {
-        recorder.stop();
-        await donePromise;
-        return { error: 'cancelled' };
-      }
-      const video = await loadClipVideo(clipUrls[i]);
-      holder.appendChild(video);
+    const AC = window.AudioContext;
+    if (AC) { audioCtx = new AC(); audioDest = audioCtx.createMediaStreamDestination(); }
+  } catch { audioCtx = null; audioDest = null; }
+
+  try {
+    // Preload all clips + narration BEFORE the recorder starts.
+    const videos: HTMLVideoElement[] = [];
+    for (const u of clipUrls) {
+      if (opts.isCancelled()) return { error: 'cancelled' };
+      const v = await loadClipVideo(u);
+      holder.appendChild(v);
+      videos.push(v);
+    }
+    const voices: (HTMLAudioElement | null)[] = (opts.narrationUrls || []).map((u) => {
+      if (!u) return null;
+      const a = new Audio(u); a.preload = 'auto'; return a;
+    });
+    // Draw clip 1 frame 1 so the file starts on the real scene.
+    try { ctx.drawImage(videos[0], 0, 0, width, height); } catch { return { error: 'The clips could not be joined in this browser — they can still play one by one.' }; }
+
+    const canvasStream = canvas.captureStream(0);
+    const vTrack = canvasStream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+    const pushFrame = () => { try { vTrack.requestFrame?.(); } catch { /* noop */ } };
+    const tracks = [vTrack];
+    if (audioDest) tracks.push(...audioDest.stream.getAudioTracks());
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(new MediaStream(tracks), {
+        mimeType, videoBitsPerSecond, audioBitsPerSecond: 128000,
+      });
+    } catch {
+      return { error: 'This browser cannot record the joined video.' };
+    }
+    const chunks: BlobPart[] = [];
+    recorder.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
+    const donePromise = new Promise<Blob>((resolve) => {
+      recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+    });
+
+    if (audioCtx && audioCtx.state === 'suspended') void audioCtx.resume().catch(() => undefined);
+    recorder.start(500);
+    pushFrame();
+
+    for (let i = 0; i < videos.length; i++) {
+      if (opts.isCancelled()) { recorder.stop(); await donePromise; return { error: 'cancelled' }; }
+      const video = videos[i];
       let source: MediaElementAudioSourceNode | null = null;
       try {
         if (audioCtx && audioDest) {
@@ -218,121 +238,63 @@ export async function joinVideoClips(
           if (typeof opts.clipVolume === 'number') {
             const gain = audioCtx.createGain();
             gain.gain.value = Math.max(0, Math.min(1, opts.clipVolume));
-            source.connect(gain);
-            gain.connect(audioDest);
-          } else {
-            source.connect(audioDest);
-          }
+            source.connect(gain); gain.connect(audioDest);
+          } else source.connect(audioDest);
         }
-      } catch {
-        source = null;
-      }
-      // Voice-over for this clip, mixed into the same recording.
-      let voice: HTMLAudioElement | null = null;
+      } catch { source = null; }
+      const voice = voices[i] || null;
       let voiceSource: MediaElementAudioSourceNode | null = null;
-      let voiceEnded = true;
-      const voiceUrl = opts.narrationUrls?.[i] || null;
-      if (voiceUrl && audioCtx && audioDest) {
+      let voiceEnded = !voice;
+      if (voice && audioCtx && audioDest) {
         try {
-          voice = new Audio(voiceUrl);
-          voice.preload = 'auto';
           voiceSource = audioCtx.createMediaElementSource(voice);
           voiceSource.connect(audioDest);
-          voiceEnded = false;
-          voice.onended = () => {
-            voiceEnded = true;
-          };
-        } catch {
-          voice = null;
-          voiceEnded = true;
-        }
-      }
-      try {
-        if (audioCtx && audioCtx.state === 'suspended') void audioCtx.resume().catch(() => undefined);
-      } catch {
-        // Ignore resume errors.
-      }
-      try {
-        await video.play();
-      } catch {
-        // Autoplay blocked: still draw frames so the picture joins.
-      }
-      if (voice) {
-        voice.play().catch(() => {
-          voiceEnded = true;
-        });
+          voice.onended = () => { voiceEnded = true; };
+        } catch { voiceEnded = true; }
       }
       const clipSeconds = opts.maxClipSec || (video.duration && Number.isFinite(video.duration) ? video.duration : 8);
-      const holdLimitMs = clipSeconds * 1000; // exact duration: never hold past the part length
+      try { video.currentTime = 0; } catch { /* noop */ }
+      await video.play().catch(() => undefined);
+      if (voice) voice.play().catch(() => { voiceEnded = true; });
       const started = performance.now();
       await new Promise<void>((resolve) => {
+        let lastT = -1;
         let raf = 0;
+        const vfc = (video as unknown as { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback;
         const draw = () => {
-          try {
-            ctx.drawImage(video, 0, 0, width, height);
-          } catch {
-            // Canvas tainted (clip host blocks reads): abort the join.
-            cancelAnimationFrame(raf); window.clearTimeout(raf);
-            video.pause();
-            resolve();
-            return;
+          // Only push a frame when the clip actually presents a new one:
+          // no duplicated frames, output stays at the source fps.
+          if (video.currentTime !== lastT) {
+            lastT = video.currentTime;
+            try { ctx.drawImage(video, 0, 0, width, height); pushFrame(); }
+            catch { cancelAnimationFrame(raf); window.clearTimeout(raf); video.pause(); resolve(); return; }
           }
-          opts.onProgress(
-            Math.min(
-              99,
-              Math.round(
-                (((i + Math.min(1, (performance.now() - started) / 1000 / clipSeconds)) / clipUrls.length) * 100)
-              )
-            )
-          );
-          const clipDone = video.ended || video.currentTime >= clipSeconds - 0.05;
+          opts.onProgress(Math.min(99, Math.round(((i + Math.min(1, video.currentTime / clipSeconds)) / videos.length) * 100)));
           const elapsed = performance.now() - started;
-          // Hold the last frame while the voice-over finishes its line.
-          const voiceDone = voiceEnded || elapsed > holdLimitMs;
-          if ((clipDone && voiceDone) || elapsed >= clipSeconds * 1000 + 250) {
-            cancelAnimationFrame(raf); window.clearTimeout(raf);
-            resolve();
-          } else {
-            raf = nextFrame(draw);
+          const clipDone = video.ended || video.currentTime >= clipSeconds - 0.05;
+          if ((clipDone && (voiceEnded || elapsed > clipSeconds * 1000)) || elapsed >= clipSeconds * 1000 + 400) {
+            cancelAnimationFrame(raf); window.clearTimeout(raf); resolve(); return;
           }
+          if (vfc) { vfc.call(video, draw); raf = window.setTimeout(draw, 120) as unknown as number; }
+          else raf = nextFrame(draw);
         };
-        raf = nextFrame(draw);
+        draw();
       });
-      try {
-        source?.disconnect();
-        voiceSource?.disconnect();
-      } catch {
-        // Ignore disconnect errors.
-      }
-      if (voice) {
-        voice.pause();
-        voice.removeAttribute('src');
-      }
+      try { source?.disconnect(); voiceSource?.disconnect(); } catch { /* noop */ }
+      if (voice) { voice.pause(); voice.removeAttribute('src'); }
       video.pause();
-      video.removeAttribute('src');
-      video.load();
-      video.remove();
     }
     if (opts.endTitle && opts.endTitle.title) {
-      await drawEndTitle(ctx, width, height, opts.endTitle, 4500);
+      await drawEndTitle(ctx, width, height, opts.endTitle, 4500, pushFrame);
     }
     recorder.stop();
     const blob = await donePromise;
     opts.onProgress(100);
     return { blob, extension };
   } catch {
-    try {
-      if (recorder.state !== 'inactive') recorder.stop();
-    } catch {
-      // Ignore stop errors.
-    }
     return { error: 'The clips could not be joined in this browser — they can still play one by one.' };
   } finally {
     holder.remove();
-    if (audioCtx) {
-      audioCtx.close().catch(() => {
-        // Ignore close errors.
-      });
-    }
+    if (audioCtx) audioCtx.close().catch(() => undefined);
   }
 }

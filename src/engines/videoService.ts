@@ -17,6 +17,9 @@ export interface VideoClipRequest {
   // Photo films: server appends a face + shirt/costume colour lock
   // to every clip prompt, so identity cannot drift between clips.
   identityLock?: boolean;
+  // Fixed seed for every clip of one film (model supports seed):
+  // same seed + same identity stills = far less face drift.
+  seed?: number;
 }
 
 export async function submitVideoClip(
@@ -33,6 +36,7 @@ export async function submitVideoClip(
         with_audio: req.withAudio !== false,
         ...(req.firstFrameImage ? { image: req.firstFrameImage } : {}),
         ...(req.identityLock ? { identity_lock: true } : {}),
+        ...(typeof req.seed === 'number' ? { seed: req.seed } : {}),
       }),
     });
     const data = await res.json().catch(() => null);

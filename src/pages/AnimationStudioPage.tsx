@@ -529,10 +529,6 @@ export const AnimationStudioPage: React.FC = () => {
       const u = savedUrl(resume.clips[i]);
       if (u) clipByIndex.set(i, u);
     });
-    const prevClipUrl = (before: number): string | null => {
-      for (let j = before - 1; j >= 0; j--) if (clipByIndex.has(j)) return clipByIndex.get(j)!;
-      return null;
-    };
 
     // Narration for every scene, fetched while the pictures are made.
     // One at a time: the narration service allows one request every
@@ -570,23 +566,21 @@ export const AnimationStudioPage: React.FC = () => {
       const base = i / clipScenes.length;
       const step = 1 / clipScenes.length;
 
-      // 1. First frame for this clip.
-      //    Scene 1: a realistic still drawn from the sent photo.
-      //    Every later scene: the PREVIOUS clip's last frame, so the
-      //    film is one continuous shot — the same boy, same face and
-      //    the exact same shirt/costume in the same colours carry
-      //    through to the end (user rule, 10 Dec 2026). Drawing a
-      //    fresh still per scene is what changed his face/shirt
-      //    between scenes, so that only happens now if the last
-      //    frame cannot be read from the previous clip.
+      // 1. First frame for this clip — IDENTITY ANCHOR (user complaint
+      //    10 Dec 20:46: face must stay his till the end).
+      //    The video model takes a first frame ONLY (verified via the
+      //    provider model list: supported_frame_images=["first_frame"],
+      //    no last_frame, no reference images). Chaining the previous
+      //    clip's last frame COMPOUNDS drift: each clip starts from an
+      //    already-changed face, so by the last clip it is someone else.
+      //    Fix: EVERY clip starts from a fresh still drawn from the SENT
+      //    PHOTO itself (reference 1) plus scene 1's still (reference 2,
+      //    same costume/look), so identity is re-anchored to the original
+      //    face on every clip and can never compound. A fixed seed on
+      //    every clip (below) further reduces drift.
       setRvPct(Math.round(base * 100));
       let still: string | null = null;
-      if (i > 0) {
-        setRvStatus('Generating your video…');
-        const prev = prevClipUrl(i);
-        still = prev ? await extractLastFrame(prev, '16:9', 1280) : null;
-      }
-      if (!still) {
+      {
       setRvStatus('Generating your video…');
       const stillPrompt = buildPagePrompt({
         style: REALISTIC_STYLE,
@@ -597,13 +591,9 @@ export const AnimationStudioPage: React.FC = () => {
         outfit: costume,
         cinematic: true,
       });
-      // Later scenes also see scene 1's picture, so the outfit and look
-      // stay the same across the whole film.
-      // One retry: a busy moment at the picture service shouldn't stop
-      // the whole film.
       const askStill = () =>
         submitRealImage({
-          prompt: `${stillPrompt} Keep the EXACT same face and head as in the reference photo, with ${person.bodyLine}. Dress that exact person in ${costume} — same costume and colours throughout, never a different shirt. Do NOT add any emblem, logo or text.${firstStill ? ' Same outfit and look as in the second reference picture.' : ''}`.slice(0, 1190),
+          prompt: `${stillPrompt} The hero is the EXACT same person as in the first reference photo: identical face, head, hair, skin tone and age, face large, clear and facing the camera. Dress that exact person in ${costume} — same costume and colours throughout, never a different shirt, never add a cape. Do NOT add any emblem, logo or text.${firstStill ? ' Same outfit, colours and look as in the second reference picture.' : ''}`.slice(0, 1190),
           aspectRatio: '16:9',
           referenceImage: photo,
           extraReferences: firstStill ? [firstStill] : undefined,
@@ -631,7 +621,7 @@ export const AnimationStudioPage: React.FC = () => {
         'Ultra-realistic cinematic superhero movie shot, blockbuster quality, dramatic lighting.',
         'Animate this exact picture as one continuous shot continuing from the first frame: the young hero keeps exactly the same face and head, hair, skin tone and body, and wears the EXACT same costume in the exact same colours as in the first frame for the whole clip — the costume never changes, is never recoloured and is never replaced by another outfit.',
         cleanSceneText(sc.visualPrompt),
-        'Dynamic heroic action: flying, sweeping camera moves, a slow-motion hero moment, smooth realistic motion and expressions. Do NOT add any emblem, logo or new colours/accessories — the outfit stays exactly as in the first frame.',
+        'Dynamic heroic action with smooth realistic motion and expressions; keep his face clearly visible and facing the camera, never turn his face away or cover it, no face morphing. Do NOT add any emblem, logo or new colours/accessories — the outfit stays exactly as in the first frame.',
         `The hero speaks aloud in a clear young voice with natural lip movement, saying exactly: "${sc.dialogue || 'I am here to help!'}" Other characters reply naturally where the action shows them. Sound: uplifting orchestral superhero music under the voices. No text, no logos.`,
       ].join(' ').slice(0, 1150);
       // Retry a failed clip (backend-only; user sees only %): one
@@ -650,6 +640,7 @@ export const AnimationStudioPage: React.FC = () => {
           withAudio: true,
           firstFrameImage: still,
           identityLock: true,
+          seed: 42, // same seed every clip: less face/costume drift
         });
         if ('error' in submitted) { lastErr = submitted.error; continue; }
         const waited = await waitForVideoClip(

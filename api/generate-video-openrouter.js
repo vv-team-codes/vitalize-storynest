@@ -174,6 +174,9 @@ async function handleSubmit(req, res, key) {
     aspect_ratio: aspect,
   };
   if (MODEL_HAS_AUDIO) payload.generate_audio = withAudio;
+  // Model advertises seed support (GET /api/v1/videos/models): one fixed
+  // seed per film reduces face/costume drift between clips.
+  if (Number.isInteger(body.seed) && body.seed >= 0 && body.seed <= 2147483647) payload.seed = body.seed;
   if (image) {
     payload.frame_images = [
       {
