@@ -16,7 +16,6 @@ import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
 import { HERO_VIDEO_IDEAS, HERO_VIDEO_OPTIONS, STORY_GENRES } from '../data/presets';
 import {
-  fetchNarrationAudio,
   NARRATION_FALLBACK_NOTE,
   playNarration,
   stopNarration,
@@ -25,22 +24,22 @@ import {
 import { generateAnimationStoryboard } from '../engines/storyEngine';
 import { fetchRemoteStory, pageTitleFromText, type PictureDescription } from '../engines/storyBrain';
 import { useVoiceInput } from '../engines/voiceInput';
-import { extractLastFrame, joinVideoClips } from '../engines/videoJoin';
+import { runFilm, type SceneState } from '../engines/film/filmPipeline';
+import { createProfile, lockStatus, type CharacterIdentityProfile } from '../engines/film/characterProfile';
+import type { ShotPlan } from '../engines/film/cinematicDirector';
+import type { CaptionCue } from '../engines/film/captions';
+import type { QualityReport } from '../engines/film/qualityChecker';
+import { FilmStudioPanel, type FilmSettings } from '../components/film/FilmStudioPanel';
 import {
   clearOtherResumes,
   clearResume,
   fingerprint,
   latestUnfinished,
   loadResume,
-  saveClip,
-  saveNarration,
   saveResume,
-  savedUrl,
   type ResumeRecord,
 } from '../engines/clipResume';
-import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../engines/videoService';
-import { downscaleDataUrl, realImageErrorText, submitRealImage, waitForRealImage } from '../engines/realImage';
-import { buildPagePrompt, cleanSceneText, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
+import { nameFromBible } from '../engines/likenessPrompt';
 import { HERO_COSTUME, superheroIdea } from '../engines/superhero';
 import { conceptsForHero, conceptPrompt, conceptScenes, type VideoConcept } from '../data/videoConcepts';
 import { HERO_STYLES, fillHeroText, findHeroStyle, type HeroStyle } from '../data/heroStories';
@@ -57,28 +56,6 @@ import type {
 // Photo films are built from short clips of this length (the testing
 // video model, Mischief-1, makes 3 or 5 second clips).
 const PHOTO_CLIP_SEC = 5 as const;
-
-// One short narrator line per clip, so the voice fits the clip length
-// (about 2.5 words per second) and the film stays close to its length.
-function shortLine(text: string): string {
-  const first = (text.match(/[^.!?]+[.!?]/) || [text])[0].trim();
-  const words = first.split(/\s+/).filter(Boolean);
-  const max = Math.round(PHOTO_CLIP_SEC * 2.6);
-  return words.length <= max ? first : `${words.slice(0, max).join(' ').replace(/[,;:]$/, '')}.`;
-}
-
-// Internal prompt-repair (user, 10 Dec 2026): if generation errors,
-// retry automatically with a rewritten safe/legal prompt. Local
-// rule-based only — zero API cost, never wastes credits.
-function repairPrompt(prompt: string, attempt: number): string {
-  if (attempt === 0) return prompt;
-  let p = prompt
-    .replace(/\b(kill|killing|blood|weapon|gun|knife|fight|fighting|attack|war|dead|death|scary|horror|sexy|superman|batman|spider-?man|iron man|marvel|dc comics)\b/gi, 'hero')
-    .replace(/cape flowing/gi, 'heroic pose');
-  p += ' Safe, family-friendly, kind and gentle action only. Everyone is safe and happy. Original character and original outfit exactly as in the first frame — no emblem, no logos, no brand names, no text.';
-  if (attempt >= 2) p = 'A kind young hero in the exact outfit from the first frame gently helps people in a bright city, smiling, safe family-friendly cinematic scene. No emblem, no logos, no text.';
-  return p.slice(0, 1150);
-}
 
 // Recognise the person in the uploaded photo from the existing
 // picture-understanding notes (free route already used on upload):
@@ -173,6 +150,14 @@ export const AnimationStudioPage: React.FC = () => {
   const [rvJoinedExt, setRvJoinedExt] = useState('webm');
   const [, setRvJoinFailed] = useState(false);
   const rvCancelRef = useRef(false);
+  // Film Studio (Dec 2026 rebuild)
+  const [filmSettings, setFilmSettings] = useState<FilmSettings>({ language: 'en', styleId: '', captions: true, showSpeaker: false, storyText: true, verifyAsr: true });
+  const [sceneStates, setSceneStates] = useState<Record<number, SceneState>>({});
+  const [sceneContinuity, setSceneContinuity] = useState<Record<number, string | undefined>>({});
+  const [filmPlans, setFilmPlans] = useState<ShotPlan[]>([]);
+  const [filmCues, setFilmCues] = useState<CaptionCue[]>([]);
+  const [srtUrl, setSrtUrl] = useState<string | null>(null);
+  const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
   // Resume/reuse (user, 10 Dec 2026): finished clips are persisted
   // and reused; only remaining clips are generated. Never waste
   // credits regenerating a clip that already succeeded.
@@ -196,6 +181,21 @@ export const AnimationStudioPage: React.FC = () => {
   const heroPromptLine = charUploadUrl
     ? `The main character is the exact person in the uploaded photo dressed as ${heroStyle ? heroStyle.styleOf.replace(' style', '') : 'a young superhero'}: exactly the same face and head, hair, skin tone and age, with ${person.bodyLine}, wearing ${costume}. Same face, body, outfit and colours in every part. Ultra-realistic cinematic movie look. No logo, no watermark, no text anywhere in the video.`
     : `The main character is dressed as ${activeSample.name}, wearing ${activeSample.costume}. No logo, no watermark, no text anywhere in the video.`;
+
+  // Persistent Character Identity Profile (one per film; hero first).
+  const heroProfile: CharacterIdentityProfile | null = React.useMemo(() => {
+    if (charUploadUrl) {
+      return createProfile({
+        name: childName.trim() || nameFromBible(pictureNotes?.character) || 'the hero',
+        notes: pictureNotes,
+        referenceImage: charUploadUrl,
+        outfitOverride: heroStyle ? costume : undefined,
+        language: filmSettings.language,
+      });
+    }
+    return createProfile({ name: activeSample.name, notes: { character: `${activeSample.name} wearing ${activeSample.costume}` }, outfitOverride: activeSample.costume, voice: filmSettings.language === 'ta' ? 'ta_male' : voiceForCharacter(activeSample.name), language: filmSettings.language });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [charUploadUrl, childName, pictureNotes, heroStyle, costume, activeSample.id, filmSettings.language]);
 
   useEffect(() => {
     if (editingProjectId) {
@@ -325,7 +325,7 @@ export const AnimationStudioPage: React.FC = () => {
       ageGroup: '4-6',
       storyType: 'Adventure',
       pages: count,
-      language: 'English',
+      language: filmSettings.language === 'ta' ? 'Tamil' : 'English',
       // With a photo the child in it is the hero (no superhero name).
       hero: charUploadUrl ? photoHeroName : activeCharName,
       character: `${heroPromptLine}${pictureNotes?.character ? ` ${pictureNotes.character}` : ''}`,
@@ -493,217 +493,6 @@ export const AnimationStudioPage: React.FC = () => {
     return record;
   };
 
-  // Photo film: the child exactly as in the uploaded photo, in a
-  // realistic style, narrated. For each scene:
-  //   1. the picture service draws a realistic still of the child from
-  //      the photo (same method as the picture books),
-  //   2. the video service animates that still (it is the clip's first
-  //      frame, so face and clothes carry into the motion), no audio,
-  //   3. the narrator reads the scene's line,
-  // then the clips and the voice-over are joined into one film.
-  const handlePhotoFilm = async (photo: string) => {
-    const clipCount = Math.max(1, Math.min(scenes.length, Math.round(parseDurationSec() / PHOTO_CLIP_SEC)));
-    const clipScenes = scenes.slice(0, clipCount);
-    rvCancelRef.current = false;
-    setShowVideoAsk(false);
-    setRvBusy(true);
-    setRvStatus('Generating your video…');
-    setRvPct(0);
-    setRvClipUrls([]);
-    setRvJoinedUrl(null);
-    setRvJoinFailed(false);
-
-    const bible = pictureNotes?.character || '';
-    const name = childName.trim() || nameFromBible(bible) || 'the child';
-    const stop = (msg: string, title: string) => {
-      setRvStatus(msg);
-      setRvBusy(false);
-      pushToast({ type: 'error', title, description: msg });
-    };
-
-    // Reuse clips that already succeeded for this exact storyboard;
-    // generate ONLY the remaining ones (never waste credits).
-    const resume = await openResume('photo', clipScenes, photo);
-    const clipByIndex = new Map<number, string>();
-    clipScenes.forEach((_, i) => {
-      const u = savedUrl(resume.clips[i]);
-      if (u) clipByIndex.set(i, u);
-    });
-
-    // Narration for every scene, fetched while the pictures are made.
-    // One at a time: the narration service allows one request every
-    // couple of seconds, so parallel requests were refused.
-    const narrationAll = (async () => {
-      const urls: (string | null)[] = [];
-      for (let nIdx = 0; nIdx < clipScenes.length; nIdx++) {
-        const sc = clipScenes[nIdx];
-        const saved = savedUrl(resume.narration[nIdx]);
-        if (saved) { urls.push(saved); continue; }
-        let got: string | null = null;
-        for (let attempt = 0; attempt < 3 && !got; attempt++) {
-          if (attempt > 0) await new Promise((r) => window.setTimeout(r, 2500));
-          const r = await fetchNarrationAudio(shortLine(sc.dialogue || sc.narration || ''), 'max');
-          got = 'audioUrl' in r ? r.audioUrl : null;
-        }
-        if (got) void saveNarration(resume, nIdx, got);
-        urls.push(got);
-        await new Promise((r) => window.setTimeout(r, 2300));
-      }
-      return urls;
-    })();
-
-    const doneIdx: number[] = [];
-    let firstStill: string | null = null;
-    for (let i = 0; i < clipScenes.length; i++) {
-      if (rvCancelRef.current) return stop('Film cancelled.', 'Film cancelled');
-      const sc = clipScenes[i];
-      if (clipByIndex.has(i)) {
-        // Already generated earlier — reuse it, spend nothing.
-        doneIdx.push(i);
-        setRvPct(Math.round(((i + 1) / clipScenes.length) * 100));
-        continue;
-      }
-      const base = i / clipScenes.length;
-      const step = 1 / clipScenes.length;
-
-      // 1. First frame for this clip — IDENTITY ANCHOR (user complaint
-      //    10 Dec 20:46: face must stay his till the end).
-      //    The video model takes a first frame ONLY (verified via the
-      //    provider model list: supported_frame_images=["first_frame"],
-      //    no last_frame, no reference images). Chaining the previous
-      //    clip's last frame COMPOUNDS drift: each clip starts from an
-      //    already-changed face, so by the last clip it is someone else.
-      //    Fix: EVERY clip starts from a fresh still drawn from the SENT
-      //    PHOTO itself (reference 1) plus scene 1's still (reference 2,
-      //    same costume/look), so identity is re-anchored to the original
-      //    face on every clip and can never compound. A fixed seed on
-      //    every clip (below) further reduces drift.
-      setRvPct(Math.round(base * 100));
-      let still: string | null = null;
-      {
-      setRvStatus('Generating your video…');
-      const stillPrompt = buildPagePrompt({
-        style: REALISTIC_STYLE,
-        bible,
-        scene: sc.visualPrompt,
-        name,
-        hasReference: true,
-        outfit: costume,
-        cinematic: true,
-      });
-      const askStill = () =>
-        submitRealImage({
-          prompt: `${stillPrompt} The hero is the EXACT same person as in the first reference photo: identical face, head, hair, skin tone and age, face large, clear and facing the camera. Dress that exact person in ${costume} — same costume and colours throughout, never a different shirt, never add a cape. Do NOT add any emblem, logo or text.${firstStill ? ' Same outfit, colours and look as in the second reference picture.' : ''}`.slice(0, 1190),
-          aspectRatio: '16:9',
-          referenceImage: photo,
-          extraReferences: firstStill ? [firstStill] : undefined,
-        });
-      let img = await askStill();
-      if (!('jobId' in img) && img.error === 'unavailable') {
-        await new Promise((r) => window.setTimeout(r, 4000));
-        img = await askStill();
-      }
-      if (!('jobId' in img)) return stop(realImageErrorText(img.error), 'Picture unavailable');
-      const imgDone = await waitForRealImage(img.jobId, () => undefined, () => rvCancelRef.current);
-      if (!('image' in imgDone)) return stop(realImageErrorText(imgDone.error), 'Picture unavailable');
-      try {
-        still = await downscaleDataUrl(imgDone.image, 1280);
-      } catch {
-        still = imgDone.image;
-      }
-      if (!firstStill) firstStill = still;
-      }
-
-      // 2. Animate the still.
-      setRvStatus('Generating your video…');
-      setRvPct(Math.round((base + step * 0.3) * 100));
-      const motionPrompt = [
-        'Ultra-realistic cinematic superhero movie shot, blockbuster quality, dramatic lighting.',
-        'Animate this exact picture as one continuous shot continuing from the first frame: the young hero keeps exactly the same face and head, hair, skin tone and body, and wears the EXACT same costume in the exact same colours as in the first frame for the whole clip — the costume never changes, is never recoloured and is never replaced by another outfit.',
-        cleanSceneText(sc.visualPrompt),
-        'Dynamic heroic action with smooth realistic motion and expressions; keep his face clearly visible and facing the camera, never turn his face away or cover it, no face morphing. Do NOT add any emblem, logo or new colours/accessories — the outfit stays exactly as in the first frame.',
-        `The hero speaks aloud in a clear young voice with natural lip movement, saying exactly: "${sc.dialogue || 'I am here to help!'}" Other characters reply naturally where the action shows them. Sound: uplifting orchestral superhero music under the voices. No text, no logos.`,
-      ].join(' ').slice(0, 1150);
-      // Retry a failed clip (backend-only; user sees only %): one
-      // transient render failure must not abort the whole film
-      // (10 Dec 2026: stopped at scene 3). After 3 attempts, skip
-      // that part and continue with the rest.
-      let clipUrl: string | null = null;
-      let lastErr: string | null = null;
-      for (let attempt = 0; attempt < 3 && !clipUrl; attempt++) {
-        if (rvCancelRef.current) return stop('Film cancelled.', 'Film cancelled');
-        if (attempt > 0) await new Promise((r) => window.setTimeout(r, 4000 * attempt));
-        const submitted = await submitVideoClip({
-          prompt: repairPrompt(motionPrompt, attempt),
-          duration: PHOTO_CLIP_SEC,
-          aspectRatio: '16:9',
-          withAudio: true,
-          firstFrameImage: still,
-          identityLock: true,
-          seed: 42, // same seed every clip: less face/costume drift
-        });
-        if ('error' in submitted) { lastErr = submitted.error; continue; }
-        const waited = await waitForVideoClip(
-          submitted.jobId,
-          (pct) => setRvPct(Math.round((base + step * (0.3 + 0.7 * (pct / 100))) * 100)),
-          () => rvCancelRef.current
-        );
-        if ('error' in waited) { lastErr = waited.error; continue; }
-        clipUrl = waited.videoUrl;
-      }
-      if (!clipUrl) {
-        if (clipByIndex.size === 0 && i === clipScenes.length - 1) return stop(videoServiceErrorText((lastErr || 'failed') as never), 'Video unavailable');
-        continue;
-      }
-      clipByIndex.set(i, clipUrl);
-      doneIdx.push(i);
-      setRvClipUrls([...clipByIndex.values()]);
-      // Persist immediately: a later failure/reload reuses this clip.
-      await saveClip(resume, i, clipUrl, motionPrompt);
-    }
-
-    // 3. Join clips + narration into one film.
-    setRvStatus('Generating your video…');
-    setRvPct(97);
-    const urls = [...doneIdx].sort((a, b) => a - b).map((i) => clipByIndex.get(i)!).filter(Boolean);
-    if (urls.length === 0) return stop('Your video could not be generated — please try again.', 'Video unavailable');
-    const narrationUrls = (await narrationAll).filter((_, idx) => doneIdx.includes(idx));
-    const joined = await joinVideoClips(urls, {
-      ratio: '16:9',
-      quality: '720p', // matches the 720p test model
-      preferredFormat: dlFormat,
-      onProgress: setRvPct,
-      isCancelled: () => rvCancelRef.current,
-      narrationUrls,
-      // Music under the narrator, then a short title card.
-      clipVolume: 0.25,
-      maxClipSec: PHOTO_CLIP_SEC,
-      // No end title card: requested duration is exact (30s = 30s).
-    });
-    narrationUrls.forEach((u) => u && window.setTimeout(() => URL.revokeObjectURL(u), 60000));
-    if ('error' in joined) {
-      setRvJoinFailed(true);
-      setRvStatus('Your video could not be finished in this browser — please try again.');
-      setRvBusy(false);
-      return;
-    }
-    if (rvJoinedUrl) URL.revokeObjectURL(rvJoinedUrl);
-    setRvJoinedUrl(URL.createObjectURL(joined.blob));
-    setRvJoinedExt(joined.extension);
-    setRvStatus('Your video is ready!');
-    setRvPct(100);
-    setRvBusy(false);
-    await clearResume(resume.key);
-    logGenerationJob({
-      type: 'animation',
-      title,
-      provider: 'Real Video Service',
-      status: 'completed',
-      summary: `${clipScenes.length} photo scenes · narrated · 16:9`,
-    });
-    pushToast({ type: 'success', title: 'Your film is ready!', description: 'Realistic scenes of your child with narration.' });
-  };
-
   // One-shot start: photo, idea and length arrive from the home page;
   // then the storyboard and the film are made with no more taps.
   useEffect(() => {
@@ -779,108 +568,81 @@ export const AnimationStudioPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingResume, scenes, charUploadUrl, rvBusy]);
 
-  const handleRealVideo = async () => {
+  // Film pipeline (Dec 2026 rebuild): identity profile -> shot plans ->
+  // continuity-linked clips -> speech with alignment -> captions ->
+  // timeline render -> automatic quality report. Finished clips are
+  // reused; `regenerate` redoes only the listed scenes.
+  const handleRealVideo = async (regenerate?: number[]) => {
     if (rvBusy || scenes.length === 0) return;
-    if (charUploadUrl) {
-      await handlePhotoFilm(charUploadUrl);
-      return;
-    }
-    const clipScenes = charUploadUrl ? scenes.slice(0, 1) : scenes.slice(0, Math.max(1, Math.round(parseDurationSec() / 8)));
+    const clipCount = Math.max(1, Math.min(scenes.length, Math.round(parseDurationSec() / PHOTO_CLIP_SEC)));
+    const clipScenes = scenes.slice(0, clipCount);
     rvCancelRef.current = false;
     setShowVideoAsk(false);
     setRvBusy(true);
-    setRvStatus('Generating your video…');
+    setRvStatus('Preparing your film…');
     setRvPct(0);
     setRvClipUrls([]);
-    setRvJoinedUrl(null);
     setRvJoinFailed(false);
-
-    const clipPrompt = (sc: AnimationScene) =>
-      `${artStyle} children's animation. ${heroPromptLine} ${sc.visualPrompt} The character says aloud: "${sc.dialogue}". ${sc.narration}`.slice(0, 1150);
-
-    // Reuse finished clips for this storyboard; generate only the rest.
-    const resume = await openResume('real', clipScenes);
-    const clipByIndex = new Map<number, string>();
-    clipScenes.forEach((_, i) => {
-      const u = savedUrl(resume.clips[i]);
-      if (u) clipByIndex.set(i, u);
-    });
-    const prevClipUrl = (before: number): string | null => {
-      for (let j = before - 1; j >= 0; j--) if (clipByIndex.has(j)) return clipByIndex.get(j)!;
-      return null;
-    };
-
-    for (let i = 0; i < clipScenes.length; i++) {
-      const sc = clipScenes[i];
-      setRvStatus('Generating your video…');
-      setRvPct(Math.round((i / clipScenes.length) * 100));
-      if (clipByIndex.has(i)) continue; // already paid for — reuse
-      // First frame: never a scene card (user rule, 10 Dec 2026).
-      // Scene 1 is text-to-video; later scenes continue from the
-      // previous clip's last frame only.
-      const prev = prevClipUrl(i);
-      const firstFrame = prev ? await extractLastFrame(prev, ratio) : null;
-      let clipUrl: string | null = null;
-      for (let attempt = 0; attempt < 3 && !clipUrl; attempt++) {
-        if (attempt > 0) await new Promise((r) => window.setTimeout(r, 4000 * attempt));
-        const submitted = await submitVideoClip({
-          prompt: repairPrompt(clipPrompt(sc), attempt),
-          duration: 8,
-          aspectRatio: ratio === '1:1' ? '1:1' : ratio,
-          withAudio: true,
-          firstFrameImage: firstFrame,
-        });
-        if ('error' in submitted) continue;
-        const waited = await waitForVideoClip(
-          submitted.jobId,
-          (pct) => setRvPct(Math.round(((i + pct / 100) / clipScenes.length) * 100)),
-          () => rvCancelRef.current
-        );
-        if ('error' in waited) continue;
-        clipUrl = waited.videoUrl;
-      }
-      if (!clipUrl) continue; // skip failed part, finish the rest
-      clipByIndex.set(i, clipUrl);
-      setRvClipUrls([...clipByIndex.values()]);
-      await saveClip(resume, i, clipUrl, clipPrompt(sc));
-    }
-
-    const urls = [...clipByIndex.entries()].sort((a, b) => a[0] - b[0]).map(([, u]) => u);
-    if (urls.length === 0) { setRvStatus('Your video could not be generated — please try again.'); setRvBusy(false); return; }
-    setRvStatus('Generating your video…');
-    setRvPct(98);
-    const joined = await joinVideoClips(urls, {
+    if (!regenerate) setQualityReport(null);
+    setSceneStates(Object.fromEntries(clipScenes.map((_, i) => [i, 'pending' as SceneState])));
+    const resume = await openResume(charUploadUrl ? 'photo' : 'real', clipScenes, charUploadUrl);
+    const result = await runFilm({
+      title,
+      tagline: childName.trim() ? `Starring ${childName.trim()}` : undefined,
+      storyPrompt: `${prompt} ${topic}`,
+      scenes: clipScenes.map((sc, i) => ({ index: i, visual: sc.visualPrompt, line: (sc.dialogue || sc.narration || '').trim() })),
+      profiles: heroProfile ? [heroProfile] : [],
+      photo: charUploadUrl,
       ratio,
       quality,
-      preferredFormat: dlFormat,
+      language: filmSettings.language,
+      styleId: filmSettings.styleId || undefined,
+      captionStyle: { enabled: filmSettings.captions, showSpeaker: filmSettings.showSpeaker },
+      storyTextEnabled: filmSettings.storyText,
+      verifyWithAsr: filmSettings.verifyAsr,
+      seed: 42,
+      resume,
+      regenerate,
+      onStatus: setRvStatus,
       onProgress: setRvPct,
+      onScene: (i, st, info) => {
+        setSceneStates((m) => ({ ...m, [i]: st }));
+        if (info?.continuity) setSceneContinuity((m) => ({ ...m, [i]: info.continuity }));
+      },
       isCancelled: () => rvCancelRef.current,
-      maxClipSec: 8,
     });
-    if ('error' in joined) {
-      setRvJoinFailed(true);
-      setRvStatus('Your video could not be finished in this browser — please try again.');
+    if ('error' in result) {
+      const cancelled = result.error === 'cancelled';
+      setRvStatus(cancelled ? 'Film cancelled — finished scenes are saved and will be reused.' : result.error);
+      setRvJoinFailed(!cancelled);
       setRvBusy(false);
-      pushToast({ type: 'info', title: 'Clips ready (join skipped)', description: joined.error });
+      if (!cancelled) pushToast({ type: 'error', title: 'Film not finished', description: result.error });
       return;
     }
     if (rvJoinedUrl) URL.revokeObjectURL(rvJoinedUrl);
-    const url = URL.createObjectURL(joined.blob);
-    setRvJoinedUrl(url);
-    setRvJoinedExt(joined.extension);
-    setRvStatus('Your video is ready!');
+    setRvJoinedUrl(URL.createObjectURL(result.blob));
+    setRvJoinedExt(result.extension);
+    setFilmPlans(result.plans);
+    setFilmCues(result.cues);
+    if (srtUrl) URL.revokeObjectURL(srtUrl);
+    setSrtUrl(URL.createObjectURL(new Blob([result.srt], { type: 'application/x-subrip' })));
+    setQualityReport(result.report);
+    setRvStatus(result.report.passedForPublish ? 'Your film is ready!' : 'Your film is ready — the quality report found items to review.');
     setRvPct(100);
     setRvBusy(false);
-    await clearResume(resume.key);
+    // Keep saved clips while scenes still fail, so "Fix" stays cheap.
+    if (result.report.failedScenes.length === 0) await clearResume(resume.key);
     logGenerationJob({
       type: 'animation',
       title,
       provider: 'Real Video Service',
       status: 'completed',
-      summary: `${clipScenes.length} clips joined · ${ratio} · ${artStyle}`,
+      summary: `${clipScenes.length} scenes · ${ratio} · quality ${result.report.overall ?? '—'}/100`,
     });
-    pushToast({ type: 'success', title: 'Real video ready!', description: 'One joined film with spoken dialogue.' });
+    pushToast({ type: 'success', title: 'Your film is ready!', description: `Quality score ${result.report.overall ?? '—'}/100.` });
   };
+
+  const handleRegenerateScene = (i: number) => { void handleRealVideo([i]); };
 
   const handleRandomIdea = () => {
     if (heroStyle) {
@@ -1172,7 +934,7 @@ export const AnimationStudioPage: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={handleRealVideo}
+                onClick={() => void handleRealVideo()}
                 disabled={rvBusy}
               >
                 <Video size={15} />
@@ -1290,7 +1052,7 @@ export const AnimationStudioPage: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={handleRealVideo}
+                onClick={() => void handleRealVideo()}
                 disabled={rvBusy || scenes.length === 0}
               >
                 <Video size={15} />
@@ -1326,6 +1088,24 @@ export const AnimationStudioPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          <FilmStudioPanel
+            settings={filmSettings}
+            onSettings={setFilmSettings}
+            lockStatus={lockStatus(heroProfile)}
+            heroName={heroProfile?.name || 'Hero'}
+            heroVoice={heroProfile?.voice || 'narrator'}
+            scenes={scenes.slice(0, Math.max(1, Math.min(scenes.length, Math.round(parseDurationSec() / PHOTO_CLIP_SEC)))).map((sc, i) => ({ index: i, title: sc.title }))}
+            sceneStates={sceneStates}
+            sceneContinuity={sceneContinuity}
+            plans={filmPlans}
+            report={qualityReport}
+            cues={filmCues}
+            srtUrl={srtUrl}
+            fileBase={title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'film'}
+            busy={rvBusy}
+            onRegenerate={handleRegenerateScene}
+          />
 
           {/* Timeline hidden: clips are backend-only (user, 10 Dec 2026) */}
           <div className="card" style={{ display: 'none' }}>
