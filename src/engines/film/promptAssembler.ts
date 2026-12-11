@@ -14,6 +14,12 @@ export const PROMPT_LIMIT = 1150;
 export const NO_TEXT_RULE =
   'No on-screen text, no subtitles, no captions, no letters, no signs with writing, no logos, no watermarks.';
 
+// Audit (11 Dec 2026 test film): the model added a superhero eye mask,
+// hiding the child's face, and drew the rescued children as small
+// copies of the hero. Both rules are now fixed parts of every prompt.
+export const FACE_RULE =
+  "Hero's face fully visible and uncovered: no mask, no eye mask, no helmet, no visor. Any other people have their own clearly different faces, hair and clothes — never copies of the hero.";
+
 export interface PromptPart {
   text: string;
   /** Lower = more important. Parts are cut from the highest number first. */
@@ -71,6 +77,7 @@ export function buildClipPrompt(input: {
   return assemble([
     { text: input.identityLock, priority: 0, fixed: true },
     { text: NO_TEXT_RULE, priority: 0, fixed: true },
+    { text: FACE_RULE, priority: 0, fixed: true },
     { text: stripDialogue(input.scene), priority: 1 },
     { text: input.continuity, priority: 2 },
     { text: input.shot, priority: 3 },
@@ -99,6 +106,7 @@ export function buildStillPrompt(input: {
     },
     { text: input.identity, priority: 0, fixed: true },
     { text: NO_TEXT_RULE, priority: 0, fixed: true },
+    { text: FACE_RULE, priority: 0, fixed: true },
     { text: stripDialogue(input.scene), priority: 1 },
     { text: input.continuity, priority: 2 },
     { text: input.shot, priority: 3 },

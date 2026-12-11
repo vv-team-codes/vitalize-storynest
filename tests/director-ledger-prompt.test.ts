@@ -86,3 +86,12 @@ describe('character identity profiles', () => {
     expect(detectGender('an old woman')).toBe('woman');
   });
 });
+
+describe('face visibility rule', () => {
+  it('every clip and still prompt forbids masks and hero look-alikes', async () => {
+    const { buildStillPrompt } = await import('../src/engines/film/promptAssembler');
+    const clip = buildClipPrompt({ styleLine: 's'.repeat(400), identityLock: '', continuity: 'c'.repeat(400), scene: 'x '.repeat(400), shot: 'wide', hasAudio: false });
+    const still = buildStillPrompt({ identity: 'id', continuity: 'c', scene: 'scene', shot: 'wide', hasPrevFrame: true });
+    for (const p of [clip, still]) { expect(p).toMatch(/no mask/); expect(p).toMatch(/never copies of the hero/); }
+  });
+});

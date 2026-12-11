@@ -6,7 +6,7 @@
 // an official logo or a real brand's character.
 
 export const HERO_COSTUME =
-  'an original superhero costume: royal-blue suit, bright red flowing cape, red boots, golden belt and a golden star emblem on the chest (no real brand logos or letters)';
+  'an original superhero costume: royal-blue suit, bright red flowing cape, red boots, golden belt and a golden star emblem on the chest (no real brand logos or letters); NO mask, NO eye mask, NO helmet — the face is fully uncovered';
 
 const HEROIC_WORDS = /super ?hero|rescue|save|saving|cape|fly|flying|powers?|hero/i;
 

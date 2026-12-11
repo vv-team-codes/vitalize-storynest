@@ -144,7 +144,7 @@ async function handleSubmit(req, res, key) {
     const lock = custom
       ? ' ' + custom
       : ' IDENTITY LOCK: exactly the same person as in the first frame for the whole clip — same face, hair, skin tone and age,' +
-        ' wearing the exact same outfit in the same colours; no new outfit, no new accessories. Continue seamlessly from the first frame with no cut and no new character.';
+        ' face fully uncovered (no mask, no helmet), wearing the exact same outfit in the same colours; no new outfit, no new accessories; other people never look like copies of the hero. Continue seamlessly from the first frame with no cut and no new character.';
     if (prompt.indexOf(lock.trim().slice(0, 60)) < 0) prompt = prompt.slice(0, 1200 - lock.length) + lock;
   }
   if (prompt.length + NO_TEXT_SUFFIX.length <= 1200 && !/no on-screen text/i.test(prompt)) prompt += NO_TEXT_SUFFIX;
