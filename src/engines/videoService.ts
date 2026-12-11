@@ -4,13 +4,42 @@
 // in this browser into one finished file. If the service is not
 // configured, out of credits, or busy, every call returns a clean
 // error state and the caller falls back to the built-in renderer.
-const VIDEO_SERVICE_URL = 'https://vitalize-storynest.vercel.app/api/generate-video-openrouter';
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
+const VIDEO_SERVICE_URL = `${API_BASE}/api/generate-video-openrouter`;
+
+export interface VideoCapabilities {
+  hasAudio: boolean;
+  durations: number[];
+  frameTypes: string[];
+}
+
+// Conservative defaults = the current model (first frame only, no audio).
+export const DEFAULT_CAPABILITIES: VideoCapabilities = { hasAudio: false, durations: [3, 5], frameTypes: ['first_frame'] };
+let capsCache: VideoCapabilities | null = null;
+
+/** What the configured video model can really do (served by our proxy). */
+export async function getVideoCapabilities(): Promise<VideoCapabilities> {
+  if (capsCache) return capsCache;
+  try {
+    const res = await fetch(`${VIDEO_SERVICE_URL}?action=capabilities`);
+    const d = res.ok ? await res.json() : null;
+    if (d && Array.isArray(d.durations)) {
+      capsCache = {
+        hasAudio: d.has_audio === true,
+        durations: d.durations.filter((n: unknown) => typeof n === 'number'),
+        frameTypes: Array.isArray(d.frame_types) ? d.frame_types : ['first_frame'],
+      };
+      return capsCache;
+    }
+  } catch { /* fall through */ }
+  return DEFAULT_CAPABILITIES;
+}
 
 export type VideoServiceError = 'not-configured' | 'limit' | 'unavailable' | 'paid-plan' | 'cancelled';
 
 export interface VideoClipRequest {
   prompt: string;
-  duration?: 3 | 4 | 5 | 6 | 8;
+  duration?: number;
   aspectRatio?: '16:9' | '9:16' | '1:1';
   withAudio?: boolean;
   firstFrameImage?: string | null;
@@ -20,6 +49,8 @@ export interface VideoClipRequest {
   // Fixed seed for every clip of one film (model supports seed):
   // same seed + same identity stills = far less face drift.
   seed?: number;
+  /** Structured per-character lock text (Character Identity Profile). */
+  characterLock?: string;
 }
 
 export async function submitVideoClip(
@@ -37,6 +68,7 @@ export async function submitVideoClip(
         ...(req.firstFrameImage ? { image: req.firstFrameImage } : {}),
         ...(req.identityLock ? { identity_lock: true } : {}),
         ...(typeof req.seed === 'number' ? { seed: req.seed } : {}),
+        ...(req.characterLock ? { character_lock: req.characterLock } : {}),
       }),
     });
     const data = await res.json().catch(() => null);

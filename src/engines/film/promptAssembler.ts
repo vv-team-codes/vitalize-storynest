@@ -1,0 +1,106 @@
+// Assembles provider prompts within the 1200-character service limit,
+// by priority, so the important parts are never the ones cut off.
+//
+// ROOT CAUSE this fixes (captions with spelling mistakes): clip prompts
+// used to contain the dialogue in quotes — `saying exactly: "..."` —
+// while the current video model has NO audio. Text-to-video models
+// render quoted text as garbled on-screen lettering, which looked like
+// misspelt captions. Dialogue is now NEVER put in a video prompt;
+// speech is produced by the narration service and captions are
+// rendered by our own engine from the approved script.
+
+export const PROMPT_LIMIT = 1150;
+
+export const NO_TEXT_RULE =
+  'No on-screen text, no subtitles, no captions, no letters, no signs with writing, no logos, no watermarks.';
+
+export interface PromptPart {
+  text: string;
+  /** Lower = more important. Parts are cut from the highest number first. */
+  priority: number;
+  /** Never shortened (identity lock, safety). */
+  fixed?: boolean;
+}
+
+const squash = (s: string) => (s || '').replace(/\s+/g, ' ').trim();
+
+/** Removes quoted speech and "says ..." clauses from a visual prompt. */
+export function stripDialogue(text: string): string {
+  return squash(
+    (text || '')
+      .replace(/(?:[“"])[^”"]{0,300}(?:[”"])/g, ' ')
+      .replace(/\b(?:says?|saying|said|shouts?|whispers?|speaks?(?: aloud)?)(?:\s+(?:exactly|aloud|clearly))?\s*:\s*[^.]*\.?/gi, ' ')
+      .replace(/with clear lip movement:?/gi, ' ')
+  );
+}
+
+function cutAtBoundary(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const slice = s.slice(0, max);
+  const stop = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('; '), slice.lastIndexOf(', '));
+  return (stop > max * 0.5 ? slice.slice(0, stop + 1) : slice).trim();
+}
+
+export function assemble(parts: PromptPart[], limit = PROMPT_LIMIT): string {
+  const items = parts.filter((p) => squash(p.text)).map((p) => ({ ...p, text: squash(p.text) }));
+  const total = () => items.reduce((n, p) => n + p.text.length + 1, 0);
+  // Shrink the least important flexible parts first.
+  const order = [...items].filter((p) => !p.fixed).sort((a, b) => b.priority - a.priority);
+  for (const p of order) {
+    const over = total() - limit;
+    if (over <= 0) break;
+    const target = Math.max(0, p.text.length - over);
+    p.text = target < 40 ? '' : cutAtBoundary(p.text, target);
+  }
+  const out = items
+    .sort((a, b) => a.priority - b.priority)
+    .map((p) => p.text)
+    .filter(Boolean)
+    .join(' ');
+  return out.length > limit ? cutAtBoundary(out, limit) : out;
+}
+
+export function buildClipPrompt(input: {
+  styleLine: string;
+  identityLock: string;
+  continuity: string;
+  scene: string;
+  shot: string;
+  hasAudio: boolean;
+}): string {
+  return assemble([
+    { text: input.identityLock, priority: 0, fixed: true },
+    { text: NO_TEXT_RULE, priority: 0, fixed: true },
+    { text: stripDialogue(input.scene), priority: 1 },
+    { text: input.continuity, priority: 2 },
+    { text: input.shot, priority: 3 },
+    { text: input.styleLine, priority: 4 },
+    {
+      text: input.hasAudio
+        ? 'Ambient sound and soft score only; characters do not speak in this clip (dialogue is added separately).'
+        : 'Natural, smooth, realistic motion; no morphing; face stays clearly visible.',
+      priority: 5,
+    },
+  ]);
+}
+
+export function buildStillPrompt(input: {
+  identity: string;
+  continuity: string;
+  scene: string;
+  shot: string;
+  hasPrevFrame: boolean;
+}): string {
+  return assemble([
+    {
+      text: `Photorealistic cinematic film still. The main character IS the exact person in reference image 1 (same face, skin tone, hair, age).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`,
+      priority: 0,
+      fixed: true,
+    },
+    { text: input.identity, priority: 0, fixed: true },
+    { text: NO_TEXT_RULE, priority: 0, fixed: true },
+    { text: stripDialogue(input.scene), priority: 1 },
+    { text: input.continuity, priority: 2 },
+    { text: input.shot, priority: 3 },
+  ]);
+}

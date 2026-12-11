@@ -26,7 +26,9 @@ export interface ResumeRecord {
   total: number;
   scenes: unknown[];
   clips: Record<number, SavedClip>;
-  narration: Record<number, { url: string; blob?: Blob }>;
+  narration: Record<number, { url: string; blob?: Blob; text?: string; words?: { text: string; start: number; end: number }[] | null }>;
+  /** Continuity ledger end frames per scene (data URLs), for resumed films. */
+  endFrames?: Record<number, string>;
   createdAt: number;
   updatedAt: number;
   complete?: boolean;
@@ -172,9 +174,14 @@ export async function saveClip(record: ResumeRecord, index: number, url: string,
   await saveResume(record);
 }
 
-export async function saveNarration(record: ResumeRecord, index: number, url: string): Promise<void> {
-  const blob = url.startsWith('blob:') ? await fetchBlob(url) : await fetchBlob(url);
-  record.narration[index] = { url, blob };
+export async function saveNarration(
+  record: ResumeRecord,
+  index: number,
+  url: string,
+  extra?: { blob?: Blob; text?: string; words?: { text: string; start: number; end: number }[] | null }
+): Promise<void> {
+  const blob = extra?.blob || (await fetchBlob(url));
+  record.narration[index] = { url, blob, text: extra?.text, words: extra?.words };
   await saveResume(record);
 }
 

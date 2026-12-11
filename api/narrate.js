@@ -40,7 +40,11 @@
 'use strict';
 
 const PROVIDER_URL = 'https://api.elevenlabs.io/v1/text-to-speech';
-const MODEL_ID = 'eleven_flash_v2_5';
+// Model is env-configurable. eleven_flash_v2_5 (default, low cost) and
+// eleven_multilingual_v2 (higher quality) both support Tamil; only the
+// v2.5 models accept language_code.
+const MODEL_ID = process.env.NARRATE_MODEL_ID || 'eleven_flash_v2_5';
+const MODEL_ACCEPTS_LANGUAGE = /_v2_5$/.test(MODEL_ID);
 const OUTPUT_FORMAT = 'mp3_44100_128';
 const KEY_ENV = 'ELEVENLABS_API_KEY';
 
@@ -52,14 +56,21 @@ const VOICES = {
   luna: 'cgSgspJ2msm6clMCkdW9', // Jessica — playful, bright, warm
   max: 'IKne3meq5aSn9XLyUdCD', // Charlie — deep, confident, energetic
   pip: 'yj30vwTGJxSHezdAGsv9', // Jessa — easygoing and effortless
+  // Tamil voices (IDs from the provider voice library, noted 28 Nov
+  // 2026 — verify they are added to the account's library before use).
+  ta_male: process.env.NARRATE_VOICE_TA_MALE || 'OP382u5y4MvFmE1mReFV', // Ashwin
+  ta_female: process.env.NARRATE_VOICE_TA_FEMALE || 'OUBMjq0LvBjb07bhwD3H', // Vanishree
 };
-// Alternate (not wired): Bella 'hpp4J3VqNfWAUOO0d1Us' — professional,
-// bright, warm. Future (not wired): Tamil voices Ashwin
-// 'OP382u5y4MvFmE1mReFV' and Vanishree 'OUBMjq0LvBjb07bhwD3H'.
+const LANGUAGES = { en: 'en', english: 'en', ta: 'ta', tamil: 'ta' };
+// Clarity-first delivery (audit: dialogue was hard to understand):
+// slightly higher stability = fewer artefacts, speaker boost on,
+// a little style for emotion. Same settings every line = the same
+// voice identity across the whole film.
+const VOICE_SETTINGS = { stability: 0.55, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true, speed: 0.97 };
 
 const MAX_TEXT_CHARS = 4000;
-const MONTHLY_CHAR_LIMIT = 18000; // ~9,000 credits at 0.5/char
-const PER_IP_DAY_CHAR_LIMIT = 4000;
+const MONTHLY_CHAR_LIMIT = Number(process.env.NARRATE_MONTHLY_CHAR_LIMIT) || 18000; // ~9,000 credits at 0.5/char
+const PER_IP_DAY_CHAR_LIMIT = Number(process.env.NARRATE_PER_IP_DAY_CHARS) || 4000;
 const PER_IP_MIN_GAP_MS = 2000;
 const UPSTREAM_TIMEOUT_MS = 60000;
 
@@ -95,46 +106,69 @@ function sendJson(res, status, obj) {
   res.status(status).json(obj);
 }
 
-async function callSpeech(key, voiceId, text) {
+async function callSpeechOnce(key, voiceId, text, opts) {
   const controller = new AbortController();
   const timer = setTimeout(function () { controller.abort(); }, UPSTREAM_TIMEOUT_MS);
+  const body = { text: text, model_id: MODEL_ID, voice_settings: VOICE_SETTINGS };
+  if (opts.language && MODEL_ACCEPTS_LANGUAGE) body.language_code = opts.language;
+  // Neighbouring lines keep intonation continuous between scenes.
+  if (opts.previousText) body.previous_text = opts.previousText;
+  if (opts.nextText) body.next_text = opts.nextText;
+  const path = opts.withTimestamps ? '/with-timestamps' : '';
   try {
     const upstream = await fetch(
-      PROVIDER_URL + '/' + encodeURIComponent(voiceId) + '?output_format=' + OUTPUT_FORMAT,
+      PROVIDER_URL + '/' + encodeURIComponent(voiceId) + path + '?output_format=' + OUTPUT_FORMAT,
       {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Accept: 'audio/mpeg',
+          Accept: opts.withTimestamps ? 'application/json' : 'audio/mpeg',
           'xi-api-key': key,
         },
-        body: JSON.stringify({
-          text: text,
-          model_id: MODEL_ID,
-          voice_settings: {
-            stability: 0.5,
-            similarity_boost: 0.75,
-            style: 0.0,
-            use_speaker_boost: true,
-          },
-        }),
+        body: JSON.stringify(body),
         signal: controller.signal,
       }
     );
     if (!upstream.ok) {
       console.error('narrate service upstream HTTP', upstream.status);
-      if (upstream.status === 402 || upstream.status === 429) return { error: 'limit' };
+      if (upstream.status === 402) return { error: 'limit' };
+      if (upstream.status === 429 || upstream.status >= 500) return { error: 'retry' };
       return { error: 'unavailable' };
+    }
+    if (opts.withTimestamps) {
+      const data = await upstream.json();
+      if (!data || typeof data.audio_base64 !== 'string' || !data.audio_base64) return { error: 'unavailable' };
+      const a = data.alignment || data.normalized_alignment || null;
+      const alignment = a && Array.isArray(a.characters)
+        ? { characters: a.characters, character_start_times_seconds: a.character_start_times_seconds, character_end_times_seconds: a.character_end_times_seconds }
+        : null;
+      return { json: { audio_base64: data.audio_base64, mime: 'audio/mpeg', alignment: alignment } };
     }
     const buf = Buffer.from(await upstream.arrayBuffer());
     if (buf.length === 0) return { error: 'unavailable' };
     return { audio: buf };
   } catch (e) {
     console.error('narrate service error', e && e.name ? e.name : 'unknown');
-    return { error: 'unavailable' };
+    return { error: 'retry' };
   } finally {
     clearTimeout(timer);
   }
+}
+
+// One retry with backoff for temporary failures (429/5xx/network).
+async function callSpeech(key, voiceId, text, opts) {
+  opts = opts || {};
+  let r = await callSpeechOnce(key, voiceId, text, opts);
+  if (r.error === 'retry') {
+    await new Promise(function (res) { setTimeout(res, 1200); });
+    r = await callSpeechOnce(key, voiceId, text, opts);
+  }
+  if (r.error === 'retry') return { error: 'unavailable' };
+  return r;
+}
+
+function cleanContext(v) {
+  return typeof v === 'string' ? v.trim().slice(0, 300) : '';
 }
 
 module.exports = async function handler(req, res) {
@@ -152,6 +186,9 @@ module.exports = async function handler(req, res) {
   const voice = body && typeof body.voice === 'string' ? body.voice.trim().toLowerCase() : 'narrator';
   if (!text || text.length > MAX_TEXT_CHARS) return sendJson(res, 400, { error: 'bad-request' });
   const voiceId = VOICES[voice] || VOICES.narrator;
+  const langRaw = body && typeof body.language === 'string' ? body.language.trim().toLowerCase() : '';
+  const language = LANGUAGES[langRaw] || '';
+  const withTimestamps = body && body.with_timestamps === true;
 
   resetIfNewPeriod();
   if (monthChars + text.length > MONTHLY_CHAR_LIMIT) return sendJson(res, 429, { error: 'limit' });
@@ -168,7 +205,18 @@ module.exports = async function handler(req, res) {
   entry.lastAt = Date.now();
   perIp.set(ip, entry);
 
-  const result = await callSpeech(key, voiceId, text);
+  const result = await callSpeech(key, voiceId, text, {
+    language: language,
+    withTimestamps: withTimestamps,
+    previousText: cleanContext(body.previous_text),
+    nextText: cleanContext(body.next_text),
+  });
+  if (result.json) {
+    monthChars += text.length;
+    entry.chars += text.length;
+    perIp.set(ip, entry);
+    return sendJson(res, 200, result.json);
+  }
   if (result.audio) {
     monthChars += text.length;
     entry.chars += text.length;
@@ -182,3 +230,5 @@ module.exports = async function handler(req, res) {
   if (result.error === 'limit') return sendJson(res, 429, { error: 'limit' });
   return sendJson(res, 502, { error: 'unavailable' });
 };
+
+module.exports._internals = { VOICES: VOICES, VOICE_SETTINGS: VOICE_SETTINGS, MODEL_ID: MODEL_ID };

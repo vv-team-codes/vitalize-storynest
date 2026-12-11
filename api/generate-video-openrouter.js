@@ -57,14 +57,22 @@ const PROVIDER_URL = 'https://openrouter.ai/api/v1/videos';
 // $0.01/s at 720p, 3 or 5 s clips, first frame only, no sound (the site
 // adds the narrator). For quality later: 'google/veo-3.1-fast' (1080p,
 // with sound, 4/6/8 s) — set MODEL_HAS_AUDIO and DURATIONS to match.
-const MODEL_ID = 'tbc/mischief-1';
-const MODEL_HAS_AUDIO = false;
+// Model + its REAL capabilities are env-configurable so a better model
+// can be switched on without code changes. Verify the values against
+// GET https://openrouter.ai/api/v1/videos/models before changing them —
+// never claim a capability the model does not have.
+const MODEL_ID = process.env.VIDEO_MODEL_ID || 'tbc/mischief-1';
+const MODEL_HAS_AUDIO = process.env.VIDEO_MODEL_HAS_AUDIO === 'true';
 const KEY_ENV = 'OPENROUTER_API_KEY';
-const GLOBAL_DAY_LIMIT = 80; // 8s clips; raised 5 Dec 2026 (user OK) for 90 s films
-const PER_IP_DAY_LIMIT = 24; // two 90 s films (11 clips each) per family per day
+const GLOBAL_DAY_LIMIT = Number(process.env.VIDEO_GLOBAL_DAY_LIMIT) || 80;
+const PER_IP_DAY_LIMIT = Number(process.env.VIDEO_PER_IP_DAY_LIMIT) || 24;
 const PER_IP_MIN_GAP_MS = 10000;
-const RESOLUTION = '720p';
-const DURATIONS = [3, 5];
+const RESOLUTION = process.env.VIDEO_RESOLUTION || '720p';
+const DURATIONS = (process.env.VIDEO_DURATIONS || '3,5').split(',').map(Number).filter(function (n) { return n > 0; });
+// Frame types the model accepts (mischief-1: first_frame only).
+const FRAME_TYPES = (process.env.VIDEO_FRAME_TYPES || 'first_frame').split(',').map(function (s) { return s.trim(); });
+const MAX_LOCK_CHARS = 520;
+const NO_TEXT_SUFFIX = ' No on-screen text, subtitles, letters or logos.';
 const ASPECTS = ['16:9', '9:16'];
 const MAX_IMAGE_CHARS = 3000000; // ~2.2 MB of image bytes as a data URL
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -123,24 +131,23 @@ async function handleSubmit(req, res, key) {
   if (!body) return send(res, 400, { error: 'bad-request' });
   let prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
   if (!prompt || prompt.length > 1200) return send(res, 400, { error: 'bad-request' });
-  // Identity lock (photo films, user rule 10 Dec 2026): the boy in the
-  // sent photo must stay the same to the very end — same face, and the
-  // EXACT same shirt/costume in the exact same colours, never changed
-  // to another shirt. Appended server-side on EVERY clip so no caller
-  // can forget it. The model takes a first frame only (no separate
-  // reference-image field), so the frontend chains clips by sending
-  // the previous clip's last frame as this clip's first frame; this
-  // lock text is what carries face + shirt across that chain.
+  // Identity lock: appended server-side so no caller can forget it.
+  // Audit fix: the old lock said "the same boy" for EVERY film (wrong
+  // for girls / adults). It is now gender-neutral, and the client may
+  // send a structured per-character lock (character_lock) built from
+  // the Character Identity Profile; it is length-limited and stripped
+  // of anything but plain text.
   if (body.identity_lock === true) {
-    const lock =
-      ' IDENTITY LOCK: exactly the same boy as in the first frame for the whole clip —' +
-      ' same face, same hair, same skin tone, same age. He wears the EXACT same shirt/costume' +
-      ' as in the first frame, in the exact same colours and design, from start to end.' +
-      ' Never change, recolour, redesign or replace his shirt or costume; no new outfit,' +
-      ' no different shirt, no colour shift, and never add a cape, emblem, logo, belt or any new colours/accessories. Continue seamlessly from the first frame' +
-      ' (the previous clip\'s final moment) with no cut, no scene reset and no new character.';
-    prompt = prompt.slice(0, 1200 - lock.length) + lock;
+    const custom = typeof body.character_lock === 'string'
+      ? body.character_lock.replace(/[\u0000-\u001f<>{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_LOCK_CHARS)
+      : '';
+    const lock = custom
+      ? ' ' + custom
+      : ' IDENTITY LOCK: exactly the same person as in the first frame for the whole clip — same face, hair, skin tone and age,' +
+        ' wearing the exact same outfit in the same colours; no new outfit, no new accessories. Continue seamlessly from the first frame with no cut and no new character.';
+    if (prompt.indexOf(lock.trim().slice(0, 60)) < 0) prompt = prompt.slice(0, 1200 - lock.length) + lock;
   }
+  if (prompt.length + NO_TEXT_SUFFIX.length <= 1200 && !/no on-screen text/i.test(prompt)) prompt += NO_TEXT_SUFFIX;
   const duration = DURATIONS.indexOf(body.duration) >= 0 ? body.duration : DURATIONS[DURATIONS.length - 1];
   const aspect = ASPECTS.indexOf(body.aspect_ratio) >= 0 ? body.aspect_ratio : '16:9';
   const withAudio = body.with_audio !== false;
@@ -186,10 +193,16 @@ async function handleSubmit(req, res, key) {
       },
     ];
   }
+  // Optional end keyframe — only sent when the configured model really
+  // supports last_frame (VIDEO_FRAME_TYPES). Otherwise ignored.
+  if (typeof body.last_image === 'string' && FRAME_TYPES.indexOf('last_frame') >= 0 && IMAGE_URL_RE.test(body.last_image) && body.last_image.length <= MAX_IMAGE_CHARS) {
+    payload.frame_images = (payload.frame_images || []).concat([{ type: 'image_url', image_url: { url: body.last_image }, frame_type: 'last_frame' }]);
+  }
   try {
+    let upstream;
+    for (let attempt = 0; attempt < 2; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(function () { controller.abort(); }, 60000);
-    let upstream;
     try {
       upstream = await fetch(PROVIDER_URL, {
         method: 'POST',
@@ -202,11 +215,20 @@ async function handleSubmit(req, res, key) {
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
+    } catch (err) {
+      if (attempt === 1) throw err;
+      upstream = null;
     } finally {
       clearTimeout(timer);
     }
-    if (!upstream.ok) {
-      console.error('video service submit HTTP', upstream.status);
+    // Retry once on temporary upstream failure (5xx / network).
+    if (upstream && upstream.status < 500) break;
+    if (attempt === 0) await new Promise(function (r) { setTimeout(r, 1500); });
+    }
+    if (!upstream || !upstream.ok) {
+      const st = upstream ? upstream.status : 502;
+      console.error('video service submit HTTP', st);
+      if (!upstream) return send(res, 502, { error: 'unavailable' });
       const mapped = upstreamErrorStatus(upstream.status);
       return send(res, mapped, { error: upstreamErrorName(upstream.status) });
     }
@@ -290,6 +312,11 @@ module.exports = async function handler(req, res) {
   if (req.method === 'GET') {
     const url = new URL(req.url || '', 'http://localhost');
     if (url.searchParams.get('action') === 'status') return handleStatus(req, res, key);
+    if (url.searchParams.get('action') === 'capabilities') {
+      // Lets the studio adapt (clip length, audio, keyframes) without
+      // revealing the provider or model name.
+      return send(res, 200, { has_audio: MODEL_HAS_AUDIO, durations: DURATIONS, aspects: ASPECTS, frame_types: FRAME_TYPES, max_prompt: 1200 });
+    }
     return send(res, 400, { error: 'bad-request' });
   }
   return send(res, 405, { error: 'bad-request' });
