@@ -70,6 +70,10 @@ const REFERENCE_MODELS = [
   { model: 'openai/gpt-image-2.6-flare', extra: { quality: 'medium', output_format: 'jpeg' } },
 ];
 const MAX_REFERENCE_CHARS = 1400000; // ~1 MB of base64 (site sends ~100 KB)
+// ChatGPT image model (OPENAI_API_KEY), first in line when its key is set.
+// Overridable in Vercel without a code change.
+const OPENAI_IMAGE_MODEL = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-flare';
+const OPENAI_IMAGE_QUALITY = process.env.OPENAI_IMAGE_QUALITY || 'medium';
 const NO_TEXT_SUFFIX = ', no text, no words, no letters, no title';
 const MAX_JOBS = 50; // finished pictures held in memory
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -170,11 +174,11 @@ async function handleSubmit(req, res, key) {
         headers: {},
         usesReference: true,
         payload: {
-          model: 'gpt-image-2.6-flare',
+          model: OPENAI_IMAGE_MODEL,
           prompt: prompt + NO_TEXT_SUFFIX,
           images: allRefs.map(function (r) { return { image_url: r }; }),
           size: size,
-          quality: 'medium',
+          quality: OPENAI_IMAGE_QUALITY,
           output_format: 'jpeg',
         },
       });
@@ -198,7 +202,7 @@ async function handleSubmit(req, res, key) {
       url: 'https://api.openai.com/v1/images/generations',
       key: process.env.OPENAI_API_KEY,
       headers: {},
-      payload: { model: 'gpt-image-2.6-flare', prompt: prompt + NO_TEXT_SUFFIX, size: size, quality: 'low' },
+      payload: { model: OPENAI_IMAGE_MODEL, prompt: prompt + NO_TEXT_SUFFIX, size: size, quality: 'low' },
     });
   }
   // Reference models sometimes fail on a busy moment (rate limit,

@@ -8,6 +8,14 @@ Redeploy after any change. Never put keys in client code.
 | `OPENROUTER_API_KEY` | `api/generate-video-openrouter.js`, `api/generate-image-openrouter.js` | Video clips + reference stills |
 | `ELEVENLABS_API_KEY` | `api/narrate.js`, `api/transcribe.js` | Voices (with timestamps) + caption verification |
 
+## ChatGPT API (career storybooks)
+| Variable | Default | Meaning |
+|---|---|---|
+| `OPENAI_API_KEY` | — | Required for career storybooks to be written and pictured by the ChatGPT API. Without it the book falls back to the other writers / OpenRouter pictures. |
+| `OPENAI_STORY_MODEL` | `gpt-6-luna` | Story writer model (`api/generate-story-groq.js`) |
+| `OPENAI_IMAGE_MODEL` | `gpt-image-2.6-flare` | Picture model, photo as reference (`api/generate-image-openrouter.js`) |
+| `OPENAI_IMAGE_QUALITY` | `medium` | `low` / `medium` / `high` (higher = better likeness, higher cost) |
+
 ## Video model (optional — defaults = current model)
 | Variable | Default | Meaning |
 |---|---|---|

@@ -19,6 +19,8 @@ export interface RemoteStoryPage {
 export interface RemoteStory {
   title: string;
   pages: RemoteStoryPage[];
+  /** 'chatgpt' when the ChatGPT API wrote it, 'fallback' for another writer. */
+  brain?: string;
 }
 
 export interface StoryBrainInput {
@@ -32,6 +34,14 @@ export interface StoryBrainInput {
   picture?: string;
   /** True when the hero is the child from an uploaded photo (no superhero names). */
   photoHero?: boolean;
+  /** Career template brief (Doctor, Police, Armed Forces, Teacher, Fashion Designer). */
+  career?: string;
+  /** Career outfit the child wears on every page. */
+  outfit?: string;
+  /** Audience region; 'US' asks for American settings and spelling. */
+  region?: 'US';
+  /** 'openai' = ChatGPT API writes first, other writers as fallback. */
+  prefer?: 'openai';
 }
 
 // What the picture service says about a dropped picture: what it
@@ -126,7 +136,8 @@ function validateRemoteStory(data: unknown, pageCount: number): RemoteStory | nu
     pages.push({ text, imagePrompt, videoPrompt, dialogue });
   }
   if (pages.length < 3) return null;
-  return { title, pages };
+  const brain = cleanStr(d.brain, 20) || undefined;
+  return { title, pages, ...(brain ? { brain } : {}) };
 }
 
 export async function fetchRemoteStory(input: StoryBrainInput): Promise<RemoteStory | null> {
@@ -148,11 +159,16 @@ export async function fetchRemoteStory(input: StoryBrainInput): Promise<RemoteSt
           hero: input.hero || 'Superman',
           character: [
             input.character || '',
-            input.photoHero
+            input.photoHero && input.outfit
+              ? `The hero is the real child from the uploaded photo, wearing ${input.outfit} on every page. Other characters stay unnamed or get simple everyday American first names.`
+              : input.photoHero
               ? 'The hero is the real child from the uploaded photo, as they are (no superhero costume). Other characters stay unnamed (a friend, a grandma, a puppy).'
               : 'Only named characters allowed: Superman, Spider-Man, Iron Man, Batman, and any name the user typed in the idea. Every other character stays unnamed (a friend, a grandma, a puppy).',
           ].filter(Boolean).join(' '),
           picture: input.picture || '',
+          ...(input.career ? { career: input.career } : {}),
+          ...(input.region ? { region: input.region } : {}),
+          ...(input.prefer ? { prefer: input.prefer } : {}),
         }),
         signal: controller.signal,
       });

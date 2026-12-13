@@ -70,6 +70,7 @@ import type { PictureDescription } from '../engines/storyBrain';
 import { buildPagePrompt, nameFromBible, REALISTIC_STYLE } from '../engines/likenessPrompt';
 import { HERO_COSTUME, superheroIdea } from '../engines/superhero';
 import { fillHeroText, findHeroStyle, type HeroStyle } from '../data/heroStories';
+import { fillCareerText, findCareer, type CareerTemplate } from '../data/careerTemplates';
 import { submitVideoClip, videoServiceErrorText, waitForVideoClip } from '../engines/videoService';
 import { useVoiceInput } from '../engines/voiceInput';
 import type {
@@ -172,6 +173,9 @@ export const BookStudioPage: React.FC = () => {
   // Hero picked on the home page, and whether to use its own story.
   const [heroStyle, setHeroStyle] = useState<HeroStyle | undefined>(undefined);
   const [usePresetStory, setUsePresetStory] = useState(false);
+  // Career storybook template (Doctor, Police, Armed Forces, Teacher,
+  // Fashion Designer) picked on the home page.
+  const [career, setCareer] = useState<CareerTemplate | undefined>(undefined);
 
   // Sample video from the dropped picture: the story service
   // describes the picture and writes the clip prompt, then the
@@ -286,8 +290,11 @@ export const BookStudioPage: React.FC = () => {
         setProjectId(`book-${Date.now()}`);
         const hs = findHeroStyle(templateSeed.heroStyleId);
         setHeroStyle(hs);
-        setUsePresetStory(!!(hs && templateSeed.presetStory));
-        if (hs && templateSeed.presetStory) setPagesCount(hs.story.pages.length);
+        const ct = findCareer(templateSeed.careerId);
+        setCareer(ct);
+        setUsePresetStory(!ct && !!(hs && templateSeed.presetStory));
+        if (ct) setPagesCount(ct.fallback.pages.length);
+        else if (hs && templateSeed.presetStory) setPagesCount(hs.story.pages.length);
         if (templateSeed.autoStart) setAutoGenerate(true);
       }
       const hero = HERO_CHARACTERS.find((h) => h.id === templateSeed.heroId);
@@ -367,6 +374,11 @@ export const BookStudioPage: React.FC = () => {
     // default hero's description would contradict it.
     const bible = pictureNotes?.character || (ideaImage ? '' : characterBibleLine(charDraft));
     const hasReference = !!ideaImage;
+    // Career storybook: the ChatGPT API writes a fresh story on the
+    // career theme for US families; the template's own story is the
+    // fallback if no writer answers.
+    const careerBook = hasReference ? career : undefined;
+    const careerName = hero === 'the child' ? '' : hero;
     // With a photo: a superhero storybook, realistic movie look, the child
     // in an original hero costume (user, 5 Dec 2026).
     const pagePrompt = (scene: string) =>
@@ -376,13 +388,44 @@ export const BookStudioPage: React.FC = () => {
         scene,
         name: hero,
         hasReference,
-        outfit: hasReference ? heroStyle?.costume || HERO_COSTUME : undefined,
+        outfit: hasReference ? (careerBook ? careerBook.outfit : heroStyle?.costume || HERO_COSTUME) : undefined,
         cinematic: hasReference && artStyle === REALISTIC_STYLE,
+        careerLook: careerBook ? careerBook.look : undefined,
       });
     // The hero's own hand-written story when no idea was typed.
     const preset = hasReference && usePresetStory && heroStyle ? heroStyle.story : null;
+    const careerRemote = careerBook && !manuscript.trim()
+      ? await fetchRemoteStory({
+          idea: idea.trim() || `A day as a ${careerBook.label.toLowerCase()} in America, starring ${careerName || 'the child'}.`,
+          ageGroup,
+          storyType: genre,
+          pages: pagesCount,
+          language,
+          hero,
+          character: bible,
+          picture: pictureNotes?.description || '',
+          photoHero: true,
+          outfit: careerBook.outfit,
+          career: fillCareerText(careerBook.brief, careerName || 'the child'),
+          region: 'US',
+          prefer: 'openai',
+        })
+      : null;
+    const careerFallback = careerBook && !manuscript.trim() && !careerRemote
+      ? {
+          title: fillCareerText(careerBook.fallback.title, careerName),
+          pages: careerBook.fallback.pages.map((p) => ({
+            text: fillCareerText(p.text, careerName),
+            imagePrompt: fillCareerText(p.scene, careerName || 'the child'),
+            videoPrompt: fillCareerText(p.motion, careerName || 'the child'),
+            dialogue: '',
+          })),
+        }
+      : null;
     const remote = manuscript.trim()
       ? null
+      : careerBook
+      ? careerRemote || careerFallback
       : preset
       ? {
           title: fillHeroText(preset.title, hero === 'the child' ? '' : hero),
@@ -431,7 +474,9 @@ export const BookStudioPage: React.FC = () => {
         };
       });
       nextTitle = remote.title;
-      usedProvider = 'Story Brain + Illustration Engine';
+      usedProvider = careerBook
+        ? `${careerBook.label} template · ${careerRemote?.brain === 'chatgpt' ? 'ChatGPT story' : careerRemote ? 'Story Brain' : 'built-in story'}`
+        : 'Story Brain + Illustration Engine';
     } else {
       generatedPages = generatePictureBookPages({
         idea,

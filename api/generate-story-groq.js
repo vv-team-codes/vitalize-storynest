@@ -84,7 +84,18 @@ const STORY_PROVIDERS = [
     headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
   },
   {
+    // ChatGPT API direct (OPENAI_API_KEY). Career storybooks ask for this
+    // brain first (prefer: 'openai'); see orderedStoryProviders().
+    // Newer OpenAI models take max_completion_tokens and no temperature.
     name: 'openai',
+    url: 'https://api.openai.com/v1/chat/completions',
+    model: process.env.OPENAI_STORY_MODEL || 'gpt-6-luna',
+    keyEnv: 'OPENAI_API_KEY',
+    headers: {},
+    openaiNative: true,
+  },
+  {
+    name: 'openai-legacy',
     url: 'https://api.openai.com/v1/chat/completions',
     model: 'gpt-4o-mini',
     keyEnv: 'OPENAI_API_KEY',
@@ -330,13 +341,21 @@ async function callChat(provider, messages, maxTokens, temperature, timeoutMs) {
     const upstream = await fetch(provider.url, {
       method: 'POST',
       headers: headers,
-      body: JSON.stringify({
-        model: provider.model,
-        messages: messages,
-        temperature: temperature,
-        max_tokens: maxTokens,
-        response_format: { type: 'json_object' },
-      }),
+      body: JSON.stringify(provider.openaiNative
+        ? {
+            model: provider.model,
+            messages: messages,
+            // Room for the model's own reasoning plus the story JSON.
+            max_completion_tokens: maxTokens * 3,
+            response_format: { type: 'json_object' },
+          }
+        : {
+            model: provider.model,
+            messages: messages,
+            temperature: temperature,
+            max_tokens: maxTokens,
+            response_format: { type: 'json_object' },
+          }),
       signal: controller.signal,
     });
     if (!upstream.ok) {
@@ -364,7 +383,18 @@ async function callChat(provider, messages, maxTokens, temperature, timeoutMs) {
 // Try the story providers in order until one returns a valid story.
 // Returns true when it has answered the request (success or final
 // error); the caller does nothing more after a true.
-async function handleStoryWithFallback(req, res, userPrompt, pageCount) {
+// prefer: 'openai' puts the ChatGPT API (OPENAI_API_KEY) first; the rest
+// of the chain stays behind it as fallback, so a missing key or an
+// outage never breaks the book.
+function orderedStoryProviders(prefer) {
+  if (prefer !== 'openai') return STORY_PROVIDERS;
+  const first = STORY_PROVIDERS.filter(function (p) { return p.keyEnv === 'OPENAI_API_KEY'; });
+  const rest = STORY_PROVIDERS.filter(function (p) { return p.keyEnv !== 'OPENAI_API_KEY'; });
+  return first.concat(rest);
+}
+
+async function handleStoryWithFallback(req, res, userPrompt, pageCount, prefer) {
+  const providers = orderedStoryProviders(prefer);
   const deadline = Date.now() + OVERALL_DEADLINE_MS;
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },
@@ -372,14 +402,15 @@ async function handleStoryWithFallback(req, res, userPrompt, pageCount) {
   ];
   let attempted = 0;
   let rateLimited = 0;
-  for (let i = 0; i < STORY_PROVIDERS.length; i++) {
+  for (let i = 0; i < providers.length; i++) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) break;
-    const provider = STORY_PROVIDERS[i];
+    const provider = providers[i];
     if (!process.env[provider.keyEnv]) continue;
     const result = await callChat(
       provider, messages, MAX_TOKENS, 0.8,
-      Math.min(PER_PROVIDER_TIMEOUT_MS, remaining)
+      // The ChatGPT writer thinks before it writes: give it longer.
+      Math.min(provider.openaiNative ? 40000 : PER_PROVIDER_TIMEOUT_MS, remaining)
     );
     if (!result.attempted) continue;
     attempted += 1;
@@ -391,6 +422,9 @@ async function handleStoryWithFallback(req, res, userPrompt, pageCount) {
       continue;
     }
     globalCount += 1;
+    // `brain` says which kind of writer answered (no model names), so
+    // the site can show whether the ChatGPT API wrote the book.
+    story.brain = provider.keyEnv === 'OPENAI_API_KEY' ? 'chatgpt' : 'fallback';
     return send(res, 200, story);
   }
   if (attempted === 0) return send(res, 503, { error: 'not-configured' });
@@ -509,6 +543,11 @@ module.exports = async function handler(req, res) {
   const language = cleanStr(body.language, 20) || 'English';
   const character = cleanStr(body.character, 1100) || '';
   const picture = cleanStr(body.picture, 600) || '';
+  // Career storybook template (Doctor, Police, Armed Forces, Teacher,
+  // Fashion Designer): the theme brief, written for US families.
+  const career = cleanStr(body.career, 1200) || '';
+  const region = body.region === 'US' ? 'US' : '';
+  const prefer = body.prefer === 'openai' ? 'openai' : '';
   let pageCount = parseInt(body.pages, 10);
   if (!Number.isFinite(pageCount)) pageCount = 6;
   pageCount = Math.max(4, Math.min(12, pageCount));
@@ -537,7 +576,10 @@ module.exports = async function handler(req, res) {
     'Pages: ' + pageCount + '.',
     character ? 'Character Bible — repeat this description verbatim at the start of every imagePrompt and videoPrompt, and keep this character identical on every page: ' + character : '',
     picture ? 'Picture description — the story must follow this picture: ' + picture : '',
+    career ? 'Career template — the whole book is built on this career theme; follow it closely: ' + career : '',
+    region === 'US' ? 'Audience: families in the United States. Use American English and US spelling, US settings, US place types and everyday US details (for example a US hospital, a hometown police department, an American elementary school). Keep it inclusive and respectful.' : '',
+    career ? 'The main character is a real child (the child in the uploaded photo) spending one day in this career as themselves (still a child, in a child-size version of the job), wearing the career outfit on every page. Every imagePrompt is a realistic, photographic scene in a real-looking place, never cartoonish.' : '',
   ].filter(function (s) { return !!s; }).join(' ');
 
-  return handleStoryWithFallback(req, res, userPrompt, pageCount);
+  return handleStoryWithFallback(req, res, userPrompt, pageCount, prefer);
 };

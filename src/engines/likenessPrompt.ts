@@ -50,6 +50,8 @@ export interface PagePromptInput {
   outfit?: string;
   /** Realistic movie-still look (superhero short films). */
   cinematic?: boolean;
+  /** Career storybooks: realistic photographic look in this setting (replaces the superhero-film look). */
+  careerLook?: string;
 }
 
 function squash(s: string): string {
@@ -116,7 +118,9 @@ export function buildPagePrompt(input: PagePromptInput): string {
     : squash(input.bible);
   const scene = stripBibleFromScene(squash(input.scene), bible);
 
-  const opener = input.cinematic
+  const opener = input.careerLook
+    ? `Photorealistic picture-book page that looks like a real photograph of the child: natural skin, eyes and hair detail, true-to-life proportions, soft natural light, shallow depth of field; not a cartoon, not an illustration. Setting: ${squash(input.careerLook)}.`
+    : input.cinematic
     ? 'Ultra-realistic cinematic movie still from a family superhero film: photorealistic, natural skin and hair detail, dramatic film lighting, shallow depth of field, widescreen.'
     : `Children's picture-book illustration, ${styleHint}.`;
 
@@ -129,7 +133,9 @@ export function buildPagePrompt(input: PagePromptInput): string {
       : `Main character ${name} IS the child in the reference photo: keep the exact face, eyes, skin tone, hair colour and style, age and outfit colours so the parent instantly recognises them; restyle as ${style}, new background.`
     : `Main character: ${name}, identical on every page.`;
 
-  const rules = input.cinematic
+  const rules = input.careerLook
+    ? 'Child clearly visible with a happy, confident face. Child-safe: no weapons, nothing scary. No text, letters, logos, insignia or watermarks.'
+    : input.cinematic
     ? 'Hero clearly visible with a brave, confident, happy face. Exciting but safe and kind, no injuries. No text, letters, logos or watermarks.'
     : 'Character clearly visible with a happy expressive face. Warm soft light, harmonious colours, clean composition, child-safe. No text or watermarks.';
 

@@ -1,9 +1,18 @@
 import React, { useState } from 'react';
-import { BookOpen, Film, Wand2 } from 'lucide-react';
+import { BookOpen, Film, GraduationCap, Medal, Scissors, Shield, Stethoscope, Wand2 } from 'lucide-react';
 import { useEkiddy } from '../../context/EkiddyContext';
 import { AGE_GROUPS } from '../../data/presets';
 import { HERO_IMAGES } from '../../data/heroImages';
 import { HERO_STYLES, type HeroStyle } from '../../data/heroStories';
+import { CAREER_TEMPLATES, type CareerId, type CareerTemplate } from '../../data/careerTemplates';
+
+const CAREER_ICONS: Record<CareerTemplate['icon'], typeof BookOpen> = {
+  stethoscope: Stethoscope,
+  shield: Shield,
+  medal: Medal,
+  'graduation-cap': GraduationCap,
+  scissors: Scissors,
+};
 import type { PictureDescription } from '../../engines/storyBrain';
 import type { AgeGroup } from '../../types/ekiddy';
 import { PictureIdeaDropZone, type DroppedPicture, type PictureIdeaStatus } from '../common/PictureIdeaDropZone';
@@ -33,6 +42,8 @@ export const StartBox: React.FC = () => {
   const [idea, setIdea] = useState('');
   const [childName, setChildName] = useState('');
   const [heroId, setHeroId] = useState<HeroStyle['id']>('superman');
+  // Storybooks are built on a career template (user, 13 Dec 2026).
+  const [careerId, setCareerId] = useState<CareerId>('doctor');
   const [age, setAge] = useState<AgeGroup>('4-6');
   const [length, setLength] = useState(30);
 
@@ -46,6 +57,7 @@ export const StartBox: React.FC = () => {
       // No idea typed: the chosen hero's own hand-written story is used.
       idea: idea.trim(),
       heroStyleId: heroId,
+      ...(mode === 'book' ? { careerId } : {}),
       presetStory: !idea.trim(),
       photo: picture,
       photoNotes: notes,
@@ -75,7 +87,9 @@ export const StartBox: React.FC = () => {
           Turn your child’s photo into a story
         </h2>
         <p style={{ color: 'var(--color-text-secondary)', margin: '0.25rem 0 0' }}>
-          One photo, one tap — a superhero storybook or short film starring your child.
+          {mode === 'book'
+            ? 'One photo, one tap — a realistic career storybook starring your child.'
+            : 'One photo, one tap — a superhero short film starring your child.'}
         </p>
       </div>
 
@@ -103,6 +117,42 @@ export const StartBox: React.FC = () => {
         }}
       />
 
+      {mode === 'book' && (
+        <div className="field-group">
+          <div className="field-label">2. Pick a career for your child’s storybook</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.5rem' }}>
+            {CAREER_TEMPLATES.map((c) => {
+              const active = c.id === careerId;
+              const Icon = CAREER_ICONS[c.icon];
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCareerId(c.id)}
+                  aria-pressed={active}
+                  className="card card-interactive"
+                  style={{
+                    padding: '0.6rem 0.45rem',
+                    textAlign: 'center',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 4,
+                    border: active ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
+                  }}
+                >
+                  <Icon size={28} color={active ? 'var(--color-primary)' : 'currentColor'} />
+                  <div style={{ fontWeight: 800 }}>{c.label}</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--color-text-secondary)' }}>{c.tagline}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {mode === 'animation' && (
       <div className="field-group">
         <div className="field-label">2. Pick your child’s hero</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.5rem' }}>
@@ -134,6 +184,7 @@ export const StartBox: React.FC = () => {
           })}
         </div>
       </div>
+      )}
 
       <div className="field-group">
         <label className="field-label" htmlFor="startName">
@@ -151,15 +202,22 @@ export const StartBox: React.FC = () => {
 
       <div className="field-group">
         <label className="field-label" htmlFor="startIdea">
-          4. Your own story idea (optional — leave empty for the hero’s story)
+          {mode === 'book'
+            ? '4. Add a twist to the story (optional)'
+            : '4. Your own story idea (optional — leave empty for the hero’s story)'}
         </label>
         <input
           id="startIdea"
           className="input"
           value={idea}
-          placeholder={notes?.idea || 'e.g. A day at the beach building the biggest sandcastle'}
+          placeholder={
+            mode === 'book'
+              ? 'e.g. It’s the first day on the job, and Grandma comes to visit'
+              : notes?.idea || 'e.g. A day at the beach building the biggest sandcastle'
+          }
           onChange={(e) => setIdea(e.target.value)}
         />
+        {mode === 'animation' && (
         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
           {IDEA_CHIPS.map((c) => (
             <button key={c.label} type="button" className="btn btn-ghost btn-sm" onClick={() => setIdea(c.idea)}>
@@ -167,6 +225,7 @@ export const StartBox: React.FC = () => {
             </button>
           ))}
         </div>
+        )}
       </div>
 
       <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>

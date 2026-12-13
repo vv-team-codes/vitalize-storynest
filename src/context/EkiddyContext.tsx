@@ -31,6 +31,8 @@ export interface StudioTemplateSeed {
   durationSec?: number;
   /** Hero style picked on the home page (see data/heroStories.ts). */
   heroStyleId?: string;
+  /** Career storybook template picked on the home page (see data/careerTemplates.ts). */
+  careerId?: string;
   /** Use that hero's hand-written story (no idea was typed). */
   presetStory?: boolean;
   /** The child's first name, used in the story and the end title. */
