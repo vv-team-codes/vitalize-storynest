@@ -77,15 +77,17 @@ const STORY_PROVIDERS = [
   {
     // Stronger writer first (5 Dec 2026): better cinematic shot lists for
     // superhero short films. Same OpenRouter key as pictures and video.
+    // Career storybooks use this ChatGPT model first (prefer: 'openai'),
+    // via the OpenRouter key (user, 14 Dec 2026).
     name: 'openrouter-sol',
     url: 'https://openrouter.ai/api/v1/chat/completions',
-    model: 'openai/gpt-6.1-sol',
+    model: process.env.OPENROUTER_STORY_MODEL || 'openai/gpt-6.1-sol',
     keyEnv: 'OPENROUTER_API_KEY',
     headers: { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' },
   },
   {
-    // ChatGPT API direct (OPENAI_API_KEY). Career storybooks ask for this
-    // brain first (prefer: 'openai'); see orderedStoryProviders().
+    // ChatGPT API direct (OPENAI_API_KEY) — optional; skipped when the
+    // key isn't set. Career books go through OpenRouter first.
     // Newer OpenAI models take max_completion_tokens and no temperature.
     name: 'openai',
     url: 'https://api.openai.com/v1/chat/completions',
@@ -383,14 +385,21 @@ async function callChat(provider, messages, maxTokens, temperature, timeoutMs) {
 // Try the story providers in order until one returns a valid story.
 // Returns true when it has answered the request (success or final
 // error); the caller does nothing more after a true.
-// prefer: 'openai' puts the ChatGPT API (OPENAI_API_KEY) first; the rest
-// of the chain stays behind it as fallback, so a missing key or an
-// outage never breaks the book.
+// ChatGPT (OpenAI) models, reached through the OpenRouter key or the
+// optional direct OpenAI key.
+function isChatGpt(p) {
+  return p.keyEnv === 'OPENAI_API_KEY' || (p.keyEnv === 'OPENROUTER_API_KEY' && p.model.indexOf('openai/') === 0);
+}
+// prefer: 'openai' puts the ChatGPT models on the OpenRouter key first
+// (user, 14 Dec 2026: "use openrouter API key for these story book
+// generation"), then the direct OpenAI key if set; the rest of the chain
+// stays behind as fallback, so an outage never breaks the book.
 function orderedStoryProviders(prefer) {
   if (prefer !== 'openai') return STORY_PROVIDERS;
-  const first = STORY_PROVIDERS.filter(function (p) { return p.keyEnv === 'OPENAI_API_KEY'; });
-  const rest = STORY_PROVIDERS.filter(function (p) { return p.keyEnv !== 'OPENAI_API_KEY'; });
-  return first.concat(rest);
+  const viaOpenRouter = STORY_PROVIDERS.filter(function (p) { return isChatGpt(p) && p.keyEnv === 'OPENROUTER_API_KEY'; });
+  const direct = STORY_PROVIDERS.filter(function (p) { return p.keyEnv === 'OPENAI_API_KEY'; });
+  const rest = STORY_PROVIDERS.filter(function (p) { return !isChatGpt(p); });
+  return viaOpenRouter.concat(direct, rest);
 }
 
 async function handleStoryWithFallback(req, res, userPrompt, pageCount, prefer) {
@@ -424,7 +433,7 @@ async function handleStoryWithFallback(req, res, userPrompt, pageCount, prefer) 
     globalCount += 1;
     // `brain` says which kind of writer answered (no model names), so
     // the site can show whether the ChatGPT API wrote the book.
-    story.brain = provider.keyEnv === 'OPENAI_API_KEY' ? 'chatgpt' : 'fallback';
+    story.brain = isChatGpt(provider) ? 'chatgpt' : 'fallback';
     return send(res, 200, story);
   }
   if (attempted === 0) return send(res, 503, { error: 'not-configured' });
