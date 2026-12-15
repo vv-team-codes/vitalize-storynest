@@ -4,6 +4,7 @@ import { DEFAULT_CHARACTER } from '../data/presets';
 import { firebaseAuth, PRIVATE_LOGIN_DOMAIN } from '../lib/firebase';
 import { hiddenRouteRedirect, isRouteHidden } from '../data/hiddenStudios';
 import { LOGIN_REQUIRED } from '../data/siteConfig';
+import { mergeProjects, normalizeOwner, projectStore, stampProjectOwner } from '../engines/projectStore';
 import type {
   AppNotification,
   AppSettings,
@@ -85,6 +86,21 @@ const DEFAULT_STATE: PersistedState = {
   },
 };
 
+// Projects saved by the old global-localStorage build, captured before
+// the provider's persistence effect rewrites the state blob. They are
+// migrated into the per-username IndexedDB store on first sign-in.
+const LEGACY_PROJECTS: EkiddyProject[] = (() => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Partial<PersistedState>) : null;
+    return Array.isArray(parsed?.projects)
+      ? parsed.projects.filter((pr) => pr && pr.id !== 'sample-book-lantern' && pr.id !== 'sample-book-pip')
+      : [];
+  } catch {
+    return [];
+  }
+})();
+
 function loadInitialState(): PersistedState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -94,7 +110,6 @@ function loadInitialState(): PersistedState {
     // on the site now. Drop the old seeded sample books/characters
     // from saved state (they re-seed in hero form); projects and
     // characters the user made themselves are untouched.
-    const OLD_SAMPLE_IDS = new Set(['sample-book-lantern', 'sample-book-pip']);
     const OLD_CHARACTER_IDS = new Set([
       'char-luna', 'sample-max', 'sample-lily', 'sample-pip',
       'sample-luna', 'sample-zara', 'sample-milo',
@@ -103,9 +118,9 @@ function loadInitialState(): PersistedState {
       ? parsed.characters.filter((c) => c && !OLD_CHARACTER_IDS.has(c.id))
       : [];
     return {
-      projects: Array.isArray(parsed.projects)
-        ? parsed.projects.filter((pr) => pr && !OLD_SAMPLE_IDS.has(pr.id))
-        : DEFAULT_STATE.projects,
+      // Loaded per logged-in username from IndexedDB (see below);
+      // legacy localStorage projects migrate on first sign-in.
+      projects: [],
       characters: keptCharacters.length > 0 ? keptCharacters : DEFAULT_STATE.characters,
       jobs: Array.isArray(parsed.jobs) ? parsed.jobs : DEFAULT_STATE.jobs,
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : DEFAULT_STATE.notifications,
@@ -174,7 +189,9 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // Projects live in IndexedDB per username; keeping image data
+      // URLs out of localStorage avoids silent quota save failures.
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, projects: [] }));
     } catch {
       // Ignore quota warnings gracefully
     }
@@ -183,6 +200,37 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.settings.theme);
   }, [state.settings.theme]);
+
+  // My Creations: load only the logged-in username's projects from
+  // IndexedDB; migrate any legacy global-localStorage projects to
+  // that username once. Signed out shows nothing.
+  const currentUsername = state.user.signedIn ? normalizeOwner(state.user.name) : '';
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentUsername) {
+      setState((prev) => (prev.projects.length ? { ...prev, projects: [] } : prev));
+      return;
+    }
+    void (async () => {
+      let migrated: EkiddyProject[] = [];
+      try {
+        if (LEGACY_PROJECTS.length > 0 && !localStorage.getItem('ekiddy_projects_migrated_v1')) {
+          migrated = LEGACY_PROJECTS.map((pr) => stampProjectOwner(pr, currentUsername));
+          for (const pr of migrated) await projectStore.save(currentUsername, pr);
+          localStorage.setItem('ekiddy_projects_migrated_v1', currentUsername);
+        }
+      } catch {
+        // Migration is best-effort; listing below still runs.
+      }
+      const saved = await projectStore.list(currentUsername).catch(() => [] as EkiddyProject[]);
+      if (!cancelled) {
+        setState((prev) => ({ ...prev, projects: mergeProjects(saved, migrated) }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUsername]);
 
   // Private username/password sign-in (Firebase Auth). Only the single
   // owner account is accepted; any other Firebase session, including an
@@ -291,7 +339,12 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const saveProject = (project: EkiddyProject) => {
+  const saveProject = (rawProject: EkiddyProject) => {
+    const owner = currentUsername || normalizeOwner(rawProject.ownerUsername);
+    const project = stampProjectOwner(rawProject, owner);
+    void projectStore.save(owner, project).catch(() => {
+      pushToast({ type: 'error', title: 'Could not save to My Creations', description: 'Browser storage is full or unavailable.' });
+    });
     setState((prev) => {
       const exists = prev.projects.some((p) => p.id === project.id);
       const updated = exists
@@ -300,7 +353,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const notif: AppNotification = {
         id: `notif-${Date.now()}`,
         title: exists ? 'Project updated' : 'Project saved',
-        message: `"${project.title}" was saved to My Projects.`,
+        message: `"${project.title}" was saved to My Creations.`,
         time: 'Just now',
         read: false,
         route: 'projects',
@@ -314,12 +367,13 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deleteProject = (id: string) => {
+    void projectStore.remove(id).catch(() => undefined);
     setState((prev) => ({
       ...prev,
       projects: prev.projects.filter((p) => p.id !== id),
     }));
     if (editingProjectId === id) setEditingProjectId(null);
-    pushToast({ type: 'info', title: 'Project removed', description: 'Removed from local storage.' });
+    pushToast({ type: 'info', title: 'Project removed', description: 'Removed from My Creations.' });
   };
 
   const duplicateProject = (id: string) => {
@@ -335,18 +389,23 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createdAt: now,
         updatedAt: now,
       };
+      void projectStore.save(currentUsername || normalizeOwner(copy.ownerUsername), copy).catch(() => undefined);
       return { ...prev, projects: [copy, ...prev.projects] };
     });
     pushToast({ type: 'success', title: 'Project duplicated' });
   };
 
   const toggleShareToLibrary = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      projects: prev.projects.map((p) =>
+    setState((prev) => {
+      const projects = prev.projects.map((p) =>
         p.id === id ? { ...p, sharedToLibrary: !p.sharedToLibrary, updatedAt: new Date().toISOString() } : p
-      ),
-    }));
+      );
+      const changed = projects.find((p) => p.id === id);
+      if (changed) {
+        void projectStore.save(currentUsername || normalizeOwner(changed.ownerUsername), changed).catch(() => undefined);
+      }
+      return { ...prev, projects };
+    });
     pushToast({ type: 'success', title: 'Library visibility updated' });
   };
 
@@ -422,6 +481,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
     setState((prev) => ({
       ...prev,
+      projects: [],
       user: {
         signedIn: false,
         name: 'Guest Creator',
@@ -431,7 +491,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       },
     }));
     setSignInModalOpen(true);
-    pushToast({ type: 'info', title: 'Signed out', description: 'Local projects remain safely stored in this browser.' });
+    pushToast({ type: 'info', title: 'Signed out', description: 'Your creations stay saved under your username in this browser.' });
   };
 
   const exportAllData = () => JSON.stringify(state, null, 2);
@@ -440,9 +500,17 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const parsed = JSON.parse(jsonText) as Partial<PersistedState>;
       if (!parsed || typeof parsed !== 'object') return false;
+      const imported = Array.isArray(parsed.projects)
+        ? parsed.projects.map((pr) => stampProjectOwner(pr, currentUsername || normalizeOwner(pr.ownerUsername)))
+        : null;
+      if (imported) {
+        for (const pr of imported) {
+          void projectStore.save(normalizeOwner(pr.ownerUsername), pr).catch(() => undefined);
+        }
+      }
       setState((prev) => ({
         ...prev,
-        projects: Array.isArray(parsed.projects) ? parsed.projects : prev.projects,
+        projects: imported ? mergeProjects(prev.projects, imported) : prev.projects,
         characters: Array.isArray(parsed.characters) ? parsed.characters : prev.characters,
         jobs: Array.isArray(parsed.jobs) ? parsed.jobs : prev.jobs,
         settings: parsed.settings ? { ...prev.settings, ...parsed.settings } : prev.settings,
@@ -456,6 +524,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deleteAllLocalData = () => {
+    if (currentUsername) void projectStore.clear(currentUsername).catch(() => undefined);
     localStorage.removeItem(STORAGE_KEY);
     setState(DEFAULT_STATE);
     setEditingProjectId(null);

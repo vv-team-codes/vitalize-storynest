@@ -4,6 +4,8 @@ import {
   DREAM_JOB_GROUPS,
   DREAM_STAGES,
   FEATURED_JOB_IDS,
+  dreamBookFileName,
+  dreamClosingLine,
   dreamStagePrompt,
   dreamStoryParagraph,
 } from '../src/data/dreamJobs';
@@ -48,5 +50,24 @@ describe('Dream Job Story Book data', () => {
     expect(prompt).toContain('same person as the reference photo');
     expect(prompt).toContain('age 27');
     expect(prompt).toContain('no watermark');
+  });
+
+  it('names the download "<child name> story book.pdf", sanitised but readable', () => {
+    expect(dreamBookFileName('Vijay')).toBe('Vijay story book.pdf');
+    expect(dreamBookFileName('Ajay')).toBe('Ajay story book.pdf');
+    expect(dreamBookFileName('  Mary   Ann ')).toBe('Mary Ann story book.pdf');
+    expect(dreamBookFileName('A/B\\C:D*E?F"G<H>I|J')).toBe('A B C D E F G H I J story book.pdf');
+    expect(dreamBookFileName('...')).toBe('Little Dreamer story book.pdf');
+    expect(dreamBookFileName('')).toBe('Little Dreamer story book.pdf');
+  });
+
+  it('closing line has correct spacing for every job', () => {
+    for (const job of DREAM_JOBS) {
+      const line = dreamClosingLine(job);
+      expect(line).toBe(`Every great ${job.title.toLowerCase()} was once a little dreamer.`);
+      expect(line).not.toMatch(/\s{2,}/);
+    }
+    const doctor = DREAM_JOBS.find((j) => j.id === 'doctor')!;
+    expect(dreamClosingLine(doctor)).toBe('Every great doctor was once a little dreamer.');
   });
 });

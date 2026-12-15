@@ -189,3 +189,27 @@ export function dreamBookSubtitle(job: DreamJob): string {
 export function dreamSlogan(job: DreamJob): string {
   return `A LITTLE DREAM TODAY.\nA LIFETIME OF ${job.motto} TOMORROW.`;
 }
+
+/** Closing-page line, shared by the reader and the PDF so spacing is identical. */
+export function dreamClosingLine(job: DreamJob): string {
+  return `Every great ${job.title.toLowerCase()} was once a little dreamer.`;
+}
+
+/**
+ * Download file name from the child's entered name, exactly as the user
+ * asked (15 Dec 2026): "Vijay" -> "Vijay story book.pdf".
+ * Only characters that are unsafe in a file name are removed; the name
+ * stays readable as entered.
+ */
+export function dreamBookFileName(childName: string): string {
+  const safe = childName
+    .replace(/[\\/:*?"<>|]/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^\.+/, '')
+    .trim()
+    .slice(0, 60)
+    .trim();
+  return `${safe || 'Little Dreamer'} story book.pdf`;
+}

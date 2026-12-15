@@ -18,6 +18,8 @@ import { ImageNotReady } from '../components/common/ImageProcessing';
 import { Modal } from '../components/common/Modal';
 import { useEkiddy } from '../context/EkiddyContext';
 import { downloadTextFile } from '../engines/mediaEngine';
+import { DREAM_JOBS, dreamBookFileName } from '../data/dreamJobs';
+import { buildDreamJobPdf } from '../engines/dreamJobPdf';
 import type { EkiddyProject, ProjectStatus, ProjectType } from '../types/ekiddy';
 
 type SectionTab = 'all' | 'recent' | 'draft' | 'completed';
@@ -57,6 +59,25 @@ export const ProjectsPage: React.FC = () => {
   }, [projects, query, typeFilter, sectionTab]);
 
   const countByStatus = (status: ProjectStatus) => projects.filter((p) => p.status === status).length;
+
+  const handleDownloadDreamPdf = async (p: EkiddyProject) => {
+    if (!p.dreamJob) return;
+    const job = DREAM_JOBS.find((j) => j.id === p.dreamJob?.jobId);
+    const images: string[] = Array(9).fill('');
+    for (const pg of p.pages || []) {
+      if (pg.pageNumber >= 1 && pg.pageNumber <= 9 && pg.illustrationSvgDataUrl) {
+        images[pg.pageNumber - 1] = pg.illustrationSvgDataUrl;
+      }
+    }
+    if (!job || images.some((img) => !img)) return;
+    const blob = await buildDreamJobPdf(job, p.dreamJob.childName, p.dreamJob.gender, images);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = dreamBookFileName(p.dreamJob.childName);
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
 
   const handleExportProject = (p: EkiddyProject) => {
     downloadTextFile(
@@ -152,7 +173,7 @@ export const ProjectsPage: React.FC = () => {
       {projects.length === 0 ? (
         <EmptyState
           title="No projects yet — create your first one"
-          description="Every story, picture book, animation, song, and comic you create appears here automatically."
+          description="Every story, dream job story book, animation, song, and comic you create is saved here under your username in this browser."
           action={
             <button type="button" className="btn btn-primary" onClick={() => navigate('book')}>
               <BookOpen size={17} />
@@ -327,6 +348,15 @@ export const ProjectsPage: React.FC = () => {
                       onClick={() => setReaderProject(proj)}
                     >
                       Read
+                    </button>
+                  )}
+                  {proj.dreamJob && proj.status === 'completed' && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => void handleDownloadDreamPdf(proj)}
+                    >
+                      PDF
                     </button>
                   )}
                 </div>

@@ -2,7 +2,6 @@ export type RouteId =
   | 'home'
   | 'story'
   | 'book'
-  | 'dream-job'
   | 'animation'
   | 'music'
   | 'comic'
@@ -131,6 +130,15 @@ export interface ComicPanel {
 
 export interface EkiddyProject {
   id: string;
+  /** Private username this creation belongs to (My Creations). */
+  ownerUsername?: string;
+  /** Dream Job Story Book metadata, for reopening/downloading. */
+  dreamJob?: {
+    jobId: string;
+    jobTitle: string;
+    childName: string;
+    gender: 'boy' | 'girl';
+  };
   type: ProjectType;
   title: string;
   idea: string;

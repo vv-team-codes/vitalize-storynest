@@ -14,6 +14,7 @@ import {
   DREAM_STAGES,
   dreamBookSubtitle,
   dreamBookTitle,
+  dreamClosingLine,
   dreamSlogan,
   dreamStoryParagraph,
   type DreamGender,
@@ -227,7 +228,7 @@ export async function buildDreamJobPdf(
       y -= 12 * MM;
     }
     p.centred(
-      `Every great ${job.title.toLowerCase()} was once a little dreamer.`,
+      dreamClosingLine(job),
       y - 8 * MM,
       'F3',
       12,

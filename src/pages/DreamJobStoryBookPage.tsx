@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, Download, Search, Sparkles, Upload, Wand2 } from 'lucide-react';
 import { useEkiddy } from '../context/EkiddyContext';
 import {
@@ -6,8 +6,10 @@ import {
   DREAM_JOB_GROUPS,
   DREAM_STAGES,
   FEATURED_JOB_IDS,
+  dreamBookFileName,
   dreamBookSubtitle,
   dreamBookTitle,
+  dreamClosingLine,
   dreamSlogan,
   dreamStagePrompt,
   dreamStoryParagraph,
@@ -15,6 +17,7 @@ import {
   type DreamJob,
 } from '../data/dreamJobs';
 import { buildDreamJobPdf } from '../engines/dreamJobPdf';
+import { buildDreamJobProject } from '../engines/dreamJobProject';
 import {
   downscaleDataUrl,
   downscaleImage,
@@ -24,24 +27,38 @@ import {
   type RealImageError,
 } from '../engines/realImage';
 
-// Dream Job Story Book (user, 15 Dec 2026): ONE new option added to
-// the site. Photo -> pick a dream job -> child's name -> 9 realistic
-// age-stage pictures with the photo's face carried through -> the
-// Little Dreamer storybook + PDF download. Nothing else on the site
-// changes; this page uses the same card/field/button design as the
-// other creation pages.
+// Dream Job Story Book (user, 15 Dec 2026): lives INSIDE the existing
+// Storybook page, below the kept reference-picture drop zone and
+// best-photo guide, in place of the old Batman/Starlight section.
+// Photo -> pick a dream job -> child's name -> 9 realistic age-stage
+// pictures with the photo's face carried through -> the Little
+// Dreamer storybook + PDF download.
 
 type StageState = 'waiting' | 'making' | 'done' | 'failed';
 
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
-export const DreamJobStoryBookPage: React.FC = () => {
-  const { pushToast } = useEkiddy();
-  const [photo, setPhoto] = useState<string>('');
-  const [jobId, setJobId] = useState<string>('doctor');
+export interface DreamJobStoryBookSectionProps {
+  /** Inside Storybook: step 1 is the reference-picture drop zone above. */
+  embedded?: boolean;
+  /** Photo from the Storybook page's reference-picture drop zone. */
+  externalPhoto?: string;
+  initialJobId?: string;
+  initialChildName?: string;
+}
+
+export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
+  embedded,
+  externalPhoto,
+  initialJobId,
+  initialChildName,
+}) => {
+  const { pushToast, saveProject, projects, editingProjectId } = useEkiddy();
+  const [photo, setPhoto] = useState<string>(externalPhoto || '');
+  const [jobId, setJobId] = useState<string>(initialJobId || 'doctor');
   const [search, setSearch] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [childName, setChildName] = useState('');
+  const [childName, setChildName] = useState(initialChildName || '');
   const [gender, setGender] = useState<DreamGender>('boy');
   const [images, setImages] = useState<(string | null)[]>(Array(9).fill(null));
   const [stageStates, setStageStates] = useState<StageState[]>(Array(9).fill('waiting'));
@@ -51,6 +68,55 @@ export const DreamJobStoryBookPage: React.FC = () => {
   const [downloading, setDownloading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef(false);
+  const projectIdRef = useRef<string>(`dream-job-${Date.now()}`);
+  const projectCreatedAtRef = useRef<string>(new Date().toISOString());
+  const loadedProjectRef = useRef<string>('');
+
+  // The Storybook page's reference picture is step 1: when it changes,
+  // this section follows it and any finished pages reset for the new face.
+  const externalPhotoRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (externalPhotoRef.current === externalPhoto) return;
+    externalPhotoRef.current = externalPhoto;
+    if (!externalPhoto && loadedProjectRef.current) return;
+    projectIdRef.current = `dream-job-${Date.now()}`;
+    projectCreatedAtRef.current = new Date().toISOString();
+    loadedProjectRef.current = '';
+    setPhoto(externalPhoto || '');
+    setImages(Array(9).fill(null));
+    setStageStates(Array(9).fill('waiting'));
+    setError('');
+    setPage(0);
+  }, [externalPhoto]);
+
+  // Reopen a saved Dream Job book from My Creations.
+  useEffect(() => {
+    if (!editingProjectId || loadedProjectRef.current === editingProjectId) return;
+    const saved = projects.find((pr) => pr.id === editingProjectId && pr.dreamJob);
+    if (!saved?.dreamJob) return;
+    loadedProjectRef.current = saved.id;
+    projectIdRef.current = saved.id;
+    projectCreatedAtRef.current = saved.createdAt;
+    setJobId(saved.dreamJob.jobId);
+    setChildName(saved.dreamJob.childName);
+    setGender(saved.dreamJob.gender);
+    if (saved.characterUploadDataUrl) setPhoto(saved.characterUploadDataUrl);
+    const imgs: (string | null)[] = Array(9).fill(null);
+    for (const pg of saved.pages || []) {
+      if (pg.pageNumber >= 1 && pg.pageNumber <= 9 && pg.illustrationSvgDataUrl) {
+        imgs[pg.pageNumber - 1] = pg.illustrationSvgDataUrl;
+      }
+    }
+    setImages(imgs);
+    setStageStates(imgs.map((img) => (img ? 'done' : 'waiting')));
+    setPage(0);
+  }, [editingProjectId, projects]);
+  useEffect(() => {
+    if (initialJobId) setJobId(initialJobId);
+  }, [initialJobId]);
+  useEffect(() => {
+    if (initialChildName) setChildName(initialChildName);
+  }, [initialChildName]);
 
   const job: DreamJob = useMemo(
     () => DREAM_JOBS.find((j) => j.id === jobId) || DREAM_JOBS[0],
@@ -77,6 +143,8 @@ export const DreamJobStoryBookPage: React.FC = () => {
     }
     try {
       const dataUrl = await downscaleImage(file);
+      projectIdRef.current = `dream-job-${Date.now()}`;
+      projectCreatedAtRef.current = new Date().toISOString();
       setPhoto(dataUrl);
       setImages(Array(9).fill(null));
       setStageStates(Array(9).fill('waiting'));
@@ -88,6 +156,8 @@ export const DreamJobStoryBookPage: React.FC = () => {
   };
 
   const chooseJob = (id: string) => {
+    projectIdRef.current = `dream-job-${Date.now()}`;
+    projectCreatedAtRef.current = new Date().toISOString();
     setJobId(id);
     setDropdownOpen(false);
     setSearch('');
@@ -125,6 +195,24 @@ export const DreamJobStoryBookPage: React.FC = () => {
     }
   };
 
+  // Save progress/completion to My Creations under the logged-in
+  // username (context stamps the owner and persists to IndexedDB).
+  const saveToCreations = (current: (string | null)[]) => {
+    if (!current.some(Boolean)) return;
+    saveProject(
+      buildDreamJobProject({
+        id: projectIdRef.current,
+        job,
+        childName,
+        gender,
+        photo,
+        images: current,
+        createdAt: projectCreatedAtRef.current,
+        updatedAt: new Date().toISOString(),
+      }),
+    );
+  };
+
   const generate = async () => {
     if (!photo) {
       pushToast({ type: 'info', title: 'Add a photo first', description: 'Upload one clear photo of the child.' });
@@ -147,6 +235,7 @@ export const DreamJobStoryBookPage: React.FC = () => {
         if (image) {
           current[i] = image;
           setImages([...current]);
+          saveToCreations(current);
           setStageStates((prev) => prev.map((s, k) => (k === i ? 'done' : s)));
           setPage(i + 1);
         } else {
@@ -157,7 +246,7 @@ export const DreamJobStoryBookPage: React.FC = () => {
       }
       if (current.every(Boolean)) {
         setPage(0);
-        pushToast({ type: 'success', title: 'Your dream job storybook is ready', description: 'Read it below or download the PDF.' });
+        pushToast({ type: 'success', title: 'Your dream job storybook is ready', description: 'Saved to My Creations. Read it below or download the PDF.' });
       }
     } finally {
       setMaking(false);
@@ -172,7 +261,7 @@ export const DreamJobStoryBookPage: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${dreamBookTitle(job).replace(/\s+/g, '-')}.pdf`;
+      a.download = dreamBookFileName(childName);
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 4000);
     } catch {
@@ -193,11 +282,12 @@ export const DreamJobStoryBookPage: React.FC = () => {
             Dream Job Story Book
           </h2>
           <p style={{ color: 'var(--color-text-secondary)', margin: '0.25rem 0 0' }}>
-            Enter your child’s photo, click the dream job, add the name — and watch the journey
+            {embedded ? 'Using the reference picture above, click the dream job, add the name — and watch the journey' : 'Enter your child’s photo, click the dream job, add the name — and watch the journey'}
             from Grade 3 to the dream come true, as a storybook PDF.
           </p>
         </div>
 
+        {!embedded && (
         <div className="field-group">
           <div className="field-label">1. Your child’s photo</div>
           <input
@@ -222,6 +312,7 @@ export const DreamJobStoryBookPage: React.FC = () => {
             <span className="field-hint">One clear face photo. The same face grows up through every page.</span>
           </div>
         </div>
+        )}
 
         <div className="field-group">
           <div className="field-label">2. Click the dream job</div>
@@ -463,7 +554,7 @@ const BookPage: React.FC<{
           <div style={{ color: '#c9932b', fontWeight: 700, fontSize: 'clamp(0.55rem, 1.6vw, 0.72rem)', letterSpacing: '0.18em' }}>
             A PERSONALISED DREAM STORYBOOK
           </div>
-          <h3 style={{ fontSize: 'clamp(1.35rem, 4.5vw, 2rem)', margin: '0.7rem 0 0.4rem', lineHeight: 1.2 }}>
+          <h3 style={{ color: '#fff', fontSize: 'clamp(1.35rem, 4.5vw, 2rem)', margin: '0.7rem 0 0.4rem', lineHeight: 1.2 }}>
             Little Dreamer to<br />{job.title}
           </h3>
           <p style={{ color: '#c9d4ea', margin: 0, fontSize: 'clamp(0.75rem, 2.2vw, 0.9rem)' }}>
@@ -480,10 +571,10 @@ const BookPage: React.FC<{
       <div style={{ ...frame, background: '#14264d', color: '#fff', textAlign: 'center', justifyContent: 'center', padding: '8%' }}>
         <div style={{ width: 84, height: 3, background: '#c9932b', margin: '0 auto 1.2rem' }} />
         {dreamSlogan(job).split('\n').map((line) => (
-          <div key={line} style={{ fontWeight: 700, fontSize: 'clamp(1rem, 3.6vw, 1.55rem)', lineHeight: 1.45 }}>{line}</div>
+          <div key={line} style={{ color: '#fff', fontWeight: 700, fontSize: 'clamp(1rem, 3.6vw, 1.55rem)', lineHeight: 1.45 }}>{line}</div>
         ))}
         <p style={{ color: '#c9d4ea', fontStyle: 'italic', marginTop: '1.2rem' }}>
-          Every great {job.title.toLowerCase()} was once a little dreamer.
+          {dreamClosingLine(job)}
         </p>
       </div>
     );
