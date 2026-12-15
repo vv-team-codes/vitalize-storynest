@@ -3,6 +3,7 @@ import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
 import type { PictureDescription } from '../engines/storyBrain';
 import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
+import { SuperheroStoryBookPage } from './SuperheroStoryBookPage';
 
 // Storybook page placement (user, 15 Dec 2026): keep the
 // drop-your-reference-picture option and the best-photo guide
@@ -29,6 +30,7 @@ export const BookStudioPage: React.FC = () => {
   const [ideaImageStatus, setIdeaImageStatus] = useState<'idle' | 'reading' | 'ready' | 'fallback'>('idle');
   const [initialJobId, setInitialJobId] = useState<string | undefined>(undefined);
   const [initialChildName, setInitialChildName] = useState<string | undefined>(undefined);
+  const [pictureNotesText, setPictureNotesText] = useState<string>('');
 
   // One-shot start from the home page: photo, child name and career
   // carry into the Dream Job section below. No auto-generation —
@@ -54,6 +56,7 @@ export const BookStudioPage: React.FC = () => {
 
   const handlePictureReady = (pic: { name: string; dataUrl: string }, notes: PictureDescription | null) => {
     setIdeaImage(pic);
+    setPictureNotesText(notes ? `${notes.description} ${notes.character}` : '');
     if (!notes) {
       setIdeaImageStatus('fallback');
       pushToast({
@@ -72,6 +75,7 @@ export const BookStudioPage: React.FC = () => {
   };
 
   const removeIdeaImage = () => {
+    setPictureNotesText('');
     setIdeaImage(null);
     setIdeaImageStatus('idle');
   };
@@ -95,14 +99,28 @@ export const BookStudioPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Superhero Adventure Story Book (user, 15 Dec 2026): Marvel,
+          DC and Occupations dropdowns; occupations reuse Dream Job. */}
+      <SuperheroStoryBookPage
+        externalPhoto={ideaImage?.dataUrl}
+        pictureNotesText={pictureNotesText}
+        initialChildName={initialChildName}
+        onOccupation={(jobId) => {
+          setInitialJobId(jobId);
+          document.getElementById('dream-job-story-book')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+      />
+
       {/* Dream Job Story Book — in place of the removed
           Batman/Starlight studio section below */}
+      <div id="dream-job-story-book">
       <DreamJobStoryBookPage
         embedded
         externalPhoto={ideaImage?.dataUrl}
         initialJobId={initialJobId}
         initialChildName={initialChildName}
       />
+      </div>
     </div>
   );
 };

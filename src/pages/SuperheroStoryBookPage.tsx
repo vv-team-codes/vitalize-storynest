@@ -1,0 +1,557 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, ChevronLeft, ChevronRight, Download, Sparkles, Wand2 } from 'lucide-react';
+import { useEkiddy } from '../context/EkiddyContext';
+import { DREAM_JOBS } from '../data/dreamJobs';
+import {
+  POWER_PATHS,
+  SUPERHEROES,
+  heroBookFileName,
+  heroBookTitle,
+  heroChapters,
+  heroDisplayName,
+  heroSafePrompt,
+  heroStagePrompt,
+  inferGenderFromText,
+  type HeroGender,
+  type PowerPath,
+  type Superhero,
+} from '../data/superheroes';
+import { buildSuperheroPdf } from '../engines/superheroPdf';
+import { buildSuperheroProject } from '../engines/superheroProject';
+import {
+  downscaleDataUrl,
+  realImageErrorText,
+  submitRealImage,
+  waitForRealImage,
+  type RealImageError,
+} from '../engines/realImage';
+
+// Superhero Adventure Story Book (user, 15 Dec 2026): inside the
+// Storybook page only. Three dropdowns — Marvel, DC, Occupations
+// (occupations reuse the Dream Job flow below). Any uploaded photo:
+// boy/girl recognised from the picture description when it says so,
+// manual Boy/Girl toggle always available; dropdown names adapt
+// (Iron Man -> Iron Girl, Superman -> Supergirl). Story in the
+// child's voice, three paragraphs a page, passport-size photo,
+// no blurred background, plain chest, no logo.
+
+type StageState = 'waiting' | 'making' | 'done' | 'failed';
+const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+const PAGES = 9;
+
+export interface SuperheroStoryBookSectionProps {
+  externalPhoto?: string;
+  /** Picture description text from the drop zone, for boy/girl recognition. */
+  pictureNotesText?: string;
+  initialChildName?: string;
+  /** Occupations dropdown reuses the Dream Job flow below. */
+  onOccupation?: (jobId: string) => void;
+}
+
+export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = ({
+  externalPhoto,
+  pictureNotesText,
+  initialChildName,
+  onOccupation,
+}) => {
+  const { pushToast, saveProject, projects, editingProjectId } = useEkiddy();
+  const [photo, setPhoto] = useState<string>(externalPhoto || '');
+  const [heroId, setHeroId] = useState<string>('iron');
+  const [childName, setChildName] = useState(initialChildName || '');
+  const [gender, setGender] = useState<HeroGender>('boy');
+  const [genderTouched, setGenderTouched] = useState(false);
+  const [powerPath, setPowerPath] = useState<PowerPath>('research');
+  const [images, setImages] = useState<(string | null)[]>(Array(PAGES).fill(null));
+  const [stageStates, setStageStates] = useState<StageState[]>(Array(PAGES).fill('waiting'));
+  const [making, setMaking] = useState(false);
+  const [error, setError] = useState('');
+  const [page, setPage] = useState(0); // 0 cover, 1-9 story, 10 closing
+  const [downloading, setDownloading] = useState(false);
+  const cancelRef = useRef(false);
+  const projectIdRef = useRef<string>(`superhero-${Date.now()}`);
+  const projectCreatedAtRef = useRef<string>(new Date().toISOString());
+  const loadedProjectRef = useRef<string>('');
+
+  const hero: Superhero = useMemo(
+    () => SUPERHEROES.find((h) => h.id === heroId) || SUPERHEROES[0],
+    [heroId],
+  );
+  const heroName = heroDisplayName(hero, gender);
+  const chapters = useMemo(() => heroChapters(powerPath), [powerPath]);
+  const doneCount = images.filter(Boolean).length;
+  const bookReady = doneCount === PAGES;
+
+  const resetBook = () => {
+    projectIdRef.current = `superhero-${Date.now()}`;
+    projectCreatedAtRef.current = new Date().toISOString();
+    setImages(Array(PAGES).fill(null));
+    setStageStates(Array(PAGES).fill('waiting'));
+    setError('');
+    setPage(0);
+  };
+
+  const externalPhotoRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (externalPhotoRef.current === externalPhoto) return;
+    externalPhotoRef.current = externalPhoto;
+    if (!externalPhoto && loadedProjectRef.current) return;
+    loadedProjectRef.current = '';
+    setPhoto(externalPhoto || '');
+    setGenderTouched(false);
+    resetBook();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalPhoto]);
+
+  // Boy/girl recognition attempt from the picture description;
+  // the manual toggle always wins once the user taps it.
+  useEffect(() => {
+    if (genderTouched || !pictureNotesText) return;
+    const inferred = inferGenderFromText(pictureNotesText);
+    if (inferred) setGender(inferred);
+  }, [pictureNotesText, genderTouched]);
+
+  useEffect(() => {
+    if (initialChildName) setChildName(initialChildName);
+  }, [initialChildName]);
+
+  // Reopen a saved superhero book from My Creations.
+  useEffect(() => {
+    if (!editingProjectId || loadedProjectRef.current === editingProjectId) return;
+    const saved = projects.find((pr) => pr.id === editingProjectId && pr.superhero);
+    if (!saved?.superhero) return;
+    loadedProjectRef.current = saved.id;
+    projectIdRef.current = saved.id;
+    projectCreatedAtRef.current = saved.createdAt;
+    setHeroId(saved.superhero.heroId);
+    setChildName(saved.superhero.childName);
+    setGender(saved.superhero.gender);
+    setGenderTouched(true);
+    setPowerPath(saved.superhero.powerPath);
+    if (saved.characterUploadDataUrl) setPhoto(saved.characterUploadDataUrl);
+    const imgs: (string | null)[] = Array(PAGES).fill(null);
+    for (const pg of saved.pages || []) {
+      if (pg.pageNumber >= 1 && pg.pageNumber <= PAGES && pg.illustrationSvgDataUrl) {
+        imgs[pg.pageNumber - 1] = pg.illustrationSvgDataUrl;
+      }
+    }
+    setImages(imgs);
+    setStageStates(imgs.map((img) => (img ? 'done' : 'waiting')));
+    setPage(0);
+  }, [editingProjectId, projects]);
+
+  const chooseHero = (id: string) => {
+    setHeroId(id);
+    resetBook();
+  };
+
+  const makeStage = async (index: number, current: (string | null)[]): Promise<string | null> => {
+    const extra = current[PAGES - 1] || current.find(Boolean) || undefined;
+    const attempt = async (prompt: string) => {
+      const submitted = await submitRealImage({
+        prompt,
+        aspectRatio: '3:4',
+        referenceImage: photo,
+        extraReferences: extra && extra !== photo ? [extra] : undefined,
+        requireReference: true,
+      });
+      if ('error' in submitted) return { error: submitted.error as RealImageError };
+      return waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
+    };
+    let result = await attempt(heroStagePrompt(hero, chapters[index], gender, index));
+    if ('error' in result && result.error !== 'cancelled') {
+      // Safe-prompt auto-retry: original costume wording, no hero name.
+      result = await attempt(heroSafePrompt(chapters[index], gender));
+    }
+    if ('error' in result) {
+      if (result.error !== 'cancelled') setError(realImageErrorText(result.error));
+      return null;
+    }
+    try {
+      return await downscaleDataUrl(result.image, 1024);
+    } catch {
+      return result.image;
+    }
+  };
+
+  const saveToCreations = (current: (string | null)[]) => {
+    if (!current.some(Boolean)) return;
+    saveProject(
+      buildSuperheroProject({
+        id: projectIdRef.current,
+        hero,
+        childName,
+        gender,
+        powerPath,
+        photo,
+        images: current,
+        createdAt: projectCreatedAtRef.current,
+        updatedAt: new Date().toISOString(),
+      }),
+    );
+  };
+
+  const generate = async () => {
+    if (!photo) {
+      pushToast({ type: 'info', title: 'Add a photo first', description: 'Drop one clear photo of the child above.' });
+      return;
+    }
+    if (!childName.trim()) {
+      pushToast({ type: 'info', title: 'Add the child’s name', description: 'The name goes into the storybook.' });
+      return;
+    }
+    cancelRef.current = false;
+    setMaking(true);
+    setError('');
+    const current = [...images];
+    try {
+      for (let i = 0; i < PAGES; i++) {
+        if (cancelRef.current) break;
+        if (current[i]) continue;
+        setStageStates((prev) => prev.map((s, k) => (k === i ? 'making' : s)));
+        const image = await makeStage(i, current);
+        if (image) {
+          current[i] = image;
+          setImages([...current]);
+          saveToCreations(current);
+          setStageStates((prev) => prev.map((s, k) => (k === i ? 'done' : s)));
+          setPage(i + 1);
+        } else {
+          setStageStates((prev) => prev.map((s, k) => (k === i ? 'failed' : s)));
+          break;
+        }
+        if (i < PAGES - 1) await sleep(3200);
+      }
+      if (current.every(Boolean)) {
+        setPage(0);
+        pushToast({ type: 'success', title: 'Your superhero storybook is ready', description: 'Saved to My Creations. Read it below or download the PDF.' });
+      }
+    } finally {
+      setMaking(false);
+    }
+  };
+
+  const downloadPdf = async () => {
+    if (!bookReady) return;
+    setDownloading(true);
+    try {
+      const blob = await buildSuperheroPdf(hero, childName.trim(), gender, powerPath, images as string[]);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = heroBookFileName(childName);
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch {
+      pushToast({ type: 'error', title: 'PDF could not be made', description: 'Please try the download again.' });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const heroDropdown = (universe: 'Marvel' | 'DC') => (
+    <div className="field-group" style={{ flex: '1 1 200px' }}>
+      <label className="field-label" htmlFor={`hero-${universe}`}>{universe} heroes</label>
+      <select
+        id={`hero-${universe}`}
+        className="select"
+        style={{ width: '100%' }}
+        value={hero.universe === universe ? heroId : ''}
+        onChange={(e) => { if (e.target.value) chooseHero(e.target.value); }}
+      >
+        <option value="">{`Choose a ${universe} hero…`}</option>
+        {SUPERHEROES.filter((h) => h.universe === universe).map((h) => (
+          <option key={h.id} value={h.id}>{heroDisplayName(h, gender)}</option>
+        ))}
+      </select>
+    </div>
+  );
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--section-gap)' }}>
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+        <div>
+          <h2 style={{ fontSize: 'clamp(1.25rem, 2vw, 1.7rem)', fontWeight: 800, margin: 0 }}>
+            Superhero Adventure Story Book
+          </h2>
+          <p style={{ color: 'var(--color-text-secondary)', margin: '0.25rem 0 0' }}>
+            Using the reference picture above, pick a hero, add the name — a problem comes,
+            your child thinks, finds the power, the suit gets ready, and everyone is saved.
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          {heroDropdown('Marvel')}
+          {heroDropdown('DC')}
+          <div className="field-group" style={{ flex: '1 1 200px' }}>
+            <label className="field-label" htmlFor="hero-occupations">Occupations</label>
+            <select
+              id="hero-occupations"
+              className="select"
+              style={{ width: '100%' }}
+              value=""
+              onChange={(e) => { if (e.target.value && onOccupation) onOccupation(e.target.value); }}
+            >
+              <option value="">Choose a dream job…</option>
+              {DREAM_JOBS.map((j) => (
+                <option key={j.id} value={j.id}>{j.title}</option>
+              ))}
+            </select>
+            <span className="field-hint">Occupations open the Dream Job Story Book below.</span>
+          </div>
+        </div>
+
+        <div className="field-group">
+          <div className="field-label">How does the power come?</div>
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+            {POWER_PATHS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`btn btn-sm ${powerPath === p.id ? 'btn-primary' : 'btn-outline'}`}
+                aria-pressed={powerPath === p.id}
+                title={p.hint}
+                onClick={() => { setPowerPath(p.id); resetBook(); }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div className="field-group" style={{ flex: '1 1 220px' }}>
+            <label className="field-label" htmlFor="heroChildName">Child’s name</label>
+            <input
+              id="heroChildName"
+              className="input"
+              value={childName}
+              maxLength={30}
+              placeholder="e.g. Diya"
+              onChange={(e) => setChildName(e.target.value)}
+            />
+          </div>
+          <div className="field-group">
+            <div className="field-label">Boy or girl</div>
+            <div style={{ display: 'flex', gap: '0.4rem' }}>
+              {(['boy', 'girl'] as HeroGender[]).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  className={`btn btn-sm ${gender === g ? 'btn-primary' : 'btn-outline'}`}
+                  aria-pressed={gender === g}
+                  onClick={() => { setGender(g); setGenderTouched(true); }}
+                >
+                  {g === 'boy' ? 'Boy' : 'Girl'}
+                </button>
+              ))}
+            </div>
+            <span className="field-hint">
+              {gender === 'girl' ? `Heroes adapt: Iron Girl, Supergirl, Batgirl…` : 'Heroes adapt for boys and girls.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => void generate()}
+            disabled={making}
+            style={{ marginLeft: 'auto' }}
+          >
+            <Wand2 size={17} />
+            {making
+              ? `Making page ${Math.min(doneCount + 1, PAGES)} of ${PAGES}…`
+              : doneCount > 0 && !bookReady
+                ? 'Continue my storybook'
+                : `Create ${heroName} storybook`}
+          </button>
+          {making && (
+            <button type="button" className="btn btn-outline" onClick={() => { cancelRef.current = true; }}>
+              Stop
+            </button>
+          )}
+        </div>
+
+        {(making || doneCount > 0) && (
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }} aria-label="Storybook progress">
+            {chapters.map((chapter, i) => (
+              <span
+                key={chapter.heading}
+                className={`badge ${stageStates[i] === 'done' ? 'badge-success' : stageStates[i] === 'failed' ? 'badge-coral' : 'badge-neutral'}`}
+              >
+                {stageStates[i] === 'making' ? 'Making… ' : ''}{chapter.heading} · Power {chapter.power}%
+              </span>
+            ))}
+          </div>
+        )}
+        {error && !making && (
+          <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">
+            {error} Finished pages are saved here — tap “Continue my storybook” to make only the missing pages.
+          </p>
+        )}
+      </section>
+
+      {doneCount > 0 && (
+        <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+            {['Cover', ...chapters.map((c) => c.heading), 'The End'].map((label, i) => (
+              <button
+                key={label}
+                type="button"
+                className={`btn btn-sm ${page === i ? 'btn-primary' : 'btn-outline'}`}
+                disabled={i >= 1 && i <= PAGES && !images[i - 1]}
+                onClick={() => setPage(i)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <HeroBookPage
+            hero={hero}
+            name={childName.trim()}
+            gender={gender}
+            powerPath={powerPath}
+            page={page}
+            images={images}
+          />
+
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+            <button type="button" className="btn btn-outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
+              <ChevronLeft size={17} /> Previous
+            </button>
+            <button type="button" className="btn btn-outline" disabled={page === PAGES + 1} onClick={() => setPage(page + 1)}>
+              Next <ChevronRight size={17} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-accent"
+              disabled={!bookReady || downloading}
+              onClick={() => void downloadPdf()}
+            >
+              <Download size={17} />
+              {downloading ? 'Making PDF…' : bookReady ? 'Download PDF book' : `Download PDF (${doneCount}/${PAGES} pages)`}
+            </button>
+          </div>
+          {!bookReady && (
+            <p className="field-hint" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <BookOpen size={15} /> The PDF unlocks when all {PAGES} pages are ready.
+              <Sparkles size={15} />
+            </p>
+          )}
+        </section>
+      )}
+    </div>
+  );
+};
+
+/** One A4 superhero storybook page: passport photo, three paragraphs. */
+const HeroBookPage: React.FC<{
+  hero: Superhero;
+  name: string;
+  gender: HeroGender;
+  powerPath: PowerPath;
+  page: number;
+  images: (string | null)[];
+}> = ({ hero, name, gender, powerPath, page, images }) => {
+  const heroName = heroDisplayName(hero, gender);
+  const chapters = heroChapters(powerPath);
+  const frame: React.CSSProperties = {
+    width: 'min(100%, 560px)',
+    aspectRatio: '210 / 297',
+    borderRadius: 6,
+    overflow: 'hidden',
+    boxShadow: 'var(--shadow-lg)',
+    fontFamily: 'Helvetica, Arial, sans-serif',
+    display: 'flex',
+    flexDirection: 'column',
+  };
+  const passport = (src: string | null, widthPct: string) => (
+    <div style={{
+      width: widthPct, flex: 'none', background: '#fff', padding: '2.2%',
+      border: '1px solid #e3d9c2', boxShadow: '0 2px 10px rgba(20,38,77,0.12)',
+    }}>
+      {src ? (
+        <img src={src} alt="" style={{ width: '100%', aspectRatio: '35 / 45', objectFit: 'contain', display: 'block', background: '#fbf6ea' }} />
+      ) : (
+        <div style={{ width: '100%', aspectRatio: '35 / 45', display: 'grid', placeItems: 'center', color: '#44506a', background: '#fbf6ea', textAlign: 'center', padding: '8%' }}>
+          This page is still being made…
+        </div>
+      )}
+    </div>
+  );
+
+  if (page === 0) {
+    return (
+      <div style={{ ...frame, background: '#14264d', color: '#fff', textAlign: 'center', alignItems: 'center', padding: '7% 8%' }}>
+        {passport(images[PAGES - 1], '46%')}
+        <div style={{ color: '#c9932b', fontWeight: 700, fontSize: 'clamp(0.55rem, 1.6vw, 0.72rem)', letterSpacing: '0.18em', marginTop: '6%' }}>
+          A SUPERHERO ADVENTURE
+        </div>
+        <h3 style={{ color: '#fff', fontSize: 'clamp(1.35rem, 4.5vw, 2rem)', margin: '0.7rem 0 0.4rem', lineHeight: 1.2 }}>
+          {heroBookTitle(name, heroName)}
+        </h3>
+        <p style={{ color: '#c9d4ea', fontStyle: 'italic', margin: 0 }}>
+          A problem. A promise. A hero is born.
+        </p>
+        <div style={{ width: 84, height: 3, background: '#c9932b', margin: '1rem auto 0' }} />
+      </div>
+    );
+  }
+
+  if (page === PAGES + 1) {
+    return (
+      <div style={{ ...frame, background: '#14264d', color: '#fff', textAlign: 'center', justifyContent: 'center', padding: '8%' }}>
+        <div style={{ width: 84, height: 3, background: '#c9932b', margin: '0 auto 1.2rem' }} />
+        {['Every hero was once', 'a child with a question.'].map((line) => (
+          <div key={line} style={{ color: '#fff', fontWeight: 700, fontSize: 'clamp(1rem, 3.6vw, 1.55rem)', lineHeight: 1.45 }}>{line}</div>
+        ))}
+        <p style={{ color: '#c9d4ea', fontStyle: 'italic', marginTop: '1.2rem' }}>
+          The End — {heroBookTitle(name, heroName)}
+        </p>
+      </div>
+    );
+  }
+
+  const i = page - 1;
+  const chapter = chapters[i];
+  const paragraphs = chapter.paragraphs(name || 'Little Hero', heroName, gender);
+  const textBlock = (
+    <div style={{ flex: '1 1 auto', minWidth: 0 }}>
+      {paragraphs.map((para, k) => (
+        <p key={k} style={{ color: '#44506a', fontSize: 'clamp(0.72rem, 2.1vw, 0.88rem)', lineHeight: 1.55, margin: k === 0 ? 0 : '0.7rem 0 0', textAlign: 'justify' }}>
+          {para}
+        </p>
+      ))}
+    </div>
+  );
+
+  return (
+    <div style={{ ...frame, background: '#fbf6ea', padding: '7% 7.5% 6%' }}>
+      <div style={{ color: '#c9932b', fontWeight: 700, fontSize: 'clamp(0.58rem, 1.7vw, 0.72rem)', letterSpacing: '0.04em' }}>
+        PAGE {i + 1} • AGE {chapter.age} • POWER {chapter.power}% • {chapter.suitStatus.toUpperCase()}
+      </div>
+      <h3 style={{ color: '#14264d', fontSize: 'clamp(1.15rem, 3.8vw, 1.7rem)', margin: '0.35rem 0 0.5rem' }}>
+        {chapter.heading}
+      </h3>
+      <div style={{ height: 6, borderRadius: 999, background: '#eadfc4', overflow: 'hidden', marginBottom: '4%' }} aria-label={`Power level ${chapter.power} percent`}>
+        <div style={{ width: `${chapter.power}%`, height: '100%', background: '#c9932b' }} />
+      </div>
+      {chapter.placement === 'centre' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4%' }}>
+          {passport(images[i], '42%')}
+          {textBlock}
+        </div>
+      ) : (
+        <div style={{
+          display: 'flex', gap: '5%', alignItems: 'flex-start',
+          flexDirection: chapter.placement === 'right' ? 'row-reverse' : 'row',
+        }}>
+          {passport(images[i], '38%')}
+          {textBlock}
+        </div>
+      )}
+      <div style={{ marginTop: 'auto', textAlign: 'center', color: '#8a94ab', fontSize: '0.7rem' }}>
+        {heroBookTitle(name, heroName)} • Page {i + 1} of {PAGES}
+      </div>
+    </div>
+  );
+};

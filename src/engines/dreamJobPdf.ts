@@ -21,23 +21,23 @@ import {
   type DreamJob,
 } from '../data/dreamJobs';
 
-const PAGE_W = 595.28; // A4 points
-const PAGE_H = 841.89;
-const MM = 2.83465;
-const NAVY = '0.078 0.149 0.302'; // #14264d
-const GOLD = '0.788 0.576 0.169'; // #c9932b
-const LIGHT = '0.957 0.969 0.988'; // #f4f7fc
-const GREY = '0.267 0.314 0.416'; // #44506a
-const SUB = '0.788 0.831 0.918'; // #c9d4ea
-const FOOT = '0.541 0.580 0.671'; // #8a94ab
+export const PAGE_W = 595.28; // A4 points
+export const PAGE_H = 841.89;
+export const MM = 2.83465;
+export const NAVY = '0.078 0.149 0.302'; // #14264d
+export const GOLD = '0.788 0.576 0.169'; // #c9932b
+export const LIGHT = '0.957 0.969 0.988'; // #f4f7fc
+export const GREY = '0.267 0.314 0.416'; // #44506a
+export const SUB = '0.788 0.831 0.918'; // #c9d4ea
+export const FOOT = '0.541 0.580 0.671'; // #8a94ab
 
-interface JpegImage {
+export interface JpegImage {
   bytes: Uint8Array;
   width: number;
   height: number;
 }
 
-async function toJpeg(dataUrl: string): Promise<JpegImage> {
+export async function toJpeg(dataUrl: string): Promise<JpegImage> {
   const img = new Image();
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
@@ -80,14 +80,14 @@ const HELV_WIDTHS: Record<string, number> = {
   '}': 334, '~': 584,
 };
 
-function textWidth(text: string, size: number, bold = false): number {
+export function textWidth(text: string, size: number, bold = false): number {
   let units = 0;
   for (const ch of text) units += HELV_WIDTHS[ch] ?? 556;
   // Helvetica-Bold runs slightly wider than regular.
   return (units / 1000) * size * (bold ? 1.03 : 1);
 }
 
-function wrapText(text: string, size: number, maxWidth: number): string[] {
+export function wrapText(text: string, size: number, maxWidth: number): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let cur = '';
@@ -113,7 +113,7 @@ function pdfEscape(text: string): string {
 
 type FontKey = 'F1' | 'F2' | 'F3'; // Helvetica, Helvetica-Bold, Helvetica-Oblique
 
-class PageBuilder {
+export class PageBuilder {
   ops: string[] = [];
   constructor(private imageNames: string[]) {}
 
@@ -240,7 +240,7 @@ export async function buildDreamJobPdf(
   return assemblePdf(pages, images, imageNames, dreamBookTitle(job));
 }
 
-function assemblePdf(
+export function assemblePdf(
   pageContents: string[],
   images: JpegImage[],
   imageNames: string[],

@@ -139,6 +139,14 @@ export interface EkiddyProject {
     childName: string;
     gender: 'boy' | 'girl';
   };
+  superhero?: {
+    heroId: string;
+    heroName: string;
+    universe: 'Marvel' | 'DC';
+    childName: string;
+    gender: 'boy' | 'girl';
+    powerPath: 'research' | 'kind-heart' | 'forest-fruit';
+  };
   type: ProjectType;
   title: string;
   idea: string;
