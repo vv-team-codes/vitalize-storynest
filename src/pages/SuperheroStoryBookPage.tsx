@@ -57,7 +57,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
 }) => {
   const { pushToast, saveProject, projects, editingProjectId } = useEkiddy();
   const [photo, setPhoto] = useState<string>(externalPhoto || '');
-  const [heroId, setHeroId] = useState<string>('iron');
+  // Nothing is auto-selected on arrival (user bug report, 15 Dec 2026:
+  // Marvel showed Iron Man pre-chosen). The user picks one dropdown;
+  // picking Marvel, DC or an Occupation clears the other two.
+  const [heroId, setHeroId] = useState<string>('');
   const [childName, setChildName] = useState(initialChildName || '');
   const [gender, setGender] = useState<HeroGender>('boy');
   const [genderTouched, setGenderTouched] = useState(false);
@@ -65,8 +68,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   // ONE storybook generation option (user, 15 Dec 2026): Marvel / DC /
   // Occupations in a single section; occupation runs the dream-job
   // flow inside this same section, no separate Dream Job option.
-  const [mode, setMode] = useState<'hero' | 'occupation'>(initialJobId ? 'occupation' : 'hero');
-  const [occupationJobId, setOccupationJobId] = useState<string>(initialJobId || 'doctor');
+  const [mode, setMode] = useState<'none' | 'hero' | 'occupation'>(initialJobId ? 'occupation' : 'none');
+  const [occupationJobId, setOccupationJobId] = useState<string>(initialJobId || '');
   const [images, setImages] = useState<(string | null)[]>(Array(PAGES).fill(null));
   const [stageStates, setStageStates] = useState<StageState[]>(Array(PAGES).fill('waiting'));
   const [making, setMaking] = useState(false);
@@ -78,11 +81,11 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const projectCreatedAtRef = useRef<string>(new Date().toISOString());
   const loadedProjectRef = useRef<string>('');
 
-  const hero: Superhero = useMemo(
-    () => SUPERHEROES.find((h) => h.id === heroId) || SUPERHEROES[0],
+  const hero: Superhero | null = useMemo(
+    () => SUPERHEROES.find((h) => h.id === heroId) || null,
     [heroId],
   );
-  const heroName = heroDisplayName(hero, gender);
+  const heroName = hero ? heroDisplayName(hero, gender) : '';
   const chapters = useMemo(() => heroChapters(powerPath), [powerPath]);
   const doneCount = images.filter(Boolean).length;
   const bookReady = doneCount === PAGES;
@@ -121,13 +124,19 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   }, [initialChildName]);
 
   useEffect(() => {
-    if (initialJobId) { setOccupationJobId(initialJobId); setMode('occupation'); }
+    if (initialJobId) { setHeroId(''); setOccupationJobId(initialJobId); setMode('occupation'); }
   }, [initialJobId]);
 
-  // Reopening a saved dream-job book shows the occupation flow here.
+  // Reopening a saved dream-job book shows the occupation flow here,
+  // with Marvel/DC cleared.
   useEffect(() => {
     if (!editingProjectId) return;
-    if (projects.some((pr) => pr.id === editingProjectId && pr.dreamJob)) setMode('occupation');
+    const saved = projects.find((pr) => pr.id === editingProjectId && pr.dreamJob);
+    if (saved?.dreamJob) {
+      setHeroId('');
+      setOccupationJobId(saved.dreamJob.jobId);
+      setMode('occupation');
+    }
   }, [editingProjectId, projects]);
 
   // Reopen a saved superhero book from My Creations.
@@ -138,6 +147,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     loadedProjectRef.current = saved.id;
     projectIdRef.current = saved.id;
     projectCreatedAtRef.current = saved.createdAt;
+    setOccupationJobId('');
+    setMode('hero');
     setHeroId(saved.superhero.heroId);
     setChildName(saved.superhero.childName);
     setGender(saved.superhero.gender);
@@ -156,12 +167,24 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   }, [editingProjectId, projects]);
 
   const chooseHero = (id: string) => {
+    // Marvel choice clears DC (same heroId state, other universe) and
+    // Occupations; DC choice clears Marvel and Occupations.
+    setOccupationJobId('');
     setMode('hero');
     setHeroId(id);
     resetBook();
   };
 
+  const chooseOccupation = (id: string) => {
+    // Occupation choice clears Marvel and DC.
+    setHeroId('');
+    setOccupationJobId(id);
+    setMode('occupation');
+    resetBook();
+  };
+
   const makeStage = async (index: number, current: (string | null)[]): Promise<string | null> => {
+    if (!hero) return null;
     const extra = current[PAGES - 1] || current.find(Boolean) || undefined;
     const attempt = async (prompt: string) => {
       const submitted = await submitRealImage({
@@ -191,7 +214,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   };
 
   const saveToCreations = (current: (string | null)[]) => {
-    if (!current.some(Boolean)) return;
+    if (!hero || !current.some(Boolean)) return;
     saveProject(
       buildSuperheroProject({
         id: projectIdRef.current,
@@ -208,6 +231,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   };
 
   const generate = async () => {
+    if (!hero) {
+      pushToast({ type: 'info', title: 'Choose a hero first', description: 'Pick a Marvel or DC hero, or an occupation, above.' });
+      return;
+    }
     if (!photo) {
       pushToast({ type: 'info', title: 'Add a photo first', description: 'Drop one clear photo of the child above.' });
       return;
@@ -248,7 +275,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   };
 
   const downloadPdf = async () => {
-    if (!bookReady) return;
+    if (!hero || !bookReady) return;
     setDownloading(true);
     try {
       const blob = await buildSuperheroPdf(hero, childName.trim(), gender, powerPath, images as string[]);
@@ -272,7 +299,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         id={`hero-${universe}`}
         className="select"
         style={{ width: '100%' }}
-        value={mode === 'hero' && hero.universe === universe ? heroId : ''}
+        value={mode === 'hero' && hero?.universe === universe ? heroId : ''}
         onChange={(e) => { if (e.target.value) chooseHero(e.target.value); }}
       >
         <option value="">{`Choose a ${universe} hero…`}</option>
@@ -307,7 +334,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
               className="select"
               style={{ width: '100%' }}
               value={mode === 'occupation' ? occupationJobId : ''}
-              onChange={(e) => { if (e.target.value) { setOccupationJobId(e.target.value); setMode('occupation'); } }}
+              onChange={(e) => { if (e.target.value) chooseOccupation(e.target.value); }}
             >
               <option value="">Choose a dream job…</option>
               {DREAM_JOBS.map((j) => (
@@ -318,7 +345,11 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           </div>
         </div>
 
-        {mode === 'occupation' ? (
+        {mode === 'none' ? (
+          <p className="field-hint" role="status" style={{ margin: 0 }}>
+            Choose a Marvel hero, a DC hero, or an occupation above to start the storybook.
+          </p>
+        ) : mode === 'occupation' ? (
           <DreamJobStoryBookPage
             embedded
             bare
@@ -419,7 +450,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         )}
       </section>
 
-      {mode === 'hero' && doneCount > 0 && (
+      {mode === 'hero' && hero && doneCount > 0 && (
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
             {['Cover', ...chapters.map((c) => c.heading), 'The End'].map((label, i) => (
