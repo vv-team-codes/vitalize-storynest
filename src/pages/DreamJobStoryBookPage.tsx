@@ -41,6 +41,8 @@ const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 export interface DreamJobStoryBookSectionProps {
   /** Inside Storybook: step 1 is the reference-picture drop zone above. */
   embedded?: boolean;
+  /** Inside the single Story Book Generation section: no own card/heading. */
+  bare?: boolean;
   /** Photo from the Storybook page's reference-picture drop zone. */
   externalPhoto?: string;
   initialJobId?: string;
@@ -49,6 +51,7 @@ export interface DreamJobStoryBookSectionProps {
 
 export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   embedded,
+  bare,
   externalPhoto,
   initialJobId,
   initialChildName,
@@ -276,16 +279,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--section-gap)' }}>
-      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-        <div>
-          <h2 style={{ fontSize: 'clamp(1.25rem, 2vw, 1.7rem)', fontWeight: 800, margin: 0 }}>
-            Dream Job Story Book
-          </h2>
-          <p style={{ color: 'var(--color-text-secondary)', margin: '0.25rem 0 0' }}>
-            {embedded ? 'Using the reference picture above, click the dream job, add the name — and watch the journey' : 'Enter your child’s photo, click the dream job, add the name — and watch the journey'}
-            from Grade 3 to the dream come true, as a storybook PDF.
-          </p>
-        </div>
+      <section className={bare ? undefined : 'card'} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
 
         {!embedded && (
         <div className="field-group">

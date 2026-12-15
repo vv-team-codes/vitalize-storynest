@@ -2,15 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
 import type { PictureDescription } from '../engines/storyBrain';
-import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
 import { SuperheroStoryBookPage } from './SuperheroStoryBookPage';
 
 // Storybook page placement (user, 15 Dec 2026): keep the
 // drop-your-reference-picture option and the best-photo guide
 // (too far / blurry / too dark, inside PictureIdeaDropZone) at the
 // top, remove the old "Batman and the Starlight Lantern" studio
-// section below it, and put the Dream Job Story Book flow in that
-// place. There is no separate Dream Job nav option any more.
+// section below it, and put the story book generation flow in that
+// place. There is no separate Dream Job option any more.
 // The sample-video-from-photo option was removed from this page
 // on 15 Dec 2026 at the user's request — story
 // generation only here; video generation stays in Animation Studio.
@@ -99,28 +98,16 @@ export const BookStudioPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Superhero Adventure Story Book (user, 15 Dec 2026): Marvel,
-          DC and Occupations dropdowns; occupations reuse Dream Job. */}
+      {/* ONE storybook generation option (user, 15 Dec 2026): Marvel,
+          DC and Occupations dropdowns in a single section; selecting
+          an occupation runs the dream-job flow inside it. No separate
+          Dream Job Story Book option. */}
       <SuperheroStoryBookPage
         externalPhoto={ideaImage?.dataUrl}
         pictureNotesText={pictureNotesText}
         initialChildName={initialChildName}
-        onOccupation={(jobId) => {
-          setInitialJobId(jobId);
-          document.getElementById('dream-job-story-book')?.scrollIntoView({ behavior: 'smooth' });
-        }}
-      />
-
-      {/* Dream Job Story Book — in place of the removed
-          Batman/Starlight studio section below */}
-      <div id="dream-job-story-book">
-      <DreamJobStoryBookPage
-        embedded
-        externalPhoto={ideaImage?.dataUrl}
         initialJobId={initialJobId}
-        initialChildName={initialChildName}
       />
-      </div>
     </div>
   );
 };

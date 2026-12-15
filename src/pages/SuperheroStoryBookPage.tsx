@@ -16,6 +16,7 @@ import {
   type PowerPath,
   type Superhero,
 } from '../data/superheroes';
+import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
 import { buildSuperheroPdf } from '../engines/superheroPdf';
 import { buildSuperheroProject } from '../engines/superheroProject';
 import {
@@ -28,7 +29,7 @@ import {
 
 // Superhero Adventure Story Book (user, 15 Dec 2026): inside the
 // Storybook page only. Three dropdowns — Marvel, DC, Occupations
-// (occupations reuse the Dream Job flow below). Any uploaded photo:
+// (occupations run the dream-job flow in this same section). Any photo:
 // boy/girl recognised from the picture description when it says so,
 // manual Boy/Girl toggle always available; dropdown names adapt
 // (Iron Man -> Iron Girl, Superman -> Supergirl). Story in the
@@ -44,15 +45,15 @@ export interface SuperheroStoryBookSectionProps {
   /** Picture description text from the drop zone, for boy/girl recognition. */
   pictureNotesText?: string;
   initialChildName?: string;
-  /** Occupations dropdown reuses the Dream Job flow below. */
-  onOccupation?: (jobId: string) => void;
+  /** Occupation preselected (home-page career): opens occupation mode. */
+  initialJobId?: string;
 }
 
 export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = ({
   externalPhoto,
   pictureNotesText,
   initialChildName,
-  onOccupation,
+  initialJobId,
 }) => {
   const { pushToast, saveProject, projects, editingProjectId } = useEkiddy();
   const [photo, setPhoto] = useState<string>(externalPhoto || '');
@@ -61,6 +62,11 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [gender, setGender] = useState<HeroGender>('boy');
   const [genderTouched, setGenderTouched] = useState(false);
   const [powerPath, setPowerPath] = useState<PowerPath>('research');
+  // ONE storybook generation option (user, 15 Dec 2026): Marvel / DC /
+  // Occupations in a single section; occupation runs the dream-job
+  // flow inside this same section, no separate Dream Job option.
+  const [mode, setMode] = useState<'hero' | 'occupation'>(initialJobId ? 'occupation' : 'hero');
+  const [occupationJobId, setOccupationJobId] = useState<string>(initialJobId || 'doctor');
   const [images, setImages] = useState<(string | null)[]>(Array(PAGES).fill(null));
   const [stageStates, setStageStates] = useState<StageState[]>(Array(PAGES).fill('waiting'));
   const [making, setMaking] = useState(false);
@@ -114,6 +120,16 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     if (initialChildName) setChildName(initialChildName);
   }, [initialChildName]);
 
+  useEffect(() => {
+    if (initialJobId) { setOccupationJobId(initialJobId); setMode('occupation'); }
+  }, [initialJobId]);
+
+  // Reopening a saved dream-job book shows the occupation flow here.
+  useEffect(() => {
+    if (!editingProjectId) return;
+    if (projects.some((pr) => pr.id === editingProjectId && pr.dreamJob)) setMode('occupation');
+  }, [editingProjectId, projects]);
+
   // Reopen a saved superhero book from My Creations.
   useEffect(() => {
     if (!editingProjectId || loadedProjectRef.current === editingProjectId) return;
@@ -140,6 +156,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   }, [editingProjectId, projects]);
 
   const chooseHero = (id: string) => {
+    setMode('hero');
     setHeroId(id);
     resetBook();
   };
@@ -255,7 +272,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         id={`hero-${universe}`}
         className="select"
         style={{ width: '100%' }}
-        value={hero.universe === universe ? heroId : ''}
+        value={mode === 'hero' && hero.universe === universe ? heroId : ''}
         onChange={(e) => { if (e.target.value) chooseHero(e.target.value); }}
       >
         <option value="">{`Choose a ${universe} hero…`}</option>
@@ -271,11 +288,12 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
         <div>
           <h2 style={{ fontSize: 'clamp(1.25rem, 2vw, 1.7rem)', fontWeight: 800, margin: 0 }}>
-            Superhero Adventure Story Book
+            Story Book Generation
           </h2>
           <p style={{ color: 'var(--color-text-secondary)', margin: '0.25rem 0 0' }}>
-            Using the reference picture above, pick a hero, add the name — a problem comes,
-            your child thinks, finds the power, the suit gets ready, and everyone is saved.
+            Using the reference picture above, pick a Marvel or DC hero for a superhero
+            adventure, or an occupation for the dream-job journey — add the name and
+            create the storybook.
           </p>
         </div>
 
@@ -288,18 +306,28 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
               id="hero-occupations"
               className="select"
               style={{ width: '100%' }}
-              value=""
-              onChange={(e) => { if (e.target.value && onOccupation) onOccupation(e.target.value); }}
+              value={mode === 'occupation' ? occupationJobId : ''}
+              onChange={(e) => { if (e.target.value) { setOccupationJobId(e.target.value); setMode('occupation'); } }}
             >
               <option value="">Choose a dream job…</option>
               {DREAM_JOBS.map((j) => (
                 <option key={j.id} value={j.id}>{j.title}</option>
               ))}
             </select>
-            <span className="field-hint">Occupations open the Dream Job Story Book below.</span>
+            <span className="field-hint">Occupations make the dream-job storybook here.</span>
           </div>
         </div>
 
+        {mode === 'occupation' ? (
+          <DreamJobStoryBookPage
+            embedded
+            bare
+            externalPhoto={photo || externalPhoto}
+            initialJobId={occupationJobId}
+            initialChildName={childName || initialChildName}
+          />
+        ) : (
+        <>
         <div className="field-group">
           <div className="field-label">How does the power come?</div>
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -387,9 +415,11 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             {error} Finished pages are saved here — tap “Continue my storybook” to make only the missing pages.
           </p>
         )}
+        </>
+        )}
       </section>
 
-      {doneCount > 0 && (
+      {mode === 'hero' && doneCount > 0 && (
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
             {['Cover', ...chapters.map((c) => c.heading), 'The End'].map((label, i) => (
