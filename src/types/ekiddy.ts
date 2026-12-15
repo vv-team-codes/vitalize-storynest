@@ -2,6 +2,7 @@ export type RouteId =
   | 'home'
   | 'story'
   | 'book'
+  | 'dream-job'
   | 'animation'
   | 'music'
   | 'comic'

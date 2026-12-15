@@ -10,6 +10,7 @@ import { AnimationStudioPage } from './pages/AnimationStudioPage';
 import { BookStudioPage } from './pages/BookStudioPage';
 import { ComicCreatorPage } from './pages/ComicCreatorPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { DreamJobStoryBookPage } from './pages/DreamJobStoryBookPage';
 import { HomePage } from './pages/HomePage';
 import { LibraryPage } from './pages/LibraryPage';
 import { MusicVideoPage } from './pages/MusicVideoPage';
@@ -28,6 +29,8 @@ const ActiveRouteView: React.FC = () => {
       return <StoryPage />;
     case 'book':
       return <BookStudioPage />;
+    case 'dream-job':
+      return <DreamJobStoryBookPage />;
     case 'animation':
       return <AnimationStudioPage />;
     case 'music':

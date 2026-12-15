@@ -24,7 +24,9 @@ export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-
 
 export interface RealImageRequest {
   prompt: string;
-  aspectRatio?: '16:9' | '4:3' | '3:2' | '1:1' | '9:16';
+  aspectRatio?: '16:9' | '4:3' | '3:2' | '1:1' | '9:16' | '3:4';
+  /** Dream Job books: fail honestly instead of a text-only picture that loses the child's face. */
+  requireReference?: boolean;
   seed?: number;
   /**
    * The customer's own photo (small JPEG data URL). Sent to the image
@@ -47,6 +49,7 @@ export async function submitRealImage(
         prompt: req.prompt,
         aspect_ratio: req.aspectRatio || '16:9',
         ...(req.seed !== undefined ? { seed: req.seed } : {}),
+        ...(req.requireReference ? { require_reference: true } : {}),
         ...(req.referenceImage && req.referenceImage.startsWith('data:image/') && req.referenceImage.length < 1400000
           ? { reference_image: req.referenceImage }
           : {}),

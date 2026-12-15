@@ -65,7 +65,11 @@ const PER_IP_MIN_GAP_MS = 3000;
 // accept reference images on the same endpoint (input_references),
 // checked against GET /api/v1/images/models on 5 Dec 2026. Tried in
 // order; the text-only MODEL above is the last resort.
+// Dream Job Story Book default (15 Dec 2026): photo-input/editing
+// model on the SAME OPENROUTER_API_KEY balance as video generation.
+// Overridable in Vercel without a code change.
 const REFERENCE_MODELS = [
+  { model: process.env.OPENROUTER_IMAGE_MODEL || 'google/gemini-3.1-flash-lite-image', extra: { resolution: '1K' } },
   { model: 'google/gemini-3.1-flash-image', extra: { resolution: '1K' } },
   { model: 'openai/gpt-image-2.6-flare', extra: { quality: 'medium', output_format: 'jpeg' } },
 ];
@@ -164,7 +168,7 @@ async function handleSubmit(req, res, key) {
   // child's face is kept (OpenAI image edits, then OpenRouter models
   // that take input_references), then text-only as a last resort.
   const attempts = [];
-  const size = ar === '9:16' ? '1024x1536' : (ar === '1:1' ? '1024x1024' : '1536x1024');
+  const size = ar === '9:16' || ar === '3:4' ? '1024x1536' : (ar === '1:1' ? '1024x1024' : '1536x1024');
   const orHeaders = { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' };
   if (reference) {
     if (process.env.OPENAI_API_KEY) {
@@ -212,7 +216,9 @@ async function handleSubmit(req, res, key) {
     const firstPass = attempts.slice();
     for (let r = 0; r < firstPass.length; r++) attempts.push(firstPass[r]);
   }
-  if (key) attempts.push({
+  // Dream Job books set require_reference: never fall back to a
+  // text-only picture that loses the child's face — fail honestly.
+  if (key && !body.require_reference) attempts.push({
     url: PROVIDER_URL,
     key: key,
     headers: orHeaders,
