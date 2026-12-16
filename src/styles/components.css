@@ -678,3 +678,23 @@
 @keyframes ekiddy-spin {
   to { transform: rotate(360deg); }
 }
+
+/* Indeterminate progress bar (photo uploading/processing) */
+.ekiddy-progress {
+  width: min(280px, 80%);
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-border);
+  overflow: hidden;
+}
+.ekiddy-progress-bar {
+  width: 40%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-primary);
+  animation: ekiddy-progress-slide 1.1s ease-in-out infinite;
+}
+@keyframes ekiddy-progress-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(280%); }
+}

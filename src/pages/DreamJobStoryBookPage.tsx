@@ -46,6 +46,10 @@ export interface DreamJobStoryBookSectionProps {
   bare?: boolean;
   /** Photo from the Storybook page's reference-picture drop zone. */
   externalPhoto?: string;
+  /** True while the dropped photo is uploading/processing above. */
+  photoProcessing?: boolean;
+  /** Boy/girl auto-detected from the uploaded photo, if recognised. */
+  detectedGender?: 'boy' | 'girl' | null;
   initialJobId?: string;
   initialChildName?: string;
 }
@@ -54,6 +58,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   embedded,
   bare,
   externalPhoto,
+  photoProcessing,
+  detectedGender,
   initialJobId,
   initialChildName,
 }) => {
@@ -64,6 +70,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [childName, setChildName] = useState(initialChildName || '');
   const [gender, setGender] = useState<DreamGender>('boy');
+  const [genderTouched, setGenderTouched] = useState(false);
   const [images, setImages] = useState<(string | null)[]>(Array(PAGES).fill(null));
   const [stageStates, setStageStates] = useState<StageState[]>(Array(PAGES).fill('waiting'));
   const [making, setMaking] = useState(false);
@@ -87,6 +94,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     projectCreatedAtRef.current = new Date().toISOString();
     loadedProjectRef.current = '';
     setPhoto(externalPhoto || '');
+    setGenderTouched(false);
     setImages(Array(PAGES).fill(null));
     setStageStates(Array(PAGES).fill('waiting'));
     setError('');
@@ -115,6 +123,10 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     setStageStates(imgs.map((img) => (img ? 'done' : 'waiting')));
     setPage(0);
   }, [editingProjectId, projects]);
+  // Boy/girl auto-detected from the uploaded photo; manual toggle wins.
+  useEffect(() => {
+    if (!genderTouched && detectedGender) setGender(detectedGender);
+  }, [detectedGender, genderTouched]);
   useEffect(() => {
     if (initialJobId) setJobId(initialJobId);
   }, [initialJobId]);
@@ -410,22 +422,29 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
                   type="button"
                   className={`btn btn-sm ${gender === g ? 'btn-primary' : 'btn-outline'}`}
                   aria-pressed={gender === g}
-                  onClick={() => setGender(g)}
+                  onClick={() => { setGender(g); setGenderTouched(true); }}
                 >
                   {g === 'boy' ? 'Boy' : 'Girl'}
                 </button>
               ))}
             </div>
+            {detectedGender && (
+              <span className="field-hint" role="status">
+                Detected from photo: {detectedGender === 'girl' ? 'Girl' : 'Boy'} — tap Boy/Girl to correct it.
+              </span>
+            )}
           </div>
           <button
             type="button"
             className="btn btn-primary"
             onClick={() => void generate()}
-            disabled={making}
+            disabled={making || photoProcessing}
             style={{ marginLeft: 'auto' }}
           >
             <Wand2 size={17} />
-            {making
+            {photoProcessing
+              ? 'Processing photo…'
+              : making
               ? `Making page ${Math.min(doneCount + 1, PAGES)} of ${PAGES}…`
               : doneCount > 0 && !bookReady
                 ? 'Continue my storybook'

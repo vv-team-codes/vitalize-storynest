@@ -641,8 +641,14 @@ export const heroSafePrompt = (
 /** Infer boy/girl from the picture description text, if it says so. */
 export function inferGenderFromText(text: string): HeroGender | null {
   const t = ` ${text.toLowerCase()} `;
-  const girl = /\b(girl|she|her|daughter|sister)\b/.test(t);
-  const boy = /\b(boy|he|him|his|son|brother)\b/.test(t);
+  // An explicit "girl"/"boy" (e.g. "a 5-year-old girl" in the
+  // character description) wins over stray pronouns.
+  const explicitGirl = /\bgirl\b/.test(t);
+  const explicitBoy = /\bboy\b/.test(t);
+  if (explicitGirl && !explicitBoy) return 'girl';
+  if (explicitBoy && !explicitGirl) return 'boy';
+  const girl = /\b(she|her|daughter|sister)\b/.test(t);
+  const boy = /\b(he|him|his|son|brother)\b/.test(t);
   if (girl && !boy) return 'girl';
   if (boy && !girl) return 'boy';
   return null;

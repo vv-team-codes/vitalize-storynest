@@ -54,6 +54,10 @@ const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
 export interface SuperheroStoryBookSectionProps {
   externalPhoto?: string;
+  /** True while the dropped photo is uploading/processing above. */
+  photoProcessing?: boolean;
+  /** Boy/girl auto-detected from the uploaded photo, if recognised. */
+  detectedGender?: HeroGender | null;
   /** Picture description text from the drop zone, for boy/girl recognition. */
   pictureNotesText?: string;
   initialChildName?: string;
@@ -63,6 +67,8 @@ export interface SuperheroStoryBookSectionProps {
 
 export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = ({
   externalPhoto,
+  photoProcessing,
+  detectedGender,
   pictureNotesText,
   initialChildName,
   initialJobId,
@@ -135,10 +141,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   // Boy/girl recognition attempt from the picture description;
   // the manual toggle always wins once the user taps it.
   useEffect(() => {
-    if (genderTouched || !pictureNotesText) return;
-    const inferred = inferGenderFromText(pictureNotesText);
+    if (genderTouched) return;
+    const inferred = detectedGender || (pictureNotesText ? inferGenderFromText(pictureNotesText) : null);
     if (inferred) setGender(inferred);
-  }, [pictureNotesText, genderTouched]);
+  }, [detectedGender, pictureNotesText, genderTouched]);
 
   useEffect(() => {
     if (initialChildName) setChildName(initialChildName);
@@ -416,6 +422,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             embedded
             bare
             externalPhoto={photo || externalPhoto}
+            photoProcessing={photoProcessing}
+            detectedGender={detectedGender}
             initialJobId={occupationJobId}
             initialChildName={childName || initialChildName}
           />
@@ -472,19 +480,23 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
                 </button>
               ))}
             </div>
-            <span className="field-hint">
-              {gender === 'girl' ? `Heroes adapt: Iron Girl, Supergirl, Batgirl…` : 'Heroes adapt for boys and girls.'}
+            <span className="field-hint" role="status">
+              {detectedGender
+                ? `Detected from photo: ${detectedGender === 'girl' ? 'Girl' : 'Boy'} — tap Boy/Girl to correct it. Heroes adapt: Iron Girl, Supergirl, Batgirl…`
+                : gender === 'girl' ? 'Heroes adapt: Iron Girl, Supergirl, Batgirl…' : 'Heroes adapt for boys and girls.'}
             </span>
           </div>
           <button
             type="button"
             className="btn btn-primary"
             onClick={() => void generate()}
-            disabled={making}
+            disabled={making || photoProcessing}
             style={{ marginLeft: 'auto' }}
           >
             <Wand2 size={17} />
-            {making
+            {photoProcessing
+              ? 'Processing photo…'
+              : making
               ? `Making page ${Math.min(doneCount + 1, storyPages)} of ${storyPages}…`
               : doneCount > 0 && !bookReady
                 ? 'Continue my storybook'

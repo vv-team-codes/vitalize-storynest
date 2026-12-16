@@ -3,6 +3,7 @@ import { PictureIdeaDropZone } from '../components/common/PictureIdeaDropZone';
 import { useEkiddy } from '../context/EkiddyContext';
 import type { PictureDescription } from '../engines/storyBrain';
 import { SuperheroStoryBookPage } from './SuperheroStoryBookPage';
+import { inferGenderFromText, type HeroGender } from '../data/superheroes';
 
 // Storybook page placement (user, 15 Dec 2026): keep the
 // drop-your-reference-picture option and the best-photo guide
@@ -30,6 +31,10 @@ export const BookStudioPage: React.FC = () => {
   const [initialJobId, setInitialJobId] = useState<string | undefined>(undefined);
   const [initialChildName, setInitialChildName] = useState<string | undefined>(undefined);
   const [pictureNotesText, setPictureNotesText] = useState<string>('');
+  // Boy/girl auto-recognised from the uploaded photo during the
+  // processing step (existing picture-description vision call — no
+  // extra call/cost). Manual Boy/Girl toggle can always correct it.
+  const [detectedGender, setDetectedGender] = useState<HeroGender | null>(null);
 
   // One-shot start from the home page: photo, child name and career
   // carry into the Dream Job section below. No auto-generation —
@@ -51,11 +56,13 @@ export const BookStudioPage: React.FC = () => {
 
   const handlePictureReading = () => {
     setIdeaImageStatus('reading');
+    setDetectedGender(null);
   };
 
   const handlePictureReady = (pic: { name: string; dataUrl: string }, notes: PictureDescription | null) => {
     setIdeaImage(pic);
     setPictureNotesText(notes ? `${notes.description} ${notes.character}` : '');
+    setDetectedGender(notes ? inferGenderFromText(`${notes.description} ${notes.character}`) : null);
     if (!notes) {
       setIdeaImageStatus('fallback');
       pushToast({
@@ -75,6 +82,7 @@ export const BookStudioPage: React.FC = () => {
 
   const removeIdeaImage = () => {
     setPictureNotesText('');
+    setDetectedGender(null);
     setIdeaImage(null);
     setIdeaImageStatus('idle');
   };
@@ -94,6 +102,7 @@ export const BookStudioPage: React.FC = () => {
             onReadFailed={() => setIdeaImageStatus('idle')}
             onInvalid={(t, d) => pushToast({ type: 'error', title: t, description: d })}
             onRemove={removeIdeaImage}
+            detectedLabel={detectedGender ? `Detected: ${detectedGender === 'girl' ? 'Girl' : 'Boy'}` : undefined}
           />
         </div>
       </div>
@@ -104,6 +113,8 @@ export const BookStudioPage: React.FC = () => {
           Dream Job Story Book option. */}
       <SuperheroStoryBookPage
         externalPhoto={ideaImage?.dataUrl}
+        photoProcessing={ideaImageStatus === 'reading'}
+        detectedGender={detectedGender}
         pictureNotesText={pictureNotesText}
         initialChildName={initialChildName}
         initialJobId={initialJobId}
