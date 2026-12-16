@@ -40,6 +40,7 @@ import {
   type PowerPath,
   type Superhero,
 } from '../data/superheroes';
+import { storybookExtraReferences } from '../data/storybookImages';
 import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
 import { buildSuperheroPdf } from '../engines/superheroPdf';
 import { buildSuperheroProject } from '../engines/superheroProject';
@@ -136,6 +137,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [page, setPage] = useState(0); // 0 front cover, 1..story, story+1 back cover
   const [downloading, setDownloading] = useState(false);
   const cancelRef = useRef(false);
+  // Synchronous double-run guard: a double-tap must never generate
+  // (and pay for) the same book twice in parallel.
+  const makingRef = useRef(false);
   const projectIdRef = useRef<string>(`superhero-${Date.now()}`);
   const projectCreatedAtRef = useRef<string>(new Date().toISOString());
   const loadedProjectRef = useRef<string>('');
@@ -301,20 +305,20 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
 
   const makeStage = async (index: number, current: (string | null)[], chapterList = chapters): Promise<string | null> => {
     if (!hero) return null;
-    // Continuity reference: nearest earlier page with the SAME outfit
-    // state (normal dress ch.1-5 / suit ch.6-10). Never pass a suit
-    // page as reference for a normal-dress chapter — that put the
-    // suit on from chapter 1 (Ram book, 16 Dec 2026).
-    let extra: string | undefined;
-    for (let k = index - 1; k >= 0; k--) {
-      if (current[k] && chapterList[k].outfit === chapterList[index].outfit) { extra = current[k]!; break; }
-    }
+    // REFERENCE CHAIN (16 Dec 2026): original photo + FIRST finished
+    // page (identity anchor — same face first page to last) + nearest
+    // earlier page in the SAME outfit state. The first suit chapter
+    // previously got NO extra reference, which is where the face
+    // changed (King book). Outfit reference still never crosses the
+    // normal-dress/suit boundary (Ram book).
+    const extra = storybookExtraReferences(current, index, (k) => chapterList[k].outfit)
+      .filter((r) => r !== photo);
     const attempt = async (prompt: string) => {
       const submitted = await submitRealImage({
         prompt,
         aspectRatio: '3:4',
         referenceImage: photo,
-        extraReferences: extra && extra !== photo ? [extra] : undefined,
+        extraReferences: extra.length ? extra : undefined,
         requireReference: true,
       });
       if ('error' in submitted) return { error: submitted.error as RealImageError };
@@ -344,18 +348,17 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     chapterList = chapters,
   ): Promise<string | null> => {
     if (!hero) return null;
-    // Continuity reference: a finished suit chapter (same suit/face),
-    // never the other cover — that would repeat its composition.
-    let extra: string | undefined;
-    for (let k = chapterList.length - 1; k >= 0; k--) {
-      if (current[k] && chapterList[k].outfit === 'suit') { extra = current[k]!; break; }
-    }
+    // REFERENCE CHAIN: original photo + first finished page (identity
+    // anchor) + last suit chapter (same suit) — never the other
+    // cover, which would repeat its composition.
+    const extra = storybookExtraReferences(current, current.length, (k) => chapterList[k].outfit)
+      .filter((r) => r !== photo);
     const attempt = async (prompt: string) => {
       const submitted = await submitRealImage({
         prompt,
         aspectRatio: '3:4',
         referenceImage: photo,
-        extraReferences: extra && extra !== photo ? [extra] : undefined,
+        extraReferences: extra.length ? extra : undefined,
         requireReference: true,
       });
       if ('error' in submitted) return { error: submitted.error as RealImageError };
@@ -414,6 +417,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   });
 
   const generate = async () => {
+    if (makingRef.current) return; // never two paid runs at once
     const errors = validateForm();
     setFormErrors(errors);
     if (errors.length > 0 || !hero) {
@@ -432,6 +436,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       pushToast({ type: 'info', title: 'Random idea picked', description: `${heroName}: ${picked.label}` });
     }
     cancelRef.current = false;
+    makingRef.current = true;
     setMaking(true);
     setError('');
     const current = [...images];
@@ -493,6 +498,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         pushToast({ type: 'success', title: 'Your superhero storybook is ready', description: 'Saved to My Creations. Read it below or download the PDF.' });
       }
     } finally {
+      makingRef.current = false;
       setMaking(false);
     }
   };

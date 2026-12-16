@@ -40,18 +40,62 @@ export const storybookCostEstimate = (storyPages: number): StorybookCostEstimate
   };
 };
 
-/** DEFAULT FACE LOCK (user, 16 Dec 2026, King book: cover/ch.1-3
- * face correct, suit pages/back face changed). Included in EVERY
- * storybook image prompt (hero + occupations, chapters, covers,
- * safe retries) and, in short form, video prompts. The original
- * uploaded photo is the only face authority; extra continuity
- * references must never override the face. */
+/** FACE LOCK = REFERENCE CHAIN, not prompt wording alone (user,
+ * 16 Dec 2026: ~$5 of test books wasted because the earlier
+ * prompt-only "face lock" did not hold the face; the face on the
+ * first page must be the face on every page). Every generated
+ * image after the first is sent to the model with THREE reference
+ * images: (1) the original uploaded photo, (2) the FIRST finished
+ * page of this same book — the identity anchor, this same child
+ * already drawn — and (3) when one exists, the nearest finished
+ * page in the same outfit state. See storybookExtraReferences.
+ * Included in EVERY storybook image prompt (hero + occupations,
+ * chapters, covers, safe retries); short form in video prompts. */
 export const FACE_LOCK =
-  'FACE LOCK: the FIRST reference image is the original uploaded photo and is the ONLY face authority — ' +
-  'the same child, same face shape, eyes, nose, smile, skin tone and hair, recognisably the same person ' +
-  'at ANY angle (front, side profile, three-quarter view, turned head); age progression only slight; ' +
-  'never a different or generic cartoon face; face fully visible and uncovered. ' +
-  'Any extra reference image is for outfit/scene continuity only — if its face differs from the original photo, ignore that face and copy the original photo face exactly.';
+  'FACE LOCK — REFERENCE CHAIN: reference image 1 is the original uploaded photo; ' +
+  'reference image 2 is the FIRST finished page of this same book, showing this same child already drawn. ' +
+  'The child in this picture must be that exact same child: copy the face shape, eyes, nose, smile, skin tone and hair ' +
+  'from reference images 1 and 2 exactly — recognisably the same person at ANY angle (front, side profile, three-quarter view, turned head); ' +
+  'age progression only slight; never a different or generic cartoon face; face fully visible and uncovered. ' +
+  'If a third reference image is present, it shows the current outfit: copy that outfit exactly. ' +
+  'Ignore the outfit, pose and scene of reference image 2 — this page\'s outfit and scene are exactly as described in this prompt. ' +
+  'Only the scene, pose and the stated outfit stage change; the face never changes from the first page to the last.';
+
+/**
+ * Extra reference images for one storybook picture, in order:
+ * [identity anchor, nearest same-outfit page].
+ * The identity anchor is the FIRST finished page of the book, so
+ * every later page (story pages, front cover, back cover, safe
+ * retries, Continue-my-storybook missing pages) is drawn from the
+ * original photo PLUS the first page's face — never prompt-only,
+ * and never a copy-of-a-copy chain that drifts page to page.
+ * The first page itself returns [] (original photo only).
+ * `index` is the chapter/stage being made; pass current.length
+ * for covers. `outfitOf` gives a page's outfit state so the
+ * second reference never puts the suit on a normal-dress page
+ * (Ram book) or normal dress on a suit page.
+ */
+export function storybookExtraReferences(
+  current: (string | null)[],
+  index: number,
+  outfitOf?: (pageIndex: number) => string,
+): string[] {
+  let anchor: string | undefined;
+  for (let i = 0; i < current.length; i++) {
+    if (i !== index && current[i]) { anchor = current[i]!; break; }
+  }
+  if (!anchor) return [];
+  let sameOutfit: string | undefined;
+  if (outfitOf && index > 0) {
+    const want = outfitOf(Math.min(index, current.length - 1));
+    for (let k = Math.min(index, current.length) - 1; k >= 0; k--) {
+      if (current[k] && outfitOf(k) === want) { sameOutfit = current[k]!; break; }
+    }
+  }
+  const refs = [anchor];
+  if (sameOutfit && sameOutfit !== anchor) refs.push(sameOutfit);
+  return refs.slice(0, 2);
+}
 
 /** Short face-lock for length-capped video prompts (same rule). */
 export const FACE_LOCK_SHORT =

@@ -21,6 +21,7 @@ import {
   type DreamGender,
   type DreamJob,
 } from '../data/dreamJobs';
+import { storybookExtraReferences } from '../data/storybookImages';
 import { buildDreamJobPdf } from '../engines/dreamJobPdf';
 import { buildDreamJobProject } from '../engines/dreamJobProject';
 import {
@@ -91,6 +92,9 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const [downloading, setDownloading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef(false);
+  // Synchronous double-run guard: a double-tap must never generate
+  // (and pay for) the same book twice in parallel.
+  const makingRef = useRef(false);
   const projectIdRef = useRef<string>(`dream-job-${Date.now()}`);
   const projectCreatedAtRef = useRef<string>(new Date().toISOString());
   const loadedProjectRef = useRef<string>('');
@@ -222,14 +226,16 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
 
   const makeStage = async (index: number, current: (string | null)[]): Promise<string | null> => {
     const prompt = dreamStagePrompt(job, index, gender, childName.trim() || 'the child');
-    // Extra reference: the finished final-stage picture (or the first
-    // finished stage) keeps the same face/outfit family across pages.
-    const extra = current[PAGES - 2] || current.find(Boolean) || undefined;
+    // REFERENCE CHAIN (16 Dec 2026): original photo + FIRST finished
+    // stage (identity anchor — same face first page to last) +
+    // nearest earlier stage. Never prompt-only face wording.
+    const extra = storybookExtraReferences(current, index, () => 'stage')
+      .filter((r) => r !== photo);
     const submitted = await submitRealImage({
       prompt,
       aspectRatio: '3:4',
       referenceImage: photo,
-      extraReferences: extra && extra !== photo ? [extra] : undefined,
+      extraReferences: extra.length ? extra : undefined,
       requireReference: true,
     });
     if ('error' in submitted) {
@@ -251,12 +257,15 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   /** Generate the front/back cover's OWN picture (after the stages,
    * so a final-stage picture can anchor the same outfit/face). */
   const makeCover = async (kind: 'cover' | 'back', current: (string | null)[]): Promise<string | null> => {
-    const extra = current[PAGES - 1] || current[PAGES - 2] || current.find(Boolean) || undefined;
+    // REFERENCE CHAIN: original photo + first finished stage
+    // (identity anchor) + last stage (grown-up outfit).
+    const extra = storybookExtraReferences(current, current.length, () => 'stage')
+      .filter((r) => r !== photo);
     const submitted = await submitRealImage({
       prompt: kind === 'cover' ? dreamCoverPrompt(job, gender) : dreamBackCoverPrompt(job, gender),
       aspectRatio: '3:4',
       referenceImage: photo,
-      extraReferences: extra && extra !== photo ? [extra] : undefined,
+      extraReferences: extra.length ? extra : undefined,
       requireReference: true,
     });
     if ('error' in submitted) {
@@ -300,6 +309,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   };
 
   const generate = async () => {
+    if (makingRef.current) return; // never two paid runs at once
     const errors: string[] = [];
     if (!photo) errors.push('Add a photo of the child above.');
     if (!childName.trim()) errors.push('Type the child’s name.');
@@ -309,6 +319,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       return;
     }
     cancelRef.current = false;
+    makingRef.current = true;
     setMaking(true);
     setError('');
     const current = [...images];
@@ -369,6 +380,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
         pushToast({ type: 'success', title: 'Your dream job storybook is ready', description: 'Saved to My Creations. Read it below or download the PDF.' });
       }
     } finally {
+      makingRef.current = false;
       setMaking(false);
     }
   };
