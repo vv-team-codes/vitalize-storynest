@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   BOOK_PAGE_OPTIONS,
+  CUSTOM_POWER_ID,
+  MAX_BOOK_PAGES,
+  MIN_BOOK_PAGES,
+  RANDOM_POWER_ID,
+  bookPagesError,
+  customPowerOrigin,
+  pickRandomPowerOrigin,
+  sanitizeCustomPowerIdea,
+  storybookFormErrors,
   SUPERHEROES,
   bookCostEstimate,
   heroBookFileName,
@@ -128,7 +138,9 @@ describe('superhero storybook', () => {
   });
 
   it('page-count option: chapters = total - 4, cost scales with images', () => {
-    expect([...BOOK_PAGE_OPTIONS]).toEqual([6, 7, 8, 9, 10, 12, 14]);
+    expect([...BOOK_PAGE_OPTIONS]).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    expect(MIN_BOOK_PAGES).toBe(5);
+    expect(MAX_BOOK_PAGES).toBe(15);
     for (const total of BOOK_PAGE_OPTIONS) {
       expect(storyChapterCount(total)).toBe(total - 4);
       const est = bookCostEstimate(total);
@@ -139,22 +151,35 @@ describe('superhero storybook', () => {
     }
     expect(bookCostEstimate(14).label).toBe('Estimated cost: ~$0.39 (10 images)');
     expect(bookCostEstimate(6).label).toBe('Estimated cost: ~$0.08 (2 images)');
+    expect(bookCostEstimate(15).label).toBe('Estimated cost: ~$0.43 (11 images)');
+    expect(bookCostEstimate(5).label).toBe('Estimated cost: ~$0.04 (1 image)');
     // Invalid totals fall back to the default 14-page book.
-    expect(storyChapterCount(11)).toBe(10);
+    expect(storyChapterCount(4)).toBe(10);
+    expect(storyChapterCount(16)).toBe(10);
     expect(bookCostEstimate(99).totalPages).toBe(14);
+    // Typed number box validation messages.
+    expect(bookPagesError(15)).toBeNull();
+    expect(bookPagesError(5)).toBeNull();
+    expect(bookPagesError(16)).toMatch(/Maximum 15/);
+    expect(bookPagesError(4)).toMatch(/Minimum 5/);
+    expect(bookPagesError(NaN)).toMatch(/5 to 15/);
   });
 
   it('outfit state scales with page count, 14 pages unchanged', () => {
     const hero = byId('flash');
     const seq = (total: number) =>
       heroChapters(hero, 'flash-lightning', total).map((c) => (c.outfit === 'normal' ? 'N' : 'S')).join('');
+    expect(seq(5)).toBe('S');         // one story page: suit + rescue
     expect(seq(6)).toBe('NS');        // problem/normal -> suit+rescue
     expect(seq(7)).toBe('NSS');       // problem -> suit -> rescue
     expect(seq(8)).toBe('NNSS');
     expect(seq(9)).toBe('NNNSS');
     expect(seq(10)).toBe('NNNSSS');
+    expect(seq(11)).toBe('NNNNSSS');
     expect(seq(12)).toBe('NNNNSSSS');
+    expect(seq(13)).toBe('NNNNNSSSS');
     expect(seq(14)).toBe('NNNNNSSSSS'); // exactly ch.1-5 normal, ch.6 suit
+    expect(seq(15)).toBe('NNNNNSSSSSS'); // 11 chapters, suit-ready ch.6
     for (const total of BOOK_PAGE_OPTIONS) {
       const chapters = heroChapters(hero, 'flash-lightning', total);
       expect(chapters).toHaveLength(total - 4);
@@ -180,6 +205,57 @@ describe('superhero storybook', () => {
       .toEqual(['The Problem', 'The Suit Is Ready', 'Everyone Safe']);
     // Origin still drives short books (8 pages includes lightning).
     expect(heroChapters(hero, 'flash-lightning', 8)[1].heading).toBe('The Lightning Strike');
+  });
+
+  it('custom power idea drives origin chapters, sanitized and kid-safe', () => {
+    const origin = customPowerOrigin('  a kind rainbow   gives me flying power  ')!;
+    expect(origin.id).toBe(CUSTOM_POWER_ID);
+    const chapters = heroChapters(byId('flash'), origin, 14);
+    const text = chapters.slice(3, 6).map((c) => c.paragraphs('Ram', 'The Flash', 'boy').join(' ')).join(' ');
+    expect(text).toMatch(/rainbow gives me flying power/);
+    expect(chapters[3].scene).toMatch(/rainbow/);
+    expect(chapters[5].paragraphs('Ram', 'The Flash', 'boy')[0]).toMatch(/my own idea/i);
+    expect(sanitizeCustomPowerIdea('x'.repeat(300))).toHaveLength(160);
+    expect(customPowerOrigin('a gun gives power')).toBeNull();
+    expect(customPowerOrigin('   ')).toBeNull();
+  });
+
+  it('random idea picks one of the hero origins', () => {
+    const flash = byId('flash');
+    expect(pickRandomPowerOrigin(flash, () => 0).id).toBe(heroPowerOrigins(flash)[0].id);
+    expect(pickRandomPowerOrigin(flash, () => 0.999).id).toBe(heroPowerOrigins(flash).at(-1)!.id);
+    for (let i = 0; i < 20; i++) expect(heroPowerOrigins(flash)).toContain(pickRandomPowerOrigin(flash));
+  });
+
+  it('mandatory form validation lists every missing item', () => {
+    const base = { hasPhoto: true, mode: 'hero' as const, heroChosen: true, occupationChosen: false, powerChoice: 'flash-lightning', customIdea: '', childName: 'Ram', totalPages: 15 };
+    expect(storybookFormErrors(base)).toEqual([]);
+    expect(storybookFormErrors({ ...base, powerChoice: RANDOM_POWER_ID })).toEqual([]);
+    expect(storybookFormErrors({ ...base, powerChoice: CUSTOM_POWER_ID, customIdea: 'rainbow power' })).toEqual([]);
+    const missing = storybookFormErrors({ hasPhoto: false, mode: 'none', heroChosen: false, occupationChosen: false, powerChoice: '', customIdea: '', childName: ' ', totalPages: 14 });
+    expect(missing.join(' ')).toMatch(/photo/);
+    expect(missing.join(' ')).toMatch(/Marvel hero, a DC hero, or an occupation/);
+    expect(missing.join(' ')).toMatch(/child’s name/);
+    expect(storybookFormErrors({ ...base, powerChoice: '' }).join(' ')).toMatch(/Random idea/);
+    expect(storybookFormErrors({ ...base, powerChoice: CUSTOM_POWER_ID, customIdea: '' }).join(' ')).toMatch(/your own power idea/);
+    expect(storybookFormErrors({ ...base, totalPages: 16 }).join(' ')).toMatch(/Maximum 15/);
+    expect(storybookFormErrors({ ...base, mode: 'occupation', heroChosen: false, occupationChosen: true, powerChoice: '' })).toEqual([]);
+  });
+
+  it('no standalone Boy/Girl section; Detected + change lives on the preview', () => {
+    const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
+    const dream = readFileSync('src/pages/DreamJobStoryBookPage.tsx', 'utf8');
+    const studio = readFileSync('src/pages/BookStudioPage.tsx', 'utf8');
+    const drop = readFileSync('src/components/common/PictureIdeaDropZone.tsx', 'utf8');
+    expect(hero).not.toContain('Boy or girl');
+    expect(dream).not.toContain('Boy or girl');
+    expect(studio).toContain('Detected:');
+    expect(studio).toContain('Change to');
+    expect(drop).toContain('onDetectedChange');
+    // Manual page number box + Random/custom in the form.
+    expect(hero).toContain('type="number"');
+    expect(hero).toContain('Random idea');
+    expect(hero).toContain('type your own idea');
   });
 
   it('filename and gender inference', () => {

@@ -1,4 +1,5 @@
 import {
+  customPowerOrigin,
   heroBookTitle,
   heroChapters,
   heroDisplayName,
@@ -16,6 +17,7 @@ export function buildSuperheroProject(args: {
   childName: string;
   gender: HeroGender;
   powerPath: PowerPath;
+  powerIdea?: string;
   photo: string;
   images: (string | null)[];
   totalPages?: number;
@@ -24,7 +26,7 @@ export function buildSuperheroProject(args: {
 }): EkiddyProject {
   const name = args.childName.trim() || 'Little Hero';
   const heroName = heroDisplayName(args.hero, args.gender);
-  const chapters = heroChapters(args.hero, args.powerPath, args.totalPages ?? 14);
+  const chapters = heroChapters(args.hero, args.powerPath === 'custom' ? customPowerOrigin(args.powerIdea || '') : args.powerPath, args.totalPages ?? 14);
   const done = args.images.filter(Boolean).length;
   return {
     id: args.id,
@@ -45,6 +47,7 @@ export function buildSuperheroProject(args: {
       childName: name,
       gender: args.gender,
       powerPath: args.powerPath,
+      powerIdea: args.powerIdea,
       totalPages: args.totalPages ?? 14,
     },
     pages: args.images.flatMap((image, i) =>

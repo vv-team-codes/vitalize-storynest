@@ -31,8 +31,11 @@ describe('story book generation dropdown selection', () => {
 
   it('generate cannot run without a chosen hero', () => {
     const generate = source.slice(source.indexOf('const generate'), source.indexOf('const downloadPdf'));
-    expect(generate).toContain('if (!hero)');
-    expect(generate.indexOf('if (!hero)')).toBeLessThan(generate.indexOf('setMaking(true)'));
+    // Mandatory validation runs first and blocks with clear messages.
+    expect(source).toContain('storybookFormErrors');
+    expect(generate).toContain('validateForm()');
+    expect(generate).toContain('if (errors.length > 0 || !hero)');
+    expect(generate.indexOf('if (errors.length > 0 || !hero)')).toBeLessThan(generate.indexOf('setMaking(true)'));
   });
 
   it('keeps intentional preselects with the other dropdowns clear', () => {

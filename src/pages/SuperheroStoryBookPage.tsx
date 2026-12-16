@@ -3,10 +3,17 @@ import { BookOpen, ChevronLeft, ChevronRight, Download, Sparkles, Wand2 } from '
 import { useEkiddy } from '../context/EkiddyContext';
 import { DREAM_JOBS } from '../data/dreamJobs';
 import {
-  BOOK_PAGE_OPTIONS,
+  CUSTOM_IDEA_MAX,
+  CUSTOM_POWER_ID,
   DEFAULT_BOOK_PAGES,
+  MAX_BOOK_PAGES,
+  MIN_BOOK_PAGES,
+  RANDOM_POWER_ID,
   SUPERHEROES,
   bookCostEstimate,
+  bookPagesError,
+  customPowerOrigin,
+  isBookPageOption,
   heroBookFileName,
   heroBookTitle,
   heroChapters,
@@ -17,7 +24,10 @@ import {
   heroStagePrompt,
   heroTitleLine,
   inferGenderFromText,
+  pickRandomPowerOrigin,
   resolvePowerOrigin,
+  sanitizeCustomPowerIdea,
+  storybookFormErrors,
   storyChapterCount,
   type HeroGender,
   type PowerPath,
@@ -80,13 +90,25 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   // picking Marvel, DC or an Occupation clears the other two.
   const [heroId, setHeroId] = useState<string>('');
   const [childName, setChildName] = useState(initialChildName || '');
+  // Boy/girl comes only from photo auto-recognition (Detected label
+  // + small change option on the preview above) — no Boy/Girl
+  // section in this form (user, 16 Dec 2026).
   const [gender, setGender] = useState<HeroGender>('boy');
-  const [genderTouched, setGenderTouched] = useState(false);
   // Character-specific origin, chosen AFTER the hero (user,
   // 16 Dec 2026): nothing preselected, options belong to the hero.
   const [powerPath, setPowerPath] = useState<PowerPath>('');
+  const [customIdea, setCustomIdea] = useState('');
+  // Random idea resolves to a real origin at generation time.
+  const [resolvedPowerPath, setResolvedPowerPath] = useState<PowerPath>('');
+  const [pickedOriginLabel, setPickedOriginLabel] = useState('');
+  // Manual page-count number box (user, 16 Dec 2026): type any
+  // total from 5 to 15; prefilled with the current default 14.
   const [totalPages, setTotalPages] = useState<number>(DEFAULT_BOOK_PAGES);
-  const storyPages = storyChapterCount(totalPages);
+  const [pagesInput, setPagesInput] = useState<string>(String(DEFAULT_BOOK_PAGES));
+  const [formErrors, setFormErrors] = useState<string[]>([]);
+  const pagesValid = isBookPageOption(totalPages);
+  const effectivePages = pagesValid ? totalPages : DEFAULT_BOOK_PAGES;
+  const storyPages = storyChapterCount(effectivePages);
   // ONE storybook generation option (user, 15 Dec 2026): Marvel / DC /
   // Occupations in a single section; occupation runs the dream-job
   // flow inside this same section, no separate Dream Job option.
@@ -108,12 +130,20 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     [heroId],
   );
   const heroName = hero ? heroDisplayName(hero, gender) : '';
+  const powerSelection = powerPath === CUSTOM_POWER_ID
+    ? customPowerOrigin(customIdea)
+    : powerPath === RANDOM_POWER_ID
+      ? (resolvedPowerPath || null)
+      : (powerPath || null);
   const chapters = useMemo(
-    () => (hero ? heroChapters(hero, powerPath || null, totalPages) : []),
-    [hero, powerPath, totalPages],
+    () => (hero ? heroChapters(hero, powerSelection, effectivePages) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hero, powerPath, customIdea, resolvedPowerPath, effectivePages],
   );
   const origins = hero ? heroPowerOrigins(hero) : [];
-  const selectedOrigin = hero && powerPath ? resolvePowerOrigin(hero, powerPath) : null;
+  const selectedOrigin = hero && powerPath && powerPath !== CUSTOM_POWER_ID && powerPath !== RANDOM_POWER_ID
+    ? resolvePowerOrigin(hero, powerPath)
+    : null;
   const doneCount = images.filter(Boolean).length;
   const bookReady = doneCount === storyPages;
 
@@ -133,18 +163,17 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     if (!externalPhoto && loadedProjectRef.current) return;
     loadedProjectRef.current = '';
     setPhoto(externalPhoto || '');
-    setGenderTouched(false);
     resetBook();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalPhoto]);
 
-  // Boy/girl recognition attempt from the picture description;
-  // the manual toggle always wins once the user taps it.
+  // Boy/girl from photo auto-recognition only; the small change
+  // option on the preview updates detectedGender, which flows here.
   useEffect(() => {
-    if (genderTouched) return;
+    if (loadedProjectRef.current) return;
     const inferred = detectedGender || (pictureNotesText ? inferGenderFromText(pictureNotesText) : null);
     if (inferred) setGender(inferred);
-  }, [detectedGender, pictureNotesText, genderTouched]);
+  }, [detectedGender, pictureNotesText]);
 
   useEffect(() => {
     if (initialChildName) setChildName(initialChildName);
@@ -179,11 +208,16 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     setHeroId(saved.superhero.heroId);
     setChildName(saved.superhero.childName);
     setGender(saved.superhero.gender);
-    setGenderTouched(true);
     const savedTotal = saved.superhero.totalPages ?? DEFAULT_BOOK_PAGES;
     setTotalPages(savedTotal);
+    setPagesInput(String(savedTotal));
     const savedHero = SUPERHEROES.find((h) => h.id === saved.superhero!.heroId);
-    setPowerPath(savedHero ? resolvePowerOrigin(savedHero, saved.superhero.powerPath).id : '');
+    if (saved.superhero.powerPath === CUSTOM_POWER_ID) {
+      setPowerPath(CUSTOM_POWER_ID);
+      setCustomIdea(saved.superhero.powerIdea || '');
+    } else {
+      setPowerPath(savedHero ? resolvePowerOrigin(savedHero, saved.superhero.powerPath).id : '');
+    }
     if (saved.characterUploadDataUrl) setPhoto(saved.characterUploadDataUrl);
     const imgs: (string | null)[] = Array(storyChapterCount(savedTotal)).fill(null);
     for (const pg of saved.pages || []) {
@@ -203,6 +237,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     setMode('hero');
     setHeroId(id);
     setPowerPath(''); // origin options are per hero; choose after hero
+    setCustomIdea('');
+    setResolvedPowerPath('');
+    setPickedOriginLabel('');
+    setFormErrors([]);
     resetBook();
   };
 
@@ -210,17 +248,23 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     // Occupation choice clears Marvel and DC.
     setHeroId('');
     setPowerPath('');
+    setCustomIdea('');
+    setResolvedPowerPath('');
+    setPickedOriginLabel('');
+    setFormErrors([]);
     setOccupationJobId(id);
     setMode('occupation');
     resetBook();
   };
 
-  const chooseTotalPages = (total: number) => {
+  const typeTotalPages = (raw: string) => {
+    setPagesInput(raw);
+    const total = raw.trim() === '' ? NaN : Number(raw);
     setTotalPages(total);
-    resetBook(total);
+    if (isBookPageOption(total)) resetBook(total);
   };
 
-  const makeStage = async (index: number, current: (string | null)[]): Promise<string | null> => {
+  const makeStage = async (index: number, current: (string | null)[], chapterList = chapters): Promise<string | null> => {
     if (!hero) return null;
     // Continuity reference: nearest earlier page with the SAME outfit
     // state (normal dress ch.1-5 / suit ch.6-10). Never pass a suit
@@ -228,7 +272,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     // suit on from chapter 1 (Ram book, 16 Dec 2026).
     let extra: string | undefined;
     for (let k = index - 1; k >= 0; k--) {
-      if (current[k] && chapters[k].outfit === chapters[index].outfit) { extra = current[k]!; break; }
+      if (current[k] && chapterList[k].outfit === chapterList[index].outfit) { extra = current[k]!; break; }
     }
     const attempt = async (prompt: string) => {
       const submitted = await submitRealImage({
@@ -241,10 +285,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       if ('error' in submitted) return { error: submitted.error as RealImageError };
       return waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
     };
-    let result = await attempt(heroStagePrompt(hero, chapters[index], gender, index, chapters.length));
+    let result = await attempt(heroStagePrompt(hero, chapterList[index], gender, index, chapterList.length));
     if ('error' in result && result.error !== 'cancelled') {
       // Safe-prompt auto-retry: original costume wording, no hero name.
-      result = await attempt(heroSafePrompt(hero, chapters[index], gender, index, chapters.length));
+      result = await attempt(heroSafePrompt(hero, chapterList[index], gender, index, chapterList.length));
     }
     if ('error' in result) {
       if (result.error !== 'cancelled') setError(realImageErrorText(result.error));
@@ -257,7 +301,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     }
   };
 
-  const saveToCreations = (current: (string | null)[]) => {
+  const saveToCreations = (current: (string | null)[], effectivePath: PowerPath = resolvedPowerPath || powerPath) => {
     if (!hero || !current.some(Boolean)) return;
     saveProject(
       buildSuperheroProject({
@@ -265,8 +309,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         hero,
         childName,
         gender,
-        powerPath,
-        totalPages,
+        powerPath: effectivePath,
+        powerIdea: effectivePath === CUSTOM_POWER_ID ? sanitizeCustomPowerIdea(customIdea) : undefined,
+        totalPages: effectivePages,
         photo,
         images: current,
         createdAt: projectCreatedAtRef.current,
@@ -275,22 +320,34 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     );
   };
 
+  const validateForm = (): string[] => storybookFormErrors({
+    hasPhoto: Boolean(photo),
+    mode,
+    heroChosen: Boolean(hero),
+    occupationChosen: Boolean(occupationJobId),
+    powerChoice: powerPath,
+    customIdea,
+    childName,
+    totalPages,
+  });
+
   const generate = async () => {
-    if (!hero) {
-      pushToast({ type: 'info', title: 'Choose a hero first', description: 'Pick a Marvel or DC hero, or an occupation, above.' });
+    const errors = validateForm();
+    setFormErrors(errors);
+    if (errors.length > 0 || !hero) {
+      pushToast({ type: 'info', title: 'A few things are still needed', description: errors[0] || 'Choose a Marvel hero, a DC hero, or an occupation.' });
       return;
     }
-    if (!photo) {
-      pushToast({ type: 'info', title: 'Add a photo first', description: 'Drop one clear photo of the child above.' });
-      return;
-    }
-    if (!powerPath) {
-      pushToast({ type: 'info', title: 'Choose how the power comes', description: `Pick a ${heroName} power option above.` });
-      return;
-    }
-    if (!childName.trim()) {
-      pushToast({ type: 'info', title: 'Add the child’s name', description: 'The name goes into the storybook.' });
-      return;
+    // Random idea: pick one of this hero's origins now, and say which.
+    let effectivePath: PowerPath = powerPath;
+    let effectiveChapters = chapters;
+    if (powerPath === RANDOM_POWER_ID) {
+      const picked = pickRandomPowerOrigin(hero);
+      effectivePath = picked.id;
+      setResolvedPowerPath(picked.id);
+      setPickedOriginLabel(picked.label);
+      effectiveChapters = heroChapters(hero, picked.id, effectivePages);
+      pushToast({ type: 'info', title: 'Random idea picked', description: `${heroName}: ${picked.label}` });
     }
     cancelRef.current = false;
     setMaking(true);
@@ -301,11 +358,11 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         if (cancelRef.current) break;
         if (current[i]) continue;
         setStageStates((prev) => prev.map((s, k) => (k === i ? 'making' : s)));
-        const image = await makeStage(i, current);
+        const image = await makeStage(i, current, effectiveChapters);
         if (image) {
           current[i] = image;
           setImages([...current]);
-          saveToCreations(current);
+          saveToCreations(current, effectivePath);
           setStageStates((prev) => prev.map((s, k) => (k === i ? 'done' : s)));
           setPage(i + 2);
         } else {
@@ -327,7 +384,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     if (!hero || !bookReady) return;
     setDownloading(true);
     try {
-      const blob = await buildSuperheroPdf(hero, childName.trim(), gender, powerPath, images as string[], totalPages);
+      const blob = await buildSuperheroPdf(hero, childName.trim(), gender, resolvedPowerPath || powerPath, images as string[], effectivePages, sanitizeCustomPowerIdea(customIdea));
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -373,6 +430,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           </p>
         </div>
 
+        <div className="field-label">Choose one * <span className="field-hint">(Marvel, DC, or Occupations — one is mandatory)</span></div>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
           {heroDropdown('Marvel')}
           {heroDropdown('DC')}
@@ -395,28 +453,44 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         </div>
 
         {mode !== 'occupation' && (
-          <div className="field-group">
-            <div className="field-label">How many pages?</div>
-            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-              {BOOK_PAGE_OPTIONS.map((total) => (
-                <button
-                  key={total}
-                  type="button"
-                  className={`btn btn-sm ${totalPages === total ? 'btn-primary' : 'btn-outline'}`}
-                  aria-pressed={totalPages === total}
-                  onClick={() => chooseTotalPages(total)}
-                >
-                  {total} pages
-                </button>
-              ))}
-            </div>
+          <div className="field-group" style={{ maxWidth: 320 }}>
+            <label className="field-label" htmlFor="heroTotalPages">How many pages? *</label>
+            <input
+              id="heroTotalPages"
+              className="input"
+              type="number"
+              inputMode="numeric"
+              min={MIN_BOOK_PAGES}
+              max={MAX_BOOK_PAGES}
+              step={1}
+              value={pagesInput}
+              aria-invalid={!pagesValid}
+              onChange={(e) => typeTotalPages(e.target.value)}
+            />
+            <span className="field-hint" role={pagesValid ? undefined : 'alert'} style={pagesValid ? undefined : { color: 'var(--color-danger)' }}>
+              {pagesValid
+                ? `Type ${MIN_BOOK_PAGES} to ${MAX_BOOK_PAGES} pages. ${totalPages} pages = ${storyPages} story page${storyPages === 1 ? '' : 's'} + cover, dedication, about and back cover.`
+                : bookPagesError(totalPages)}
+            </span>
           </div>
         )}
 
         {mode === 'none' ? (
-          <p className="field-hint" role="status" style={{ margin: 0 }}>
-            Choose a Marvel hero, a DC hero, or an occupation above to start the storybook.
-          </p>
+          <>
+            <p className="field-hint" role="status" style={{ margin: 0 }}>
+              Choose a Marvel hero, a DC hero, or an occupation above to start the storybook. *
+            </p>
+            {formErrors.length > 0 && (
+              <ul role="alert" style={{ color: 'var(--color-danger)', margin: 0, paddingLeft: '1.1rem' }}>
+                {formErrors.map((e) => <li key={e}>{e}</li>)}
+              </ul>
+            )}
+            <div>
+              <button type="button" className="btn btn-primary" onClick={() => void generate()}>
+                <Wand2 size={17} /> Generate storybook
+              </button>
+            </div>
+          </>
         ) : mode === 'occupation' ? (
           <DreamJobStoryBookPage
             embedded
@@ -430,7 +504,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         ) : (
         <>
         <div className="field-group">
-          <div className="field-label">How does {heroName} get the power?</div>
+          <div className="field-label">How does {heroName} get the power? *</div>
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
             {origins.map((p) => (
               <button
@@ -439,23 +513,55 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
                 className={`btn btn-sm ${powerPath === p.id ? 'btn-primary' : 'btn-outline'}`}
                 aria-pressed={powerPath === p.id}
                 title={p.hint}
-                onClick={() => { setPowerPath(p.id); resetBook(); }}
+                onClick={() => { setPowerPath(p.id); setResolvedPowerPath(''); setPickedOriginLabel(''); resetBook(); }}
               >
                 {p.label}
               </button>
             ))}
+            <button
+              type="button"
+              className={`btn btn-sm ${powerPath === RANDOM_POWER_ID ? 'btn-primary' : 'btn-outline'}`}
+              aria-pressed={powerPath === RANDOM_POWER_ID}
+              onClick={() => { setPowerPath(RANDOM_POWER_ID); setResolvedPowerPath(''); setPickedOriginLabel(''); resetBook(); }}
+            >
+              Random idea
+            </button>
+          </div>
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center', marginTop: '0.45rem' }}>
+            <input
+              className="input"
+              style={{ flex: '1 1 260px' }}
+              value={customIdea}
+              maxLength={CUSTOM_IDEA_MAX}
+              placeholder="Or type your own idea — eppadi venumo apdiye…"
+              aria-label="Your own power idea"
+              aria-invalid={powerPath === CUSTOM_POWER_ID && !sanitizeCustomPowerIdea(customIdea)}
+              onChange={(e) => { setCustomIdea(e.target.value); setPowerPath(CUSTOM_POWER_ID); setResolvedPowerPath(''); setPickedOriginLabel(''); }}
+              onFocus={() => { if (customIdea) setPowerPath(CUSTOM_POWER_ID); }}
+            />
           </div>
           <span className="field-hint">
-            {selectedOrigin
-              ? selectedOrigin.hint
-              : `Options are only for ${heroName} — pick one to start the story.`}
+            {powerPath === CUSTOM_POWER_ID
+              ? (sanitizeCustomPowerIdea(customIdea)
+                ? `Your idea will drive the story: “${sanitizeCustomPowerIdea(customIdea)}”`
+                : 'Type your own kind, safe power idea in the box above.')
+              : powerPath === RANDOM_POWER_ID
+                ? (pickedOriginLabel ? `Random idea picked: ${pickedOriginLabel}` : `Random idea — one ${heroName} option will be picked when you generate.`)
+                : selectedOrigin
+                  ? selectedOrigin.hint
+                  : `Options are only for ${heroName} — pick one, Random idea, or type your own.`}
             {' '}Normal dress first, suit first appears in chapter {chapters.findIndex((c) => c.outfit === 'suit') + 1} of {storyPages}.
           </span>
         </div>
 
+        {formErrors.length > 0 && (
+          <ul role="alert" style={{ color: 'var(--color-danger)', margin: 0, paddingLeft: '1.1rem' }}>
+            {formErrors.map((e) => <li key={e}>{e}</li>)}
+          </ul>
+        )}
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="field-group" style={{ flex: '1 1 220px' }}>
-            <label className="field-label" htmlFor="heroChildName">Child’s name</label>
+            <label className="field-label" htmlFor="heroChildName">Child’s name *</label>
             <input
               id="heroChildName"
               className="input"
@@ -464,27 +570,6 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
               placeholder="e.g. Diya"
               onChange={(e) => setChildName(e.target.value)}
             />
-          </div>
-          <div className="field-group">
-            <div className="field-label">Boy or girl</div>
-            <div style={{ display: 'flex', gap: '0.4rem' }}>
-              {(['boy', 'girl'] as HeroGender[]).map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  className={`btn btn-sm ${gender === g ? 'btn-primary' : 'btn-outline'}`}
-                  aria-pressed={gender === g}
-                  onClick={() => { setGender(g); setGenderTouched(true); }}
-                >
-                  {g === 'boy' ? 'Boy' : 'Girl'}
-                </button>
-              ))}
-            </div>
-            <span className="field-hint" role="status">
-              {detectedGender
-                ? `Detected from photo: ${detectedGender === 'girl' ? 'Girl' : 'Boy'} — tap Boy/Girl to correct it. Heroes adapt: Iron Girl, Supergirl, Batgirl…`
-                : gender === 'girl' ? 'Heroes adapt: Iron Girl, Supergirl, Batgirl…' : 'Heroes adapt for boys and girls.'}
-            </span>
           </div>
           <button
             type="button"
@@ -501,7 +586,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
               : doneCount > 0 && !bookReady
                 ? 'Continue my storybook'
                 : `Create ${heroName} storybook`}
-            {` (Credits: ~$${bookCostEstimate(totalPages).costUsd.toFixed(2)})`}
+            {` (Credits: ~$${bookCostEstimate(pagesValid ? totalPages : Math.min(MAX_BOOK_PAGES, Math.max(MIN_BOOK_PAGES, Number.isFinite(totalPages) ? totalPages : DEFAULT_BOOK_PAGES))).costUsd.toFixed(2)})`}
           </button>
           {making && (
             <button type="button" className="btn btn-outline" onClick={() => { cancelRef.current = true; }}>
@@ -551,8 +636,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             hero={hero}
             name={childName.trim()}
             gender={gender}
-            powerPath={powerPath}
-            totalPages={totalPages}
+            powerPath={resolvedPowerPath || powerPath}
+            totalPages={effectivePages}
             page={page}
             images={images}
           />

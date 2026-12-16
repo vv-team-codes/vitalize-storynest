@@ -25,8 +25,14 @@ export type PowerPath = string;
  * pages; cover, dedication, About and back cover reuse story
  * illustrations, so generated images = story chapters = total - 4
  * and the credit cost scales with the selected page count. */
-export const BOOK_PAGE_OPTIONS = [6, 7, 8, 9, 10, 12, 14] as const;
+export const MIN_BOOK_PAGES = 5;
+export const MAX_BOOK_PAGES = 15; // temporary cap (user, 16 Dec 2026)
 export const DEFAULT_BOOK_PAGES = 14;
+/** Every total page count the manual number box accepts (5-15). */
+export const BOOK_PAGE_OPTIONS = Array.from(
+  { length: MAX_BOOK_PAGES - MIN_BOOK_PAGES + 1 },
+  (_, i) => MIN_BOOK_PAGES + i,
+);
 export const NON_STORY_PAGES = 4; // cover, dedication, about, back
 /** Estimated OpenRouter image price. No price constant existed in
  * the repo; ~$0.039/image is the known rate (10 images ~ $0.39).
@@ -34,7 +40,15 @@ export const NON_STORY_PAGES = 4; // cover, dedication, about, back
 export const IMAGE_PRICE_USD_ESTIMATE = 0.039;
 
 export const isBookPageOption = (total: number): boolean =>
-  (BOOK_PAGE_OPTIONS as readonly number[]).includes(total);
+  Number.isInteger(total) && total >= MIN_BOOK_PAGES && total <= MAX_BOOK_PAGES;
+
+/** Validate the typed page count; returns a clear message or null. */
+export const bookPagesError = (total: number): string | null => {
+  if (!Number.isFinite(total) || !Number.isInteger(total)) return 'Type how many pages you want (5 to 15).';
+  if (total < MIN_BOOK_PAGES) return `Minimum ${MIN_BOOK_PAGES} pages — type ${MIN_BOOK_PAGES} to ${MAX_BOOK_PAGES}.`;
+  if (total > MAX_BOOK_PAGES) return `Maximum ${MAX_BOOK_PAGES} pages for now — type ${MIN_BOOK_PAGES} to ${MAX_BOOK_PAGES}.`;
+  return null;
+};
 
 /** Story chapters for a total page count (invalid -> default 14). */
 export const storyChapterCount = (totalPages: number = DEFAULT_BOOK_PAGES): number =>
@@ -406,11 +420,56 @@ export const heroPowerOrigins = (hero: Superhero): PowerOrigin[] =>
  * first character-specific origin. */
 export const resolvePowerOrigin = (
   hero: Superhero,
-  originId: string | undefined | null,
+  originId: PowerSelection,
 ): PowerOrigin => {
+  if (originId && typeof originId === 'object') return originId;
   const origins = heroPowerOrigins(hero);
   return origins.find((o) => o.id === originId) || origins[0];
 };
+
+/** Special power choices beside the hero's own options. */
+export const RANDOM_POWER_ID = 'random';
+export const CUSTOM_POWER_ID = 'custom';
+export const CUSTOM_IDEA_MAX = 160;
+
+const BLOCKED_IDEA_WORDS = /\b(kill|killing|blood|bloody|gun|guns|weapon|weapons|knife|death|dead|die|dying|hurt|hurting|scary|horror|ghost|monster|fight|fighting|war|bomb)\b/i;
+
+/** Clean a user-typed power idea: one line, capped, kid-safe.
+ * Returns '' when empty or not kid-safe. */
+export const sanitizeCustomPowerIdea = (raw: string): string => {
+  const cleaned = raw.replace(/[<>{}\[\]\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CUSTOM_IDEA_MAX).trim();
+  if (!cleaned || BLOCKED_IDEA_WORDS.test(cleaned)) return '';
+  return cleaned;
+};
+
+/** Build a full origin from the user's own idea so it drives the
+ * origin/practice/suit chapters' story text and image scenes. */
+export const customPowerOrigin = (rawIdea: string): PowerOrigin | null => {
+  const idea = sanitizeCustomPowerIdea(rawIdea);
+  if (!idea) return null;
+  const sentence = idea.charAt(0).toUpperCase() + idea.slice(1);
+  return O(
+    CUSTOM_POWER_ID, 'My own idea', `Your idea: ${idea}`,
+    'My Own Idea', `discovering the power in a kind, safe way: ${idea}, amazed happy expression, everyday clothes`, 'at home',
+    `Then my own idea came true: ${sentence}. It felt warm and friendly, like the power had been waiting for a kind heart. I was still an ordinary child in everyday clothes, but something wonderful had begun.`,
+    'Practising My Idea', `practising the new power safely at home: ${idea}, careful determined expression, same everyday clothes`, 'at home',
+    `Practising was harder than dreaming. My first try with my idea wobbled and failed, and I sat down feeling small. Then I remembered my promise, breathed slowly, and practised again, gentler and steadier every day.`,
+    `When my own idea worked safely every time, I made my hero suit with my own hands, ready to help.`,
+  );
+};
+
+/** Random idea: pick one of the hero's own origins. */
+export const pickRandomPowerOrigin = (
+  hero: Superhero,
+  rng: () => number = Math.random,
+): PowerOrigin => {
+  const origins = heroPowerOrigins(hero);
+  return origins[Math.min(origins.length - 1, Math.floor(rng() * origins.length))];
+};
+
+/** What the form can pass as the chosen power: an origin id, a
+ * custom PowerOrigin, or null (legacy fallback). */
+export type PowerSelection = string | PowerOrigin | null | undefined;
 
 export interface HeroChapter {
   heading: string;
@@ -430,7 +489,7 @@ const pron = (gender: HeroGender) =>
     ? { subj: 'she', obj: 'her', poss: 'her' }
     : { subj: 'he', obj: 'him', poss: 'his' };
 
-const fullHeroArc = (hero: Superhero, originId?: string | null): HeroChapter[] => {
+const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] => {
   const origin = resolvePowerOrigin(hero, originId);
   return [
     {
@@ -538,7 +597,9 @@ const ARC_PICKS: Record<number, number[]> = {
   4: [1, 3, 5, 8],       // problem -> origin -> suit -> safe
   5: [0, 1, 3, 5, 8],
   6: [0, 1, 3, 5, 7, 8],
+  7: [0, 1, 2, 3, 5, 7, 8],
   8: [0, 1, 3, 4, 5, 7, 8, 9],
+  9: [0, 1, 2, 3, 4, 5, 7, 8, 9],
   10: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
 };
 
@@ -547,11 +608,43 @@ const ARC_PICKS: Record<number, number[]> = {
  * normal dress, then suit-ready + rescue combined. */
 export const heroChapters = (
   hero: Superhero,
-  originId?: string | null,
+  originId?: PowerSelection,
   totalPages: number = DEFAULT_BOOK_PAGES,
 ): HeroChapter[] => {
   const arc = fullHeroArc(hero, originId);
   const count = storyChapterCount(totalPages);
+  if (count === 1) {
+    // 5-page book: one story page — suit ready + everyone safe.
+    const suit = arc[5];
+    const safe = arc[8];
+    return [{
+      ...suit,
+      heading: 'The Suit Is Ready — Everyone Safe',
+      suitStatus: 'Suit ready — rescue done',
+      location: safe.location,
+      scene: 'wearing the complete hero suit for the very first time, happy rescued people waving behind at sunset, town safe, warm golden light',
+      paragraphs: (name, heroName, gender) => [
+        safe.paragraphs(name, heroName, gender)[0],
+        suit.paragraphs(name, heroName, gender)[0],
+        safe.paragraphs(name, heroName, gender)[2],
+      ],
+    }];
+  }
+  if (count === 11) {
+    // 15-page book: full 10-chapter arc + one extra suit chapter
+    // before the ending (normal 1-5, suit-ready 6, same suit 7-11).
+    const extra: HeroChapter = {
+      heading: 'Helping Every Day', age: 13, power: 100, suitStatus: 'Suit on', outfit: 'suit',
+      location: 'around the town', placement: 'centre',
+      scene: 'wearing the complete hero suit, helping people around the town, carrying shopping for an old neighbour, children waving, warm morning light',
+      paragraphs: (name) => [
+        'After the rescue, helping became my every day. I carried shopping for old neighbours, helped children cross the road, and checked the bridge after every rain. Small helps, done with love, are hero work too.',
+        'People smiled when they saw my suit, and I smiled back. The suit never changed, and neither did my promise: be kind, be brave, and always come when someone calls for help.',
+        `Every evening I wrote the day in my notebook, just like when I was learning. ${name} the helper was still learning, still growing, and that is exactly how a hero should be.`,
+      ],
+    };
+    return [...arc.slice(0, 9), extra, arc[9]];
+  }
   if (count === 2) {
     const suit = arc[5];
     const safe = arc[8];
@@ -669,3 +762,35 @@ export const heroShortParagraph = (
       return (m ? m[0] : para).trim();
     })
     .join(' ');
+
+/** Mandatory form validation (user, 16 Dec 2026): every missing
+ * item gets a clear message; Generate never fails silently. */
+export interface StorybookFormState {
+  hasPhoto: boolean;
+  mode: 'none' | 'hero' | 'occupation';
+  heroChosen: boolean;
+  occupationChosen: boolean;
+  /** Origin id / 'random' / 'custom' / '' (hero mode only). */
+  powerChoice: string;
+  customIdea: string;
+  childName: string;
+  totalPages: number;
+}
+
+export const storybookFormErrors = (f: StorybookFormState): string[] => {
+  const errors: string[] = [];
+  if (!f.hasPhoto) errors.push('Add a photo of the child above.');
+  if (f.mode === 'none' || (f.mode === 'hero' && !f.heroChosen) || (f.mode === 'occupation' && !f.occupationChosen)) {
+    errors.push('Choose one: a Marvel hero, a DC hero, or an occupation.');
+  }
+  if (f.mode === 'hero') {
+    if (!f.powerChoice) errors.push('Choose how the power comes — an option, Random idea, or your own idea.');
+    else if (f.powerChoice === CUSTOM_POWER_ID && !sanitizeCustomPowerIdea(f.customIdea)) {
+      errors.push('Type your own power idea in the box (kind and safe words only).');
+    }
+    const pagesError = bookPagesError(f.totalPages);
+    if (pagesError) errors.push(pagesError);
+  }
+  if (!f.childName.trim()) errors.push('Type the child’s name.');
+  return errors;
+};

@@ -8,6 +8,7 @@
 // illustrations, so a book generates only its 10 story pictures.
 
 import {
+  customPowerOrigin,
   heroBookTitle,
   heroChapters,
   heroTitleLine,
@@ -29,8 +30,9 @@ export async function buildSuperheroPdf(
   path: PowerPath,
   stageImages: string[],
   totalPages: number = 14,
+  powerIdea?: string,
 ): Promise<Blob> {
-  const chapters = heroChapters(hero, path, totalPages);
+  const chapters = heroChapters(hero, path === 'custom' ? customPowerOrigin(powerIdea || '') : path, totalPages);
   if (stageImages.length !== chapters.length) {
     throw new Error(`A superhero book needs ${chapters.length} story pictures.`);
   }

@@ -36,6 +36,11 @@ interface PictureIdeaDropZoneProps {
   disabled?: boolean;
   /** e.g. "Detected: Girl" after processing (storybook upload). */
   detectedLabel?: string;
+  /** Small change option beside the Detected label on the preview
+   * (user, 16 Dec 2026): tap to correct boy/girl right there —
+   * no separate Boy/Girl section in the form. */
+  detectedChangeLabel?: string;
+  onDetectedChange?: () => void;
 }
 
 export const PictureIdeaDropZone: React.FC<PictureIdeaDropZoneProps> = ({
@@ -49,6 +54,8 @@ export const PictureIdeaDropZone: React.FC<PictureIdeaDropZoneProps> = ({
   onRemove,
   disabled,
   detectedLabel,
+  detectedChangeLabel,
+  onDetectedChange,
 }) => {
   const [drag, setDrag] = useState(false);
   // Upload feedback (user, 16 Dec 2026): show "Uploading photo…" /
@@ -170,6 +177,16 @@ export const PictureIdeaDropZone: React.FC<PictureIdeaDropZoneProps> = ({
                 {status === 'ready' && 'Picture understood — idea filled in.'}
                 {status === 'fallback' && 'Photo ready — brightened and sharpened.'}
                 {detectedLabel && <span style={{ fontWeight: 700 }}> · {detectedLabel}</span>}
+                {detectedChangeLabel && onDetectedChange && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ marginLeft: '0.35rem', padding: '0.1rem 0.45rem', fontSize: '0.78rem' }}
+                    onClick={(e) => { e.stopPropagation(); onDetectedChange(); }}
+                  >
+                    {detectedChangeLabel}
+                  </button>
+                )}
               </div>
             </div>
             <button

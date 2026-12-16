@@ -33,7 +33,9 @@ export const BookStudioPage: React.FC = () => {
   const [pictureNotesText, setPictureNotesText] = useState<string>('');
   // Boy/girl auto-recognised from the uploaded photo during the
   // processing step (existing picture-description vision call — no
-  // extra call/cost). Manual Boy/Girl toggle can always correct it.
+  // extra call/cost). Shown as "Detected: Boy/Girl" on the photo
+  // preview with a small change option right there (user,
+  // 16 Dec 2026) — no separate Boy/Girl section in the form.
   const [detectedGender, setDetectedGender] = useState<HeroGender | null>(null);
 
   // One-shot start from the home page: photo, child name and career
@@ -102,7 +104,9 @@ export const BookStudioPage: React.FC = () => {
             onReadFailed={() => setIdeaImageStatus('idle')}
             onInvalid={(t, d) => pushToast({ type: 'error', title: t, description: d })}
             onRemove={removeIdeaImage}
-            detectedLabel={detectedGender ? `Detected: ${detectedGender === 'girl' ? 'Girl' : 'Boy'}` : undefined}
+            detectedLabel={ideaImage ? (detectedGender ? `Detected: ${detectedGender === 'girl' ? 'Girl' : 'Boy'}` : 'Boy/Girl not detected') : undefined}
+            detectedChangeLabel={ideaImage ? (detectedGender ? `Change to ${detectedGender === 'girl' ? 'Boy' : 'Girl'}` : 'Choose Girl') : undefined}
+            onDetectedChange={() => setDetectedGender((g) => (g === 'girl' ? 'boy' : 'girl'))}
           />
         </div>
       </div>

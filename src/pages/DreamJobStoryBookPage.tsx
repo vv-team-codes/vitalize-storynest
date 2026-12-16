@@ -70,7 +70,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [childName, setChildName] = useState(initialChildName || '');
   const [gender, setGender] = useState<DreamGender>('boy');
-  const [genderTouched, setGenderTouched] = useState(false);
+  const [formErrors, setFormErrors] = useState<string[]>([]);
   const [images, setImages] = useState<(string | null)[]>(Array(PAGES).fill(null));
   const [stageStates, setStageStates] = useState<StageState[]>(Array(PAGES).fill('waiting'));
   const [making, setMaking] = useState(false);
@@ -94,7 +94,6 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     projectCreatedAtRef.current = new Date().toISOString();
     loadedProjectRef.current = '';
     setPhoto(externalPhoto || '');
-    setGenderTouched(false);
     setImages(Array(PAGES).fill(null));
     setStageStates(Array(PAGES).fill('waiting'));
     setError('');
@@ -123,10 +122,11 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     setStageStates(imgs.map((img) => (img ? 'done' : 'waiting')));
     setPage(0);
   }, [editingProjectId, projects]);
-  // Boy/girl auto-detected from the uploaded photo; manual toggle wins.
+  // Boy/girl from photo auto-recognition only (Detected label +
+  // small change option on the preview) — no Boy/Girl section here.
   useEffect(() => {
-    if (!genderTouched && detectedGender) setGender(detectedGender);
-  }, [detectedGender, genderTouched]);
+    if (!loadedProjectRef.current && detectedGender) setGender(detectedGender);
+  }, [detectedGender]);
   useEffect(() => {
     if (initialJobId) setJobId(initialJobId);
   }, [initialJobId]);
@@ -230,12 +230,12 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   };
 
   const generate = async () => {
-    if (!photo) {
-      pushToast({ type: 'info', title: 'Add a photo first', description: 'Upload one clear photo of the child.' });
-      return;
-    }
-    if (!childName.trim()) {
-      pushToast({ type: 'info', title: 'Add the child’s name', description: 'The name goes into the storybook.' });
+    const errors: string[] = [];
+    if (!photo) errors.push('Add a photo of the child above.');
+    if (!childName.trim()) errors.push('Type the child’s name.');
+    setFormErrors(errors);
+    if (errors.length > 0) {
+      pushToast({ type: 'info', title: 'A few things are still needed', description: errors[0] });
       return;
     }
     cancelRef.current = false;
@@ -401,9 +401,14 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           </div>
         </div>
 
+        {formErrors.length > 0 && (
+          <ul role="alert" style={{ color: 'var(--color-danger)', margin: 0, paddingLeft: '1.1rem' }}>
+            {formErrors.map((e) => <li key={e}>{e}</li>)}
+          </ul>
+        )}
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="field-group" style={{ flex: '1 1 220px' }}>
-            <label className="field-label" htmlFor="dreamChildName">3. Child’s name</label>
+            <label className="field-label" htmlFor="dreamChildName">3. Child’s name *</label>
             <input
               id="dreamChildName"
               className="input"
@@ -412,27 +417,6 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
               placeholder="e.g. Rithvik"
               onChange={(e) => setChildName(e.target.value)}
             />
-          </div>
-          <div className="field-group">
-            <div className="field-label">Boy or girl</div>
-            <div style={{ display: 'flex', gap: '0.4rem' }}>
-              {(['boy', 'girl'] as DreamGender[]).map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  className={`btn btn-sm ${gender === g ? 'btn-primary' : 'btn-outline'}`}
-                  aria-pressed={gender === g}
-                  onClick={() => { setGender(g); setGenderTouched(true); }}
-                >
-                  {g === 'boy' ? 'Boy' : 'Girl'}
-                </button>
-              ))}
-            </div>
-            {detectedGender && (
-              <span className="field-hint" role="status">
-                Detected from photo: {detectedGender === 'girl' ? 'Girl' : 'Boy'} — tap Boy/Girl to correct it.
-              </span>
-            )}
           </div>
           <button
             type="button"
