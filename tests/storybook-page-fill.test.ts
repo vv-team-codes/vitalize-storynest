@@ -79,33 +79,30 @@ function expectPageFilled(page: PageContent, label: string) {
   expect(Math.min(...bodyTextYs), `${label}: no text overflow past footer`).toBeGreaterThan(FOOTER_Y + 12);
 }
 
-// Approved 14-page format (16 Dec 2026): cover, dedication, 10 story
-// pages, About the Author, back cover. Cover title sits on the sky
-// (top of page, no box); back-cover text sits on the cream panel in
-// the lower half, clear of the illustration above it.
-function expectCoverAndBack(pages: PageContent[], label: string) {
-  expect(pages.length, `${label}: 14 pages`).toBe(14);
+// Book structure (16 Dec 2026): front cover + story pages + back
+// cover (dedication/about removed, covers own pictures). Cover
+// title sits on the sky band; back-cover text sits on the cream
+// panel in the lower half, clear of the illustration above it.
+function expectCoverAndBack(pages: PageContent[], label: string, storyPages = 10) {
+  expect(pages.length, `${label}: cover + story + back`).toBe(storyPages + 2);
   const cover = pages[0];
-  expect(Math.max(...cover.imageHeights), `${label}: cover full illustration`).toBeGreaterThan(700);
+  expect(Math.max(...cover.imageHeights), `${label}: cover illustration below title safe zone`).toBeGreaterThan(550);
   // Title text in the top quarter of the page (sky), author line low.
   expect(Math.max(...cover.textYs), `${label}: cover title on sky`).toBeGreaterThan(841.89 * 0.78);
-  const back = pages[13];
+  const back = pages[pages.length - 1];
   expect(back.imageHeights.length, `${label}: back illustration`).toBeGreaterThanOrEqual(1);
   const backImgBottom = Math.min(...back.imageBottoms);
   // All back-cover text below the illustration (cream panel), none over it.
   expect(Math.max(...back.textYs), `${label}: back text clear of character`).toBeLessThan(backImgBottom);
-  // Dedication + About carry an illustration and text.
-  for (const idx of [1, 12]) {
-    expect(pages[idx].imageHeights.length, `${label}: page ${idx + 1} illustration`).toBeGreaterThanOrEqual(1);
-    expect(pages[idx].textYs.length, `${label}: page ${idx + 1} text`).toBeGreaterThanOrEqual(3);
-  }
+  // No dedication/about pages: page 2 is already story chapter 1.
+  expect(pages[1].imageHeights.length, `${label}: story page 1 illustration`).toBeGreaterThanOrEqual(1);
 }
 
 describe('storybook pages are filled, never blank', () => {
-  it('superhero book: 14 pages, all 10 story pages filled (all power paths)', async () => {
+  it('superhero book: cover + 10 story + back, all story pages filled (all power paths)', async () => {
     const batgirl = SUPERHEROES.find((h) => h.id === 'batman')!;
     for (const path of ['research', 'kind-heart', 'forest-fruit'] as const) {
-      const blob = await buildSuperheroPdf(batgirl, 'janu', 'girl', path, Array(10).fill(JPEG_1PX));
+      const blob = await buildSuperheroPdf(batgirl, 'janu', 'girl', path, Array(10).fill(JPEG_1PX), 10, undefined, { coverImage: JPEG_1PX, backCoverImage: JPEG_1PX });
       const buf = Buffer.from(await blob.arrayBuffer());
       if (process.env.STORY_PDF_OUT && path === 'research') {
         const { writeFileSync } = await import('fs');
@@ -113,25 +110,35 @@ describe('storybook pages are filled, never blank', () => {
       }
       const pages = parsePages(buf);
       expectCoverAndBack(pages, path);
-      pages.slice(2, 12).forEach((page, i) => expectPageFilled(page, `${path} page ${i + 1}`));
+      pages.slice(1, 11).forEach((page, i) => expectPageFilled(page, `${path} page ${i + 1}`));
     }
   });
 
-  it('superhero book honours selected page count (6 and 10 pages)', async () => {
-    const flash = SUPERHEROES.find((h) => h.id === 'flash')!;
-    for (const total of [6, 10]) {
-      const blob = await buildSuperheroPdf(flash, 'Ram', 'boy', 'flash-lightning', Array(total - 4).fill(JPEG_1PX), total);
-      const pages = parsePages(Buffer.from(await blob.arrayBuffer()));
-      expect(pages).toHaveLength(total);
-      pages.slice(2, total - 2).forEach((page, i) => expectPageFilled(page, `${total}p page ${i + 1}`));
+  it('superhero book honours typed story pages (5 and 15 story pages)', async () => {
+    const spider = SUPERHEROES.find((h) => h.id === 'spider')!;
+    for (const story of [5, 15]) {
+      const blob = await buildSuperheroPdf(spider, 'Peter', 'boy', 'spider-bite', Array(story).fill(JPEG_1PX), story, undefined, { coverImage: JPEG_1PX, backCoverImage: JPEG_1PX });
+      const buf = Buffer.from(await blob.arrayBuffer());
+      const text = buf.toString('latin1');
+      const pages = parsePages(buf);
+      expect(pages).toHaveLength(story + 2);
+      expect(text).toContain(`Story page 1 of ${story}`);
+      expect(text).toContain(`Book page ${story + 1} of ${story + 2}`);
+      expect(text).toContain('READY TO SWING WITH');
+      expect(text).not.toContain('READY TO FLY');
+      expect(text).not.toContain('Page 1 of 1');
+      pages.slice(1, story + 1).forEach((page, i) => expectPageFilled(page, `${story} story page ${i + 1}`));
+      // Back cover: no large empty space — text reaches near bottom.
+      const back = pages[pages.length - 1];
+      expect(Math.min(...back.textYs)).toBeLessThan(120);
     }
   });
 
-  it('dream job book: 14 pages, all 10 story pages filled', async () => {
+  it('dream job book: cover + 10 story + back, all story pages filled', async () => {
     const doctor = DREAM_JOBS.find((j) => j.id === 'doctor')!;
-    const blob = await buildDreamJobPdf(doctor, 'Rithvik', 'boy', Array(10).fill(JPEG_1PX));
+    const blob = await buildDreamJobPdf(doctor, 'Rithvik', 'boy', Array(10).fill(JPEG_1PX), { coverImage: JPEG_1PX, backCoverImage: JPEG_1PX });
     const pages = parsePages(Buffer.from(await blob.arrayBuffer()));
     expectCoverAndBack(pages, 'dream');
-    pages.slice(2, 12).forEach((page, i) => expectPageFilled(page, `dream page ${i + 1}`));
+    pages.slice(1, 11).forEach((page, i) => expectPageFilled(page, `dream page ${i + 1}`));
   });
 });

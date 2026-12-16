@@ -3,6 +3,8 @@ import {
   heroBookTitle,
   heroChapters,
   heroDisplayName,
+  heroBackCoverPrompt,
+  heroCoverPrompt,
   heroStagePrompt,
   type HeroGender,
   type PowerPath,
@@ -20,20 +22,25 @@ export function buildSuperheroProject(args: {
   powerIdea?: string;
   photo: string;
   images: (string | null)[];
-  totalPages?: number;
+  /** Own generated front/back cover images (new books). */
+  coverImage?: string | null;
+  backCoverImage?: string | null;
+  storyPages?: number;
   createdAt: string;
   updatedAt: string;
 }): EkiddyProject {
   const name = args.childName.trim() || 'Little Hero';
   const heroName = heroDisplayName(args.hero, args.gender);
-  const chapters = heroChapters(args.hero, args.powerPath === 'custom' ? customPowerOrigin(args.powerIdea || '') : args.powerPath, args.totalPages ?? 14);
+  const chapters = heroChapters(args.hero, args.powerPath === 'custom' ? customPowerOrigin(args.powerIdea || '') : args.powerPath, args.storyPages ?? 10);
   const done = args.images.filter(Boolean).length;
+  const coversDone = Boolean(args.coverImage && args.backCoverImage);
   return {
     id: args.id,
     type: 'book',
     title: heroBookTitle(name, heroName),
     idea: `Superhero Adventure Story Book: ${name} becomes ${heroName} and saves everyone.`,
-    status: done === chapters.length ? 'completed' : 'draft',
+    // Completed only with every story picture AND both own covers.
+    status: done === chapters.length && coversDone ? 'completed' : 'draft',
     sharedToLibrary: false,
     createdAt: args.createdAt,
     updatedAt: args.updatedAt,
@@ -48,7 +55,9 @@ export function buildSuperheroProject(args: {
       gender: args.gender,
       powerPath: args.powerPath,
       powerIdea: args.powerIdea,
-      totalPages: args.totalPages ?? 14,
+      storyPages: args.storyPages ?? 10,
+      coverImageDataUrl: args.coverImage || undefined,
+      backCoverImageDataUrl: args.backCoverImage || undefined,
     },
     pages: args.images.flatMap((image, i) =>
       image
@@ -58,7 +67,7 @@ export function buildSuperheroProject(args: {
               pageNumber: i + 1,
               title: `Age ${chapters[i].age} — ${chapters[i].heading}`,
               text: chapters[i].paragraphs(name, heroName, args.gender).join('\n\n'),
-              illustrationPrompt: heroStagePrompt(args.hero, chapters[i], args.gender, i, chapters.length),
+              illustrationPrompt: heroStagePrompt(args.hero, chapters[i], args.gender, i, chapters.length, name),
               illustrationSvgDataUrl: image,
               seed: i + 1,
             },
@@ -67,3 +76,9 @@ export function buildSuperheroProject(args: {
     ),
   };
 }
+
+/** Prompts used for this book's own cover images (for records/QC). */
+export const superheroCoverPrompts = (hero: Superhero, gender: HeroGender) => ({
+  cover: heroCoverPrompt(hero, gender),
+  backCover: heroBackCoverPrompt(hero, gender),
+});

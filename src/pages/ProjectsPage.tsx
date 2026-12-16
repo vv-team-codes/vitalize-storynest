@@ -70,7 +70,7 @@ export const ProjectsPage: React.FC = () => {
       }
     }
     if (!job || images.some((img) => !img)) return;
-    const blob = await buildDreamJobPdf(job, p.dreamJob.childName, p.dreamJob.gender, images);
+    const blob = await buildDreamJobPdf(job, p.dreamJob.childName, p.dreamJob.gender, images, { coverImage: p.dreamJob.coverImageDataUrl, backCoverImage: p.dreamJob.backCoverImageDataUrl });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -208,7 +208,7 @@ export const ProjectsPage: React.FC = () => {
       ) : (
         <div className="grid-auto-cards">
           {filtered.map((proj) => {
-            const thumb = proj.pages?.[0]?.illustrationSvgDataUrl;
+            const thumb = proj.superhero?.coverImageDataUrl || proj.dreamJob?.coverImageDataUrl || proj.pages?.[0]?.illustrationSvgDataUrl;
 
             const TypeIcon =
               proj.type === 'book'

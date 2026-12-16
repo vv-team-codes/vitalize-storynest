@@ -17,52 +17,62 @@
 // after the hero is selected. The chosen origin drives chapters
 // 4–6 story text and image prompts.
 
+import {
+  COVER_PAGES,
+  IMAGE_PRICE_USD_ESTIMATE,
+  STORYBOOK_SELF_CHECK,
+  bookImageCount,
+  storybookCostEstimate,
+  type StorybookCostEstimate,
+} from './storybookImages';
+
+export { IMAGE_PRICE_USD_ESTIMATE, STORYBOOK_SELF_CHECK, bookImageCount };
+export type { StorybookCostEstimate };
+
 export type HeroGender = 'boy' | 'girl';
 /** Origin id, unique per hero (legacy saved ids fall back safely). */
 export type PowerPath = string;
 
-/** Page-count option (user, 16 Dec 2026): user picks total book
- * pages; cover, dedication, About and back cover reuse story
- * illustrations, so generated images = story chapters = total - 4
- * and the credit cost scales with the selected page count. */
-export const MIN_BOOK_PAGES = 5;
-export const MAX_BOOK_PAGES = 15; // temporary cap (user, 16 Dec 2026)
-export const DEFAULT_BOOK_PAGES = 14;
-/** Every total page count the manual number box accepts (5-15). */
-export const BOOK_PAGE_OPTIONS = Array.from(
-  { length: MAX_BOOK_PAGES - MIN_BOOK_PAGES + 1 },
-  (_, i) => MIN_BOOK_PAGES + i,
+/** Page-count logic (user, 16 Dec 2026, clarified): the number
+ * box is for the STORY pages between the covers — type 5 to 15
+ * story pages. Book structure is exactly front cover + story
+ * pages + back cover (dedication/about removed, so no picture is
+ * ever repeated). Front and back covers each get their OWN
+ * generated image: total pages = story + 2 and generated images
+ * = story + 2 (5 story pages = 7 images ≈ $0.27). */
+export const MIN_STORY_PAGES = 5;
+export const MAX_STORY_PAGES = 15;
+export const DEFAULT_STORY_PAGES = 10;
+export const STORY_PAGE_OPTIONS = Array.from(
+  { length: MAX_STORY_PAGES - MIN_STORY_PAGES + 1 },
+  (_, i) => MIN_STORY_PAGES + i,
 );
-export const NON_STORY_PAGES = 4; // cover, dedication, about, back
-/** Estimated OpenRouter image price. No price constant existed in
- * the repo; ~$0.039/image is the known rate (10 images ~ $0.39).
- * Always shown to the user labelled as an estimate. */
-export const IMAGE_PRICE_USD_ESTIMATE = 0.039;
+export const NON_STORY_PAGES = COVER_PAGES; // front cover + back cover only
 
-export const isBookPageOption = (total: number): boolean =>
-  Number.isInteger(total) && total >= MIN_BOOK_PAGES && total <= MAX_BOOK_PAGES;
+export const isStoryPageOption = (storyPages: number): boolean =>
+  Number.isInteger(storyPages) && storyPages >= MIN_STORY_PAGES && storyPages <= MAX_STORY_PAGES;
 
-/** Validate the typed page count; returns a clear message or null. */
-export const bookPagesError = (total: number): string | null => {
-  if (!Number.isFinite(total) || !Number.isInteger(total)) return 'Type how many pages you want (5 to 15).';
-  if (total < MIN_BOOK_PAGES) return `Minimum ${MIN_BOOK_PAGES} pages — type ${MIN_BOOK_PAGES} to ${MAX_BOOK_PAGES}.`;
-  if (total > MAX_BOOK_PAGES) return `Maximum ${MAX_BOOK_PAGES} pages for now — type ${MIN_BOOK_PAGES} to ${MAX_BOOK_PAGES}.`;
+/** Validate the typed story-page count; clear message or null. */
+export const storyPagesError = (storyPages: number): string | null => {
+  if (!Number.isFinite(storyPages) || !Number.isInteger(storyPages)) return `Type how many story pages you want (${MIN_STORY_PAGES} to ${MAX_STORY_PAGES}).`;
+  if (storyPages < MIN_STORY_PAGES) return `Minimum ${MIN_STORY_PAGES} story pages — type ${MIN_STORY_PAGES} to ${MAX_STORY_PAGES}.`;
+  if (storyPages > MAX_STORY_PAGES) return `Maximum ${MAX_STORY_PAGES} story pages for now — type ${MIN_STORY_PAGES} to ${MAX_STORY_PAGES}.`;
   return null;
 };
 
-/** Story chapters for a total page count (invalid -> default 14). */
-export const storyChapterCount = (totalPages: number = DEFAULT_BOOK_PAGES): number =>
-  (isBookPageOption(totalPages) ? totalPages : DEFAULT_BOOK_PAGES) - NON_STORY_PAGES;
+/** Story chapters for a typed story-page count (invalid -> 10). */
+export const storyChapterCount = (storyPages: number = DEFAULT_STORY_PAGES): number =>
+  isStoryPageOption(storyPages) ? storyPages : DEFAULT_STORY_PAGES;
 
-export interface BookCostEstimate { totalPages: number; images: number; costUsd: number; label: string }
+/** Total book pages: front cover + story pages + back cover. */
+export const bookTotalPages = (storyPages: number = DEFAULT_STORY_PAGES): number =>
+  storyChapterCount(storyPages) + NON_STORY_PAGES;
 
-export const bookCostEstimate = (totalPages: number = DEFAULT_BOOK_PAGES): BookCostEstimate => {
-  const total = isBookPageOption(totalPages) ? totalPages : DEFAULT_BOOK_PAGES;
-  const images = total - NON_STORY_PAGES;
-  const costUsd = images * IMAGE_PRICE_USD_ESTIMATE;
-  return { totalPages: total, images, costUsd,
-    label: `Estimated cost: ~$${costUsd.toFixed(2)} (${images} image${images === 1 ? '' : 's'})` };
-};
+export type BookCostEstimate = StorybookCostEstimate;
+
+/** Credits = actual generated images (front cover + story + back). */
+export const bookCostEstimate = (storyPages: number = DEFAULT_STORY_PAGES): BookCostEstimate =>
+  storybookCostEstimate(storyChapterCount(storyPages));
 
 export interface Superhero {
   id: string;
@@ -72,23 +82,26 @@ export interface Superhero {
   /** Costume description incl. the hero's original symbol. */
   costume: string;
   power: string;
+  /** Hero-correct action verb for cover/back wording (Spider-Man
+   * swings, Flash runs — never generic "fly"). */
+  action: string;
 }
 
 export const SUPERHEROES: Superhero[] = [
-  { id: 'iron', universe: 'Marvel', boyName: 'Iron Man', girlName: 'Iron Girl', costume: 'a red and gold armoured suit with a glowing round light on the chest, glowing palm lights and gold boots', power: 'armour flight and helping hands of light' },
-  { id: 'spider', universe: 'Marvel', boyName: 'Spider-Man', girlName: 'Spider Girl', costume: 'a red and blue suit with a small spider symbol on the chest and white eye lenses on the hood pushed back so the face is fully visible', power: 'climbing, swinging and super-quick rescue jumps' },
-  { id: 'captain', universe: 'Marvel', boyName: 'Captain Hero', girlName: 'Captain Marvel', costume: 'a blue, red and gold suit with a gold star symbol on the chest and a red sash belt', power: 'glowing energy flight and super strength' },
-  { id: 'thor', universe: 'Marvel', boyName: 'Thor', girlName: 'Thor Girl', costume: 'silver armour with a red cape and round silver discs on the chest plate', power: 'thunder-light flight and storm-clearing wind' },
-  { id: 'hulk', universe: 'Marvel', boyName: 'Hulk', girlName: 'Hulk Girl', costume: 'a purple and green strong-hero suit with a bold fist symbol on the chest', power: 'super strength to lift and clear heavy things' },
-  { id: 'widow', universe: 'Marvel', boyName: 'Black Panther Hero', girlName: 'Black Widow', costume: 'a black suit with red belt details and a small red hourglass symbol on the chest', power: 'super agility, climbing and clever gadgets' },
-  { id: 'witch', universe: 'Marvel', boyName: 'Scarlet Hero', girlName: 'Scarlet Witch', costume: 'a deep red coat suit with a red crown-like headpiece and red glowing hands', power: 'red magic light that lifts and protects' },
-  { id: 'storm', universe: 'Marvel', boyName: 'Storm Hero', girlName: 'Storm', costume: 'a white and silver suit with a flowing cape and a small lightning-cloud symbol on the chest', power: 'wind flight and rain-clearing weather power' },
-  { id: 'superman', universe: 'DC', boyName: 'Superman', girlName: 'Supergirl', costume: 'a blue suit with a red cape, red boots, gold belt and a red-and-gold shield symbol on the chest', power: 'sky flight, super strength and gentle rescue hands' },
-  { id: 'batman', universe: 'DC', boyName: 'Batman', girlName: 'Batgirl', costume: 'a dark grey and black suit with a flowing cape, gold belt and a bat symbol on the chest, cowl pushed back so the face is fully visible', power: 'gliding, climbing and clever rescue gadgets' },
-  { id: 'wonder', universe: 'DC', boyName: 'Wonder Hero', girlName: 'Wonder Woman', costume: 'a red, blue and gold suit with a gold eagle symbol on the chest, gold bracelets and a flowing skirt over leggings', power: 'super strength, leaping flight and a golden lasso of truth' },
-  { id: 'flash', universe: 'DC', boyName: 'The Flash', girlName: 'Flash Girl', costume: 'a bright red suit with gold boots and a gold lightning-bolt symbol in a white circle on the chest', power: 'super speed to reach everyone in time' },
-  { id: 'aquaman', universe: 'DC', boyName: 'Aquaman', girlName: 'Aqua Girl', costume: 'a green and gold suit with a gold wave symbol on the chest', power: 'swimming super fast and calming big waves' },
-  { id: 'lantern', universe: 'DC', boyName: 'Green Lantern', girlName: 'Lantern Girl', costume: 'a green and black suit with a glowing green lantern symbol on the chest and a glowing green ring', power: 'green light shapes that lift, carry and protect' },
+  { id: 'iron', universe: 'Marvel', boyName: 'Iron Man', girlName: 'Iron Girl', costume: 'a red and gold armoured suit with a glowing round light on the chest, glowing palm lights and gold boots', power: 'armour flight and helping hands of light', action: 'fly' },
+  { id: 'spider', universe: 'Marvel', boyName: 'Spider-Man', girlName: 'Spider Girl', costume: 'a red and blue suit with a small spider symbol on the chest and white eye lenses on the hood pushed back so the face is fully visible', power: 'climbing, swinging and super-quick rescue jumps', action: 'swing' },
+  { id: 'captain', universe: 'Marvel', boyName: 'Captain Hero', girlName: 'Captain Marvel', costume: 'a blue, red and gold suit with a gold star symbol on the chest and a red sash belt', power: 'glowing energy flight and super strength', action: 'fly' },
+  { id: 'thor', universe: 'Marvel', boyName: 'Thor', girlName: 'Thor Girl', costume: 'silver armour with a red cape and round silver discs on the chest plate', power: 'thunder-light flight and storm-clearing wind', action: 'fly' },
+  { id: 'hulk', universe: 'Marvel', boyName: 'Hulk', girlName: 'Hulk Girl', costume: 'a purple and green strong-hero suit with a bold fist symbol on the chest', power: 'super strength to lift and clear heavy things', action: 'lift' },
+  { id: 'widow', universe: 'Marvel', boyName: 'Black Panther Hero', girlName: 'Black Widow', costume: 'a black suit with red belt details and a small red hourglass symbol on the chest', power: 'super agility, climbing and clever gadgets', action: 'climb' },
+  { id: 'witch', universe: 'Marvel', boyName: 'Scarlet Hero', girlName: 'Scarlet Witch', costume: 'a deep red coat suit with a red crown-like headpiece and red glowing hands', power: 'red magic light that lifts and protects', action: 'shine' },
+  { id: 'storm', universe: 'Marvel', boyName: 'Storm Hero', girlName: 'Storm', costume: 'a white and silver suit with a flowing cape and a small lightning-cloud symbol on the chest', power: 'wind flight and rain-clearing weather power', action: 'fly' },
+  { id: 'superman', universe: 'DC', boyName: 'Superman', girlName: 'Supergirl', costume: 'a blue suit with a red cape, red boots, gold belt and a red-and-gold shield symbol on the chest', power: 'sky flight, super strength and gentle rescue hands', action: 'fly' },
+  { id: 'batman', universe: 'DC', boyName: 'Batman', girlName: 'Batgirl', costume: 'a dark grey and black suit with a flowing cape, gold belt and a bat symbol on the chest, cowl pushed back so the face is fully visible', power: 'gliding, climbing and clever rescue gadgets', action: 'glide' },
+  { id: 'wonder', universe: 'DC', boyName: 'Wonder Hero', girlName: 'Wonder Woman', costume: 'a red, blue and gold suit with a gold eagle symbol on the chest, gold bracelets and a flowing skirt over leggings', power: 'super strength, leaping flight and a golden lasso of truth', action: 'leap' },
+  { id: 'flash', universe: 'DC', boyName: 'The Flash', girlName: 'Flash Girl', costume: 'a bright red suit with gold boots and a gold lightning-bolt symbol in a white circle on the chest', power: 'super speed to reach everyone in time', action: 'run' },
+  { id: 'aquaman', universe: 'DC', boyName: 'Aquaman', girlName: 'Aqua Girl', costume: 'a green and gold suit with a gold wave symbol on the chest', power: 'swimming super fast and calming big waves', action: 'swim' },
+  { id: 'lantern', universe: 'DC', boyName: 'Green Lantern', girlName: 'Lantern Girl', costume: 'a green and black suit with a glowing green lantern symbol on the chest and a glowing green ring', power: 'green light shapes that lift, carry and protect', action: 'shine' },
 ];
 
 export const heroDisplayName = (hero: Superhero, gender: HeroGender) =>
@@ -515,7 +528,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       scene: 'sitting by a window at home thinking deeply with a notebook, rain outside, writing a rescue plan, thoughtful expression, everyday clothes',
       paragraphs: (name) => [
         'All day, one question kept turning in my mind: how can I solve this? I wrote it on the first page of a fresh notebook and underlined it three times. Under it, I wrote everything I knew, and everything I still needed to learn.',
-        'I thought about boats, ropes, bridges and flying. I thought about strength, and about kindness, and about how heroes in stories always begin as ordinary people who refuse to give up. Slowly, my scribbles began to look like a real plan.',
+        'I thought about boats, ropes and bridges. I thought about strength, and about kindness, and about how heroes in stories always begin as ordinary people who refuse to give up. Slowly, my scribbles began to look like a real plan.',
         `That night I made a promise to myself. ${name}, I said, you will not only wish for a hero. You will learn, you will practise, and you will become the help that others are waiting for. Then I slept with the notebook under my pillow.`,
       ],
     },
@@ -538,16 +551,16 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       ],
     },
     {
-      heading: 'The Suit Is Ready', age: 12, power: 100, suitStatus: 'Suit ready', outfit: 'suit', location: 'at home', placement: 'right',
+      heading: 'The Suit Is Ready', age: 12, power: 90, suitStatus: 'Suit ready', outfit: 'suit', location: 'at home', placement: 'right',
       scene: `wearing the complete hero suit for the very first time at home, standing proudly in golden window light, amazed happy expression`,
       paragraphs: (name, heroName) => [
         `And then, one bright morning, it was ready. ${origin.suitHow} For the very first time, I wore the complete suit, and it fit like it had been waiting for me all along.`,
-        'I watched the power level rise in my heart: ten percent, fifty percent, and then, with a soft happy hum, one hundred percent. My hands were shaking, not with fear, but with joy. All that learning had led to this one shining moment.',
+        'I watched the power level rise in my heart: ten percent, fifty percent, and then, with a soft happy hum, ninety percent — almost full, and growing with every kind deed. My hands were shaking, not with fear, but with joy. All that learning had led to this one shining moment.',
         `I looked in the mirror and smiled. I was still ${name}, the same child with the same questions. But now, wearing this suit for the first time, I was truly ${heroName}, ready to answer when people called for help.`,
       ],
     },
     {
-      heading: 'My First Test', age: 12, power: 100, suitStatus: 'Suit on', outfit: 'suit', location: 'in the neighbourhood', placement: 'centre',
+      heading: 'My First Test', age: 12, power: 95, suitStatus: 'Suit on', outfit: 'suit', location: 'in the neighbourhood', placement: 'centre',
       scene: 'wearing the complete hero suit, helping neighbours with a small rescue, lifting a fallen branch off the path, brave kind expression',
       paragraphs: (name) => [
         'My first test in the suit was small, and that was perfect. A fallen branch blocked our lane, and neighbours were stuck on both sides. I took a breath, remembered all my practice, and lifted the branch gently out of the way.',
@@ -568,7 +581,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       },
     },
     {
-      heading: 'Everyone Safe', age: 13, power: 100, suitStatus: 'Rescue done', outfit: 'suit', location: 'at the flooded road at sunset', placement: 'centre',
+      heading: 'Everyone Safe', age: 14, power: 100, suitStatus: 'Rescue done', outfit: 'suit', location: 'at the flooded road at sunset', placement: 'centre',
       scene: 'wearing the complete hero suit at sunset with happy rescued people waving behind, town safe, warm golden light',
       paragraphs: (name, heroName) => [
         'By evening, the water had gone down and everyone was safe. People were hugging, laughing and drying their clothes in the last sunshine. The small girl who once cried at the bridge now waved at me with the biggest smile in the world.',
@@ -577,10 +590,10 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       ],
     },
     {
-      heading: 'A New Beginning', age: 13, power: 100, suitStatus: 'Hero at heart', outfit: 'suit', location: 'above the town at sunrise', placement: 'centre',
-      scene: 'wearing the complete hero suit, flying gently above the town at sunrise, waving, happy people below, hopeful new day',
+      heading: 'A New Beginning', age: 14, power: 100, suitStatus: 'Hero at heart', outfit: 'suit', location: 'on the hill above the town at sunrise', placement: 'centre',
+      scene: 'wearing the complete hero suit, standing on a sunny hill above the town at sunrise, waving, happy people below, hopeful new day',
       paragraphs: (name, heroName) => [
-        'The next morning, the sun rose over our town and everything sparkled. The road was dry, the bridge was safe, and children were laughing on their way to school. I flew slowly above them in my suit, waving, with my heart full of quiet happiness.',
+        'The next morning, the sun rose over our town and everything sparkled. The road was dry, the bridge was safe, and children were laughing on their way to school. I stood on the hill above them in my suit, waving, with my heart full of quiet happiness.',
         'People asked me what my secret was, and I told them the truth. There is no secret. Ask questions, learn every day, help with kind hands, and never, ever give up on the people who need you.',
         `I am ${name}, and I will keep watching over my town, just like ${heroName}. And whenever a new problem comes, I will be ready, because a real hero is not just strong. A real hero has a kind heart.`,
       ],
@@ -593,7 +606,6 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
  * suit created just past halfway, same suit after. 10 chapters is
  * exactly ch.1-5 normal, ch.6 suit-ready, ch.7-10 suit. */
 const ARC_PICKS: Record<number, number[]> = {
-  3: [1, 5, 8],          // problem -> suit ready -> everyone safe
   4: [1, 3, 5, 8],       // problem -> origin -> suit -> safe
   5: [0, 1, 3, 5, 8],
   6: [0, 1, 3, 5, 7, 8],
@@ -603,66 +615,72 @@ const ARC_PICKS: Record<number, number[]> = {
   10: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
 };
 
-/** Story chapters for the selected total book pages (default 14 =
- * 10 chapters, unchanged). 6-page book = 2 chapters: problem in
- * normal dress, then suit-ready + rescue combined. */
+/** Story chapters for the typed story-page count (5-15, default
+ * 10). Minimum 5 chapters still holds the real arc: problem ->
+ * origin -> suit ready -> rescue, always in that order, never
+ * combined into one page. Above 10, extra suit chapters are
+ * added before the ending; normal dress stays chapters 1-5. */
 export const heroChapters = (
   hero: Superhero,
   originId?: PowerSelection,
-  totalPages: number = DEFAULT_BOOK_PAGES,
+  storyPages: number = DEFAULT_STORY_PAGES,
 ): HeroChapter[] => {
   const arc = fullHeroArc(hero, originId);
-  const count = storyChapterCount(totalPages);
-  if (count === 1) {
-    // 5-page book: one story page — suit ready + everyone safe.
-    const suit = arc[5];
-    const safe = arc[8];
-    return [{
-      ...suit,
-      heading: 'The Suit Is Ready — Everyone Safe',
-      suitStatus: 'Suit ready — rescue done',
-      location: safe.location,
-      scene: 'wearing the complete hero suit for the very first time, happy rescued people waving behind at sunset, town safe, warm golden light',
-      paragraphs: (name, heroName, gender) => [
-        safe.paragraphs(name, heroName, gender)[0],
-        suit.paragraphs(name, heroName, gender)[0],
-        safe.paragraphs(name, heroName, gender)[2],
-      ],
-    }];
-  }
-  if (count === 11) {
-    // 15-page book: full 10-chapter arc + one extra suit chapter
-    // before the ending (normal 1-5, suit-ready 6, same suit 7-11).
-    const extra: HeroChapter = {
-      heading: 'Helping Every Day', age: 13, power: 100, suitStatus: 'Suit on', outfit: 'suit',
-      location: 'around the town', placement: 'centre',
-      scene: 'wearing the complete hero suit, helping people around the town, carrying shopping for an old neighbour, children waving, warm morning light',
-      paragraphs: (name) => [
-        'After the rescue, helping became my every day. I carried shopping for old neighbours, helped children cross the road, and checked the bridge after every rain. Small helps, done with love, are hero work too.',
-        'People smiled when they saw my suit, and I smiled back. The suit never changed, and neither did my promise: be kind, be brave, and always come when someone calls for help.',
-        `Every evening I wrote the day in my notebook, just like when I was learning. ${name} the helper was still learning, still growing, and that is exactly how a hero should be.`,
-      ],
-    };
-    return [...arc.slice(0, 9), extra, arc[9]];
-  }
-  if (count === 2) {
-    const suit = arc[5];
-    const safe = arc[8];
-    return [
-      arc[1],
+  const count = storyChapterCount(storyPages);
+  if (count >= 11) {
+    const extraPool: HeroChapter[] = [
       {
-        ...suit,
-        heading: 'The Suit Is Ready — Everyone Safe',
-        suitStatus: 'Suit ready — rescue done',
-        location: safe.location,
-        scene: 'wearing the complete hero suit for the very first time, happy rescued people waving behind at sunset, town safe, warm golden light',
-        paragraphs: (name, heroName, gender) => [
-          suit.paragraphs(name, heroName, gender)[0],
-          safe.paragraphs(name, heroName, gender)[0],
-          safe.paragraphs(name, heroName, gender)[2],
+        heading: 'Helping Every Day', age: 13, power: 100, suitStatus: 'Suit on', outfit: 'suit',
+        location: 'around the town', placement: 'centre',
+        scene: 'wearing the complete hero suit, helping people around the town, carrying shopping for an old neighbour, children waving, warm morning light',
+        paragraphs: (name) => [
+          'After my first test in the suit, helping became my every day. I carried shopping for old neighbours, helped children cross the road, and checked the bridge after every rain. Small helps, done with love, are hero work too.',
+          'People smiled when they saw my suit, and I smiled back. The suit never changed, and neither did my promise: be kind, be brave, and always come when someone calls for help.',
+          `Every evening I wrote the day in my notebook, just like when I was learning. ${name} the helper was still learning, still growing, and that is exactly how a hero should be.`,
+        ],
+      },
+      {
+        heading: 'Teaching a Friend', age: 13, power: 100, suitStatus: 'Suit on', outfit: 'suit',
+        location: 'in the school playground', placement: 'left',
+        scene: 'wearing the complete hero suit, teaching a younger child to be brave on the playground climbing frame, kind encouraging expression',
+        paragraphs: (name) => [
+          'A younger child at school was afraid of the climbing frame, the way I once feared the flooded road. I stood beside the frame in my suit and said, one step at a time, I am right here. Step by step, the fear became a smile.',
+          'That day I learned that heroes do not only rescue. Heroes teach courage, so that one day there are helpers everywhere, not just one small hero in a suit.',
+          `Walking home, I wrote it in my notebook: ${name}, share your courage. A hero who teaches is a hero whose help never ends.`,
+        ],
+      },
+      {
+        heading: 'The Night Watch', age: 14, power: 100, suitStatus: 'Suit on', outfit: 'suit',
+        location: 'on the town bridge at dusk', placement: 'right',
+        scene: 'wearing the complete hero suit, standing on the town bridge at dusk watching over the calm river, warm lamps glowing',
+        paragraphs: (name) => [
+          'Every evening I walk the bridge at dusk, checking the river, the lamps and the road home. Most nights nothing happens, and those quiet nights are my favourite reward.',
+          'People wave from their windows. Children call my name. I wave back in my suit, the same suit, with the same promise: I will come when you call.',
+          `Under the first stars I whispered, thank you for trusting me. ${name} the watcher would keep this town safe, one calm evening at a time.`,
+        ],
+      },
+      {
+        heading: 'A Promise Kept', age: 14, power: 100, suitStatus: 'Suit on', outfit: 'suit',
+        location: 'at the school gate', placement: 'centre',
+        scene: 'wearing the complete hero suit, keeping a promise by helping school children plant a tree at the school gate, happy children with watering cans',
+        paragraphs: (name) => [
+          'I had promised the school children a tree at the gate, and a hero keeps promises. Together we dug, planted and watered a young sapling, my suit dusty and my heart full.',
+          'The children named the tree Promise. Every time I pass it, I remember that big rescues matter, and so do small promises kept with kind hands.',
+          `${name} the hero, ${name} the promise-keeper. I wrote both names in my notebook and underlined them, the way I once underlined my first big question.`,
+        ],
+      },
+      {
+        heading: 'Hero of the Town', age: 14, power: 100, suitStatus: 'Suit on', outfit: 'suit',
+        location: 'in the town square', placement: 'centre',
+        scene: 'wearing the complete hero suit in the town square, neighbours thanking the hero with flowers, children cheering, golden afternoon light',
+        paragraphs: (name, heroName) => [
+          'The town held a small thank-you day in the square for all the everyday helps, with flowers, songs and too much cake. I stood in my suit feeling shy, because I remembered being the child who only had questions.',
+          `I told everyone the truth: ${heroName} did not begin with a suit. This story began with a problem, a promise, and people who believed a small child could help.`,
+          `That night I wrote the happiest line in my notebook: ${name} helped, and the town helped ${name} back. That is what a hero story really is.`,
         ],
       },
     ];
+    return [...arc.slice(0, 8), ...extraPool.slice(0, count - 10), arc[8], arc[9]];
   }
   return (ARC_PICKS[count] || ARC_PICKS[10]).map((i) => arc[i]);
 };
@@ -685,6 +703,46 @@ export const heroBookTitle = (name: string, heroName: string): string =>
 export const heroBookFileName = (name: string) =>
   `${name.trim() || 'Little Hero'} story book.pdf`;
 
+
+/** Cover subtitle with the hero's own action (never generic fly). */
+export const heroCoverSubtitle = (hero: Superhero): string =>
+  `How a kind heart learned to ${hero.action} and save everyone`;
+
+/** Back-cover heading with the hero's own action. */
+export const heroBackHeading = (hero: Superhero): string =>
+  `READY TO ${hero.action.toUpperCase()} WITH`;
+
+export interface BookImageSlots { cover: number; back: number }
+
+/** LEGACY FALLBACK ONLY: books saved before covers got their own
+ * generated images have no cover/back picture. When such a book is
+ * reopened/downloaded, cover and back fall back to two DIFFERENT
+ * chapter pictures so the old book still opens. New books never
+ * use this — their covers are generated separately. */
+export const heroBookImageSlots = (chapters: HeroChapter[]): BookImageSlots => {
+  const last = chapters.length - 1;
+  const firstSuit = Math.max(0, chapters.findIndex((c) => c.outfit === 'suit'));
+  const cover = chapters[last].heading === 'A New Beginning' ? last - 1 : last;
+  const back = last !== cover ? last : firstSuit;
+  return { cover, back };
+};
+
+/** Short story paragraph printed on the story page: first sentence of each
+ * of the chapter's three paragraphs, in the child's voice. */
+export const heroShortParagraph = (
+  chapter: HeroChapter,
+  name: string,
+  heroName: string,
+  gender: HeroGender,
+): string =>
+  chapter
+    .paragraphs(name, heroName, gender)
+    .map((para) => {
+      const m = para.match(/^[^.!?]+[.!?]/);
+      return (m ? m[0] : para).trim();
+    })
+    .join(' ');
+
 const CONTINUITY =
   'STRICT CONTINUITY: same child, same face, same hair as the reference photo on every page. ' +
   'The picture must show exactly the moment described, nothing before or after it. ' +
@@ -692,25 +750,32 @@ const CONTINUITY =
   'the dress before entering and after entering is identical. Location may change gradually along a journey; the dress must not. ' +
   'Time of day and weather stay consistent within the scene.';
 
+const heroDress = (hero: Superhero, chapter: HeroChapter, gender: HeroGender): string =>
+  chapter.outfit === 'suit'
+    ? `wearing the exact same superhero suit as every suit page: ${hero.costume}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. ` +
+      (chapter.suitStatus.startsWith('Suit ready')
+        ? 'This chapter is the FIRST time the suit is worn; it has just become ready.'
+        : 'The suit is already earned and must look identical to the previous suit page — same colours, same design, same symbol, never missing.') +
+      ` Only ${heroDisplayName(hero, gender)}'s own suit and props may appear — no other hero's suit, glove, emblem, cape or tools.`
+    : `wearing normal everyday clothes only: ${normalOutfit(gender)} — the exact same outfit, word for word, as every normal-dress page. ` +
+      'NO superhero suit, NO cape, NO mask, NO emblem, NO hero symbol, NO hero props anywhere: the suit does not exist yet in this chapter.';
+
 export const heroStagePrompt = (
   hero: Superhero,
   chapter: HeroChapter,
   gender: HeroGender,
   index: number,
   totalChapters: number = 10,
+  childName: string = 'the child',
 ): string => {
   const heroName = heroDisplayName(hero, gender);
-  const dress = chapter.outfit === 'suit'
-    ? `wearing the exact same superhero suit as every suit page: ${hero.costume}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. ` +
-      (chapter.suitStatus.startsWith('Suit ready')
-        ? 'This chapter is the FIRST time the suit is worn; it has just become ready.'
-        : 'The suit is already earned and must look identical to the previous suit page — same colours, same design, same symbol, never missing.')
-    : `wearing normal everyday clothes only: ${normalOutfit(gender)} — the exact same outfit, word for word, as every normal-dress page. ` +
-      'NO superhero suit, NO cape, NO mask, NO emblem, NO hero symbol anywhere: the suit does not exist yet in this chapter.';
+  const pageText = heroShortParagraph(chapter, childName, heroName, gender);
   return [
-    `Colourful cartoon storybook illustration, chapter ${index + 1} of ${totalChapters}: the same child from the reference photo, age about ${chapter.age}, face clearly recognisable and fully visible, ${dress}`,
+    `Colourful cartoon storybook illustration, chapter ${index + 1} of ${totalChapters} ("${chapter.heading}"): the same ${gender} from the reference photo, age about ${chapter.age} (age progression: older than earlier chapters, younger than later ones), face clearly recognisable and fully visible, ${heroDress(hero, chapter, gender)}`,
+    `TEXT-IMAGE MATCH: the text printed on this page says: "${pageText}" The picture must depict exactly that same moment — same place, same action, same people, same outfit state — nothing from an earlier or later chapter.`,
     `Scene (${chapter.location}): ${chapter.scene}. Character in the centre of the frame, fully visible, big colourful scene filling the whole picture, clear open sky in the top quarter of the picture with nothing in it.`,
     CONTINUITY,
+    STORYBOOK_SELF_CHECK,
     `This is a ${heroName} storybook. No watermark, no text, no letters, no speech bubbles, no random boxes or banners inside the illustration. Decent, modest, child-safe, warm storybook light.`,
   ].join(' ');
 };
@@ -724,12 +789,46 @@ export const heroSafePrompt = (
   gender: HeroGender,
   index: number,
   totalChapters: number = 10,
+  childName: string = 'the child',
 ): string => {
-  const dress = chapter.outfit === 'suit'
-    ? `wearing the exact same modest colourful hero suit as every suit page: ${hero.costume}`
-    : `wearing normal everyday clothes only: ${normalOutfit(gender)}. NO superhero suit, NO cape, NO mask, NO emblem — the suit does not exist yet in this chapter`;
-  return `Colourful cartoon storybook illustration, chapter ${index + 1} of ${totalChapters}, of the same ${gender === 'girl' ? 'girl' : 'boy'} from the reference photo, age about ${chapter.age}, face fully visible, ${dress}. Scene (${chapter.location}): ${chapter.scene}. Character centred and fully visible, big colourful scene filling the picture, clear open sky in the top quarter. ${CONTINUITY} No watermark, no text, no speech bubbles, child-safe warm light.`;
+  const pageText = heroShortParagraph(chapter, childName, heroDisplayName(hero, gender), gender);
+  return `Colourful cartoon storybook illustration, chapter ${index + 1} of ${totalChapters}, of the same ${gender} from the reference photo, age about ${chapter.age}, face fully visible, ${heroDress(hero, chapter, gender)} TEXT-IMAGE MATCH: the page text says: "${pageText}" Depict exactly that same moment, nothing before or after it. Scene (${chapter.location}): ${chapter.scene}. Character centred and fully visible, big colourful scene filling the picture, clear open sky in the top quarter. ${CONTINUITY} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`;
 };
+
+/** Front cover: its OWN generated image (never a chapter picture).
+ * Hero in the earned suit, dynamic hero-correct action, title space
+ * clear at the top so the title never touches head/face/neck. */
+export const heroCoverPrompt = (hero: Superhero, gender: HeroGender): string => {
+  const heroName = heroDisplayName(hero, gender);
+  return [
+    `Colourful cartoon storybook FRONT COVER illustration (its own picture, not any chapter scene): the same ${gender} from the reference photo, age about 14, face clearly recognisable and fully visible, wearing the exact same superhero suit as the suit chapters: ${hero.costume}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
+    `Dynamic cover composition, different from every chapter picture: the hero in mid-action ready to ${hero.action}, seen slightly from below, town rooftops and bright morning sky behind, looking toward the viewer with a brave kind smile.`,
+    'TITLE SPACE: the top third of the picture is clear open sky with nothing in it — no head, face, hands or objects in the top third; the whole character stays in the lower two-thirds so the book title can sit in the sky above.',
+    CONTINUITY,
+    STORYBOOK_SELF_CHECK,
+    `This is a ${heroName} storybook cover. No watermark, no text, no letters, no speech bubbles inside the illustration. Decent, modest, child-safe, warm storybook light.`,
+  ].join(' ');
+};
+
+/** Back cover: its OWN generated image, deliberately a different
+ * scene and composition from the front cover and every chapter. */
+export const heroBackCoverPrompt = (hero: Superhero, gender: HeroGender): string => {
+  const heroName = heroDisplayName(hero, gender);
+  return [
+    `Colourful cartoon storybook BACK COVER illustration (its own picture, not the front cover and not any chapter scene): the same ${gender} from the reference photo, age about 14, face clearly recognisable and fully visible, wearing the exact same superhero suit as the suit chapters: ${hero.costume}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
+    'Quiet wide composition, completely different from the front cover: early evening, the hero standing small at the right side of a calm town square, waving goodbye to happy neighbours and children, warm lamps and a deep blue-pink sunset sky filling most of the picture, seen from a distance — no close-up, no mid-action pose, no rooftops-from-below framing.',
+    'The lower part of the scene stays simple and uncluttered so back-cover words can sit below the illustration.',
+    CONTINUITY,
+    STORYBOOK_SELF_CHECK,
+    `This is a ${heroName} storybook back cover. No watermark, no text, no letters, no speech bubbles inside the illustration. Decent, modest, child-safe, warm storybook light.`,
+  ].join(' ');
+};
+
+/** Safe retry for cover/back if a provider blocks the hero name. */
+export const heroCoverSafePrompt = (hero: Superhero, gender: HeroGender, kind: 'cover' | 'back'): string =>
+  kind === 'cover'
+    ? `Colourful cartoon storybook front cover illustration of the same ${gender} from the reference photo, age about 14, face fully visible, wearing the exact same modest colourful hero suit as the suit pages: ${hero.costume}. Dynamic mid-action pose, town rooftops and morning sky behind, character in the lower two-thirds, top third clear open sky with nothing in it for the title. Different composition from every chapter picture. ${CONTINUITY} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`
+    : `Colourful cartoon storybook back cover illustration of the same ${gender} from the reference photo, age about 14, face fully visible, wearing the exact same modest colourful hero suit as the suit pages: ${hero.costume}. Quiet wide evening scene, hero small at the right of a calm town square waving to neighbours, sunset sky and warm lamps, seen from a distance — completely different composition from the front cover and every chapter. ${CONTINUITY} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`;
 
 /** Infer boy/girl from the picture description text, if it says so. */
 export function inferGenderFromText(text: string): HeroGender | null {
@@ -747,22 +846,6 @@ export function inferGenderFromText(text: string): HeroGender | null {
   return null;
 }
 
-/** Short story paragraph for the 14-page book: first sentence of each
- * of the chapter's three paragraphs, in the child's voice. */
-export const heroShortParagraph = (
-  chapter: HeroChapter,
-  name: string,
-  heroName: string,
-  gender: HeroGender,
-): string =>
-  chapter
-    .paragraphs(name, heroName, gender)
-    .map((para) => {
-      const m = para.match(/^[^.!?]+[.!?]/);
-      return (m ? m[0] : para).trim();
-    })
-    .join(' ');
-
 /** Mandatory form validation (user, 16 Dec 2026): every missing
  * item gets a clear message; Generate never fails silently. */
 export interface StorybookFormState {
@@ -774,7 +857,7 @@ export interface StorybookFormState {
   powerChoice: string;
   customIdea: string;
   childName: string;
-  totalPages: number;
+  storyPages: number;
 }
 
 export const storybookFormErrors = (f: StorybookFormState): string[] => {
@@ -788,7 +871,7 @@ export const storybookFormErrors = (f: StorybookFormState): string[] => {
     else if (f.powerChoice === CUSTOM_POWER_ID && !sanitizeCustomPowerIdea(f.customIdea)) {
       errors.push('Type your own power idea in the box (kind and safe words only).');
     }
-    const pagesError = bookPagesError(f.totalPages);
+    const pagesError = storyPagesError(f.storyPages);
     if (pagesError) errors.push(pagesError);
   }
   if (!f.childName.trim()) errors.push('Type the child’s name.');

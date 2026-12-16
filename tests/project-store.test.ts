@@ -76,7 +76,7 @@ describe('My Creations per-username saving', () => {
     expect(mergeProjects([stamped], [{ ...stamped, title: 'A2' }])[0].title).toBe('A2');
   });
 
-  it('builds a completed Dream Job project with 10 saved pages', async () => {
+  it('builds a completed Dream Job project with 10 story pages + own covers', async () => {
     const doctor = DREAM_JOBS.find((j) => j.id === 'doctor')!;
     const project = buildDreamJobProject({
       id: 'dream-1',
@@ -85,6 +85,8 @@ describe('My Creations per-username saving', () => {
       gender: 'boy',
       photo: 'data:image/jpeg;base64,photo',
       images: Array(10).fill('data:image/jpeg;base64,page'),
+      coverImage: 'data:image/jpeg;base64,front-cover',
+      backCoverImage: 'data:image/jpeg;base64,back-cover',
       createdAt: '2026-12-15T00:00:00.000Z',
       updatedAt: '2026-12-15T00:10:00.000Z',
     });
@@ -95,6 +97,8 @@ describe('My Creations per-username saving', () => {
       jobTitle: 'Doctor',
       childName: 'Vijay',
       gender: 'boy',
+      coverImageDataUrl: 'data:image/jpeg;base64,front-cover',
+      backCoverImageDataUrl: 'data:image/jpeg;base64,back-cover',
     });
     expect(project.pages).toHaveLength(10);
     expect(project.pages?.[8].text).toContain('Doctor');

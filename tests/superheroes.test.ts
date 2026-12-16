@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  BOOK_PAGE_OPTIONS,
+  STORY_PAGE_OPTIONS,
   CUSTOM_POWER_ID,
-  MAX_BOOK_PAGES,
-  MIN_BOOK_PAGES,
+  MAX_STORY_PAGES,
+  MIN_STORY_PAGES,
   RANDOM_POWER_ID,
-  bookPagesError,
+  bookTotalPages,
+  heroBackHeading,
+  heroBookImageSlots,
+  heroCoverSubtitle,
+  storyPagesError,
   customPowerOrigin,
   pickRandomPowerOrigin,
   sanitizeCustomPowerIdea,
@@ -137,74 +141,102 @@ describe('superhero storybook', () => {
     expect(heroTitleLine('Iron Girl')).toBe('The Iron Girl');
   });
 
-  it('page-count option: chapters = total - 4, cost scales with images', () => {
-    expect([...BOOK_PAGE_OPTIONS]).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-    expect(MIN_BOOK_PAGES).toBe(5);
-    expect(MAX_BOOK_PAGES).toBe(15);
-    for (const total of BOOK_PAGE_OPTIONS) {
-      expect(storyChapterCount(total)).toBe(total - 4);
-      const est = bookCostEstimate(total);
-      expect(est.images).toBe(total - 4);
-      expect(est.costUsd).toBeCloseTo((total - 4) * 0.039, 10);
-      expect(est.label).toContain('Estimated cost: ~$');
-      expect(est.label).toContain(`${total - 4} image`);
+  it('story-page number box: type 5-15 story pages, covers always added', () => {
+    // User clarified 16 Dec 2026: number box = STORY pages between
+    // the mandatory front/back covers. Structure is exactly front
+    // cover + story + back cover; covers get their OWN pictures,
+    // so pages AND generated images are both story + 2.
+    expect([...STORY_PAGE_OPTIONS]).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    expect(MIN_STORY_PAGES).toBe(5);
+    expect(MAX_STORY_PAGES).toBe(15);
+    for (const story of STORY_PAGE_OPTIONS) {
+      expect(storyChapterCount(story)).toBe(story);
+      expect(bookTotalPages(story)).toBe(story + 2);
+      const est = bookCostEstimate(story);
+      expect(est.images).toBe(story + 2);
+      expect(est.totalPages).toBe(story + 2);
+      expect(est.costUsd).toBeCloseTo((story + 2) * 0.039, 10);
     }
-    expect(bookCostEstimate(14).label).toBe('Estimated cost: ~$0.39 (10 images)');
-    expect(bookCostEstimate(6).label).toBe('Estimated cost: ~$0.08 (2 images)');
-    expect(bookCostEstimate(15).label).toBe('Estimated cost: ~$0.43 (11 images)');
-    expect(bookCostEstimate(5).label).toBe('Estimated cost: ~$0.04 (1 image)');
-    // Invalid totals fall back to the default 14-page book.
+    expect(bookCostEstimate(5).label).toBe('Estimated cost: ~$0.27 (7 images: front cover + 5 story + back cover)');
+    expect(bookCostEstimate(10).label).toBe('Estimated cost: ~$0.47 (12 images: front cover + 10 story + back cover)');
+    expect(bookCostEstimate(15).label).toBe('Estimated cost: ~$0.66 (17 images: front cover + 15 story + back cover)');
     expect(storyChapterCount(4)).toBe(10);
     expect(storyChapterCount(16)).toBe(10);
-    expect(bookCostEstimate(99).totalPages).toBe(14);
-    // Typed number box validation messages.
-    expect(bookPagesError(15)).toBeNull();
-    expect(bookPagesError(5)).toBeNull();
-    expect(bookPagesError(16)).toMatch(/Maximum 15/);
-    expect(bookPagesError(4)).toMatch(/Minimum 5/);
-    expect(bookPagesError(NaN)).toMatch(/5 to 15/);
+    expect(storyPagesError(15)).toBeNull();
+    expect(storyPagesError(5)).toBeNull();
+    expect(storyPagesError(16)).toMatch(/Maximum 15 story pages/);
+    expect(storyPagesError(4)).toMatch(/Minimum 5 story pages/);
+    expect(storyPagesError(NaN)).toMatch(/5 to 15/);
   });
 
-  it('outfit state scales with page count, 14 pages unchanged', () => {
-    const hero = byId('flash');
-    const seq = (total: number) =>
-      heroChapters(hero, 'flash-lightning', total).map((c) => (c.outfit === 'normal' ? 'N' : 'S')).join('');
-    expect(seq(5)).toBe('S');         // one story page: suit + rescue
-    expect(seq(6)).toBe('NS');        // problem/normal -> suit+rescue
-    expect(seq(7)).toBe('NSS');       // problem -> suit -> rescue
-    expect(seq(8)).toBe('NNSS');
-    expect(seq(9)).toBe('NNNSS');
-    expect(seq(10)).toBe('NNNSSS');
-    expect(seq(11)).toBe('NNNNSSS');
-    expect(seq(12)).toBe('NNNNSSSS');
-    expect(seq(13)).toBe('NNNNNSSSS');
-    expect(seq(14)).toBe('NNNNNSSSSS'); // exactly ch.1-5 normal, ch.6 suit
-    expect(seq(15)).toBe('NNNNNSSSSSS'); // 11 chapters, suit-ready ch.6
-    for (const total of BOOK_PAGE_OPTIONS) {
-      const chapters = heroChapters(hero, 'flash-lightning', total);
-      expect(chapters).toHaveLength(total - 4);
-      // Suit-ready chapter is the first suit page, exactly once.
-      const firstSuit = chapters.findIndex((c) => c.outfit === 'suit');
-      expect(chapters[firstSuit].suitStatus).toMatch(/^Suit ready/);
-      expect(chapters.slice(firstSuit).every((c) => c.outfit === 'suit')).toBe(true);
-      const ages = chapters.map((c) => c.age);
-      expect(ages).toEqual([...ages].sort((a, b) => a - b));
-      // Prompts carry the real chapter total and outfit lock.
+  it('arc is a real story at every story-page count 5-15 (Peter book regression)', () => {
+    for (const hero of SUPERHEROES) {
+      for (const origin of heroPowerOrigins(hero)) {
+        for (const story of [5, 10, 15]) {
+          const chapters = heroChapters(hero, origin.id, story);
+          expect(chapters).toHaveLength(story);
+          const headings = chapters.map((c) => c.heading);
+          // Problem -> origin -> suit ready -> rescue, in order.
+          const idx = (h: string) => headings.indexOf(h);
+          expect(idx('The Problem')).toBeGreaterThanOrEqual(0);
+          expect(idx(origin.beginHeading)).toBeGreaterThan(idx('The Problem'));
+          expect(idx('The Suit Is Ready')).toBeGreaterThan(idx(origin.beginHeading));
+          expect(idx('Everyone Safe')).toBeGreaterThan(idx('The Suit Is Ready'));
+          // Never combined, never 100% / rescue in chapter 1.
+          expect(headings.join(' ')).not.toMatch(/Suit Is Ready — Everyone Safe/);
+          expect(chapters[0].power).toBeLessThan(100);
+          expect(chapters[0].outfit).toBe('normal');
+          expect(chapters[0].suitStatus).not.toMatch(/rescue done/i);
+          // Origin text present; outfit state flips exactly once.
+          const allText = chapters.map((c) => c.paragraphs('Peter', heroDisplayName(hero, 'boy'), 'boy').join(' ')).join(' ');
+          expect(allText).toContain(origin.begin.slice(0, 40));
+          const firstSuit = chapters.findIndex((c) => c.outfit === 'suit');
+          expect(chapters[firstSuit].heading).toBe('The Suit Is Ready');
+          expect(chapters.slice(firstSuit).every((c) => c.outfit === 'suit')).toBe(true);
+          expect(chapters.slice(0, firstSuit).every((c) => c.outfit === 'normal')).toBe(true);
+          const ages = chapters.map((c) => c.age);
+          expect(ages).toEqual([...ages].sort((a, b) => a - b));
+          const powers = chapters.map((c) => c.power);
+          expect(powers).toEqual([...powers].sort((a, b) => a - b));
+        }
+      }
+    }
+    const seq = (story: number) =>
+      heroChapters(byId('flash'), 'flash-lightning', story).map((c) => (c.outfit === 'normal' ? 'N' : 'S')).join('');
+    expect(seq(5)).toBe('NNNSS');
+    expect(seq(10)).toBe('NNNNNSSSSS');
+    expect(seq(15)).toBe('NNNNNSSSSSSSSSS');
+    for (const story of STORY_PAGE_OPTIONS) {
+      const chapters = heroChapters(byId('spider'), 'spider-bite', story);
+      expect(chapters).toHaveLength(story);
       chapters.forEach((chapter, i) => {
-        const prompt = heroStagePrompt(hero, chapter, 'boy', i, chapters.length);
-        expect(prompt).toContain(`chapter ${i + 1} of ${chapters.length}`);
+        const prompt = heroStagePrompt(byId('spider'), chapter, 'boy', i, chapters.length);
+        expect(prompt).toContain(`chapter ${i + 1} of ${story}`);
         if (chapter.outfit === 'normal') expect(prompt).toContain('NO superhero suit');
-        else expect(prompt).toContain(hero.costume);
-        if (i === firstSuit) expect(prompt).toContain('FIRST time the suit is worn');
       });
     }
-    // Short-book mini-arc headings.
-    expect(heroChapters(hero, 'flash-lightning', 6).map((c) => c.heading))
-      .toEqual(['The Problem', 'The Suit Is Ready — Everyone Safe']);
-    expect(heroChapters(hero, 'flash-lightning', 7).map((c) => c.heading))
-      .toEqual(['The Problem', 'The Suit Is Ready', 'Everyone Safe']);
-    // Origin still drives short books (8 pages includes lightning).
-    expect(heroChapters(hero, 'flash-lightning', 8)[1].heading).toBe('The Lightning Strike');
+  });
+
+  it('hero-correct wording; legacy cover/back fallback uses different pictures', () => {
+    for (const hero of SUPERHEROES) {
+      const subtitle = heroCoverSubtitle(hero);
+      const back = heroBackHeading(hero);
+      if (!['iron', 'captain', 'thor', 'storm', 'superman'].includes(hero.id)) {
+        expect(subtitle.toLowerCase()).not.toContain('fly');
+        expect(back).not.toContain('FLY');
+      }
+      for (const story of STORY_PAGE_OPTIONS) {
+        const slots = heroBookImageSlots(heroChapters(hero, heroPowerOrigins(hero)[0].id, story));
+        // Legacy fallback only (new books generate own covers):
+        // cover and back must still be two different pictures.
+        expect(slots.cover).not.toBe(slots.back);
+        [slots.cover, slots.back].forEach((i) => { expect(i).toBeGreaterThanOrEqual(0); expect(i).toBeLessThan(story); });
+      }
+    }
+    expect(heroCoverSubtitle(byId('spider'))).toMatch(/swing/);
+    expect(heroBackHeading(byId('spider'))).toBe('READY TO SWING WITH');
+    expect(heroBackHeading(byId('flash'))).toBe('READY TO RUN WITH');
+    expect(heroBackHeading(byId('aquaman'))).toBe('READY TO SWIM WITH');
   });
 
   it('custom power idea drives origin chapters, sanitized and kid-safe', () => {
@@ -228,17 +260,17 @@ describe('superhero storybook', () => {
   });
 
   it('mandatory form validation lists every missing item', () => {
-    const base = { hasPhoto: true, mode: 'hero' as const, heroChosen: true, occupationChosen: false, powerChoice: 'flash-lightning', customIdea: '', childName: 'Ram', totalPages: 15 };
+    const base = { hasPhoto: true, mode: 'hero' as const, heroChosen: true, occupationChosen: false, powerChoice: 'flash-lightning', customIdea: '', childName: 'Ram', storyPages: 15 };
     expect(storybookFormErrors(base)).toEqual([]);
     expect(storybookFormErrors({ ...base, powerChoice: RANDOM_POWER_ID })).toEqual([]);
     expect(storybookFormErrors({ ...base, powerChoice: CUSTOM_POWER_ID, customIdea: 'rainbow power' })).toEqual([]);
-    const missing = storybookFormErrors({ hasPhoto: false, mode: 'none', heroChosen: false, occupationChosen: false, powerChoice: '', customIdea: '', childName: ' ', totalPages: 14 });
+    const missing = storybookFormErrors({ hasPhoto: false, mode: 'none', heroChosen: false, occupationChosen: false, powerChoice: '', customIdea: '', childName: ' ', storyPages: 10 });
     expect(missing.join(' ')).toMatch(/photo/);
     expect(missing.join(' ')).toMatch(/Marvel hero, a DC hero, or an occupation/);
     expect(missing.join(' ')).toMatch(/child’s name/);
     expect(storybookFormErrors({ ...base, powerChoice: '' }).join(' ')).toMatch(/Random idea/);
     expect(storybookFormErrors({ ...base, powerChoice: CUSTOM_POWER_ID, customIdea: '' }).join(' ')).toMatch(/your own power idea/);
-    expect(storybookFormErrors({ ...base, totalPages: 16 }).join(' ')).toMatch(/Maximum 15/);
+    expect(storybookFormErrors({ ...base, storyPages: 16 }).join(' ')).toMatch(/Maximum 15/);
     expect(storybookFormErrors({ ...base, mode: 'occupation', heroChosen: false, occupationChosen: true, powerChoice: '' })).toEqual([]);
   });
 
@@ -270,7 +302,9 @@ describe('superhero storybook', () => {
     expect(film).not.toMatch(/[஀-௿]/);
     // Helper line grammar + 1-chapter special case.
     expect(hero).toContain('one of the ${heroName} options will be picked');
-    expect(hero).toContain('One story page: the suit is ready and everyone is safe.');
+    expect(hero).not.toContain('One story page');
+    expect(hero).toContain('How many story pages?');
+    expect(hero).toContain('Front cover and back cover are always added');
     // Child name example: girl -> Diya, boy -> Ram, both flows.
     expect(hero).toContain("placeholder={gender === 'girl' ? 'e.g. Diya' : 'e.g. Ram'}");
     expect(dream).toContain("placeholder={gender === 'girl' ? 'e.g. Diya' : 'e.g. Ram'}");

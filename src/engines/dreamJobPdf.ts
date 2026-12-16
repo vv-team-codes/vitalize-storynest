@@ -1,11 +1,15 @@
 // Storybook A4 PDF builder (client-side, no dependencies).
-// Approved 14-page format, 16 Dec 2026 (see below).
+// Book structure (16 Dec 2026): front cover + story pages + back
+// cover. Dedication/About removed; front and back covers use
+// their OWN generated images (legacy books without them fall back
+// to two different story pictures so they still open).
 
+import type { StorybookCoverImages } from '../data/storybookImages';
 import {
+  DREAM_BOOK_IMAGE_SLOTS,
   DREAM_STAGES,
   dreamBookSubtitle,
   dreamBookTitle,
-  dreamClosingLine,
   dreamSlogan,
   dreamStoryParagraph,
   type DreamGender,
@@ -174,13 +178,12 @@ export class PageBuilder {
   }
 }
 
-// ---- Approved 14-page storybook format (user, 16 Dec 2026) ----
-// Cover (full illustration, title on the sky, NO box over the face),
-// dedication, 10 story pages (purple chapter banner, short paragraph,
-// large illustration filling the page), About the Author, back cover
-// (illustration on top, text on a cream panel below, NO box over the
-// character). Cover/back/dedication/about reuse story illustrations,
-// so a book still generates only its 10 story pictures.
+// ---- Storybook format: front cover + story pages + back cover ----
+// Cover (title in its own sky band, NO box over the face), story
+// pages (purple chapter banner, short paragraph, large illustration
+// filling the page), back cover (illustration on top, text on a
+// cream panel below). Front/back covers are their own generated
+// images; dedication/about pages no longer exist.
 
 export interface BookPageText {
   kicker: string;
@@ -193,44 +196,37 @@ export function coverPage(
   kicker: string, titleLines: string[], subtitle: string, authorLine: string,
 ): string {
   const p = new PageBuilder(imageNames);
-  p.imageCoverTop(imgIndex, img, 0, 0, PAGE_W, PAGE_H);
-  let y = PAGE_H - 24 * MM;
+  // Title safe zone (Peter book, 16 Dec 2026): the title block sits
+  // in its own deep-purple sky band at the top and the illustration
+  // starts BELOW it, so title/subtitle can never overlay the
+  // character's head, face or neck, whatever the picture shows.
+  const titleZoneH = 62 * MM;
+  const authorZoneH = 15 * MM;
+  // Sky gradient band: stacked strips, deep purple to indigo.
+  const bands = 24;
+  for (let i = 0; i < bands; i++) {
+    const t = i / (bands - 1);
+    const r = 0.227 + (0.078 - 0.227) * t;
+    const g = 0.110 + (0.149 - 0.110) * t;
+    const b = 0.420 + (0.302 - 0.420) * t;
+    p.rect(0, PAGE_H - titleZoneH + (titleZoneH / bands) * i, PAGE_W, titleZoneH / bands + 1,
+      `${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)}`);
+  }
+  p.imageCoverTop(imgIndex, img, 0, authorZoneH, PAGE_W, PAGE_H - titleZoneH - authorZoneH);
+  p.rect(0, 0, PAGE_W, authorZoneH, PURPLE);
+  let y = PAGE_H - 15 * MM;
   p.centredShadow(kicker, y, 'F2', 11, YELLOW);
-  y -= 15 * MM;
+  y -= 14 * MM;
   titleLines.forEach((line, i) => {
-    const size = line.length > 18 ? 30 : 38;
+    const size = line.length > 18 ? 27 : 34;
     p.centredShadow(line, y, 'F2', size, i === titleLines.length - 1 ? YELLOW : WHITE);
-    y -= 15 * MM;
+    y -= 13.5 * MM;
   });
-  for (const line of wrapText(subtitle, 13, PAGE_W - 50 * MM)) {
-    p.centredShadow(line, y, 'F3', 13, WHITE);
-    y -= 7 * MM;
+  for (const line of wrapText(subtitle, 12.5, PAGE_W - 40 * MM)) {
+    p.centredShadow(line, y, 'F3', 12.5, WHITE);
+    y -= 6.5 * MM;
   }
-  p.centredShadow(authorLine, 16 * MM, 'F2', 12, WHITE);
-  return p.build();
-}
-
-export function dedicationPage(
-  imageNames: string[], imgIndex: number, img: JpegImage,
-  name: string, lines: string[],
-): string {
-  const p = new PageBuilder(imageNames);
-  p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
-  const margin = 16 * MM;
-  p.roundRect(margin, PAGE_H - 34 * MM, PAGE_W - 2 * margin, 20 * MM, 5 * MM, PURPLE);
-  p.centred('Dedication', PAGE_H - 27 * MM, 'F2', 22, WHITE);
-  const boxY = PAGE_H - 168 * MM;
-  p.imageCoverTop(imgIndex, img, margin, boxY, PAGE_W - 2 * margin, 126 * MM);
-  let y = boxY - 16 * MM;
-  for (const para of lines) {
-    for (const line of wrapText(para, 13.5, PAGE_W - 44 * MM)) {
-      p.centred(line, y, 'F3', 13.5, GREY);
-      y -= 8 * MM;
-    }
-    y -= 5 * MM;
-  }
-  p.rect(PAGE_W / 2 - 15 * MM, Math.max(y, 30 * MM), 30 * MM, 0.8 * MM, GOLD);
-  p.centred(`For ${name}`, 18 * MM, 'F2', 11, PURPLE);
+  p.centred(authorLine, 5.5 * MM, 'F2', 12, WHITE);
   return p.build();
 }
 
@@ -260,57 +256,39 @@ export function storyPage(
   return p.build();
 }
 
-export function aboutPage(
-  imageNames: string[], imgIndex: number, img: JpegImage,
-  name: string, lines: string[],
-): string {
-  const p = new PageBuilder(imageNames);
-  p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
-  const margin = 16 * MM;
-  p.roundRect(margin, PAGE_H - 34 * MM, PAGE_W - 2 * margin, 20 * MM, 5 * MM, PURPLE);
-  p.centred('About the Author', PAGE_H - 27 * MM, 'F2', 22, WHITE);
-  const boxY = PAGE_H - 166 * MM;
-  p.imageCoverTop(imgIndex, img, margin, boxY, PAGE_W - 2 * margin, 124 * MM);
-  let y = boxY - 15 * MM;
-  p.centred(name, y, 'F2', 17, PURPLE);
-  y -= 11 * MM;
-  for (const para of lines) {
-    for (const line of wrapText(para, 12.5, PAGE_W - 40 * MM)) {
-      p.centred(line, y, 'F1', 12.5, GREY);
-      y -= 7.2 * MM;
-    }
-    y -= 4 * MM;
-  }
-  p.centred('Made with ekiddy Story Book Generation', 16 * MM, 'F3', 10, FOOT);
-  return p.build();
-}
-
 export function backCoverPage(
   imageNames: string[], imgIndex: number, img: JpegImage,
   headingLines: string[], blurb: string, taglines: string[],
 ): string {
   const p = new PageBuilder(imageNames);
-  const panelH = PAGE_H * 0.46;
+  // Panel height fits the actual text so there is no large empty
+  // space under it (Peter book back cover, 16 Dec 2026); the
+  // illustration fills everything above the panel.
+  const blurbLines = wrapText(blurb, 12.5, PAGE_W - 40 * MM);
+  const panelH =
+    14 * MM + headingLines.length * 11 * MM + 4 * MM +
+    blurbLines.length * 7.4 * MM + 6 * MM +
+    taglines.length * 7.5 * MM + 8 * MM + 12 * MM;
   p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
-  // Illustration full at the top; text on the cream panel below.
-  // No box over the character (user correction, 16 Dec 2026).
   p.imageCoverTop(imgIndex, img, 0, panelH, PAGE_W, PAGE_H - panelH);
-  let y = panelH - 16 * MM;
+  let y = panelH - 15 * MM;
   headingLines.forEach((line, i) => {
-    p.centred(line, y, 'F2', 21, i === headingLines.length - 1 ? GOLD : PURPLE);
-    y -= 10 * MM;
+    p.centred(line, y, 'F2', 22, i === headingLines.length - 1 ? GOLD : PURPLE);
+    y -= 11 * MM;
   });
-  y -= 3 * MM;
-  for (const line of wrapText(blurb, 12, PAGE_W - 40 * MM)) {
-    p.centred(line, y, 'F1', 12, GREY);
-    y -= 6.8 * MM;
+  y -= 4 * MM;
+  for (const line of blurbLines) {
+    p.centred(line, y, 'F1', 12.5, GREY);
+    y -= 7.4 * MM;
   }
-  y -= 5 * MM;
+  y -= 6 * MM;
   for (const line of taglines) {
-    p.centred(line, y, 'F3', 12, PURPLE);
-    y -= 7 * MM;
+    p.centred(line, y, 'F3', 12.5, PURPLE);
+    y -= 7.5 * MM;
   }
-  p.centred('ekiddy.com', 14 * MM, 'F2', 10, FOOT);
+  y -= 4 * MM;
+  p.rect(PAGE_W / 2 - 15 * MM, y, 30 * MM, 0.8 * MM, GOLD);
+  p.centred('ekiddy.com', y - 8 * MM, 'F2', 10.5, FOOT);
   return p.build();
 }
 
@@ -319,27 +297,30 @@ export async function buildDreamJobPdf(
   name: string,
   gender: DreamGender,
   stageImages: string[],
+  covers?: StorybookCoverImages,
 ): Promise<Blob> {
   if (stageImages.length !== DREAM_STAGES.length) {
     throw new Error(`A dream job book needs ${DREAM_STAGES.length} stage pictures.`);
   }
   const images: JpegImage[] = [];
   for (const src of stageImages) images.push(await toJpeg(src));
+  // Own cover images appended after the story pictures; legacy
+  // books (no saved covers) fall back to different stage pictures.
+  let coverIndex = DREAM_BOOK_IMAGE_SLOTS.cover;
+  let backIndex = DREAM_BOOK_IMAGE_SLOTS.back;
+  if (covers?.coverImage) { images.push(await toJpeg(covers.coverImage)); coverIndex = images.length - 1; }
+  if (covers?.backCoverImage) { images.push(await toJpeg(covers.backCoverImage)); backIndex = images.length - 1; }
   const imageNames = images.map((_, i) => `Im${i + 1}`);
   const child = name.trim() || 'Little Dreamer';
-  const dreamIdx = DREAM_STAGES.length - 2; // Dream Come True picture
+  const totalPages = DREAM_STAGES.length + 2;
   const pages: string[] = [
     coverPage(
-      imageNames, dreamIdx, images[dreamIdx],
+      imageNames, coverIndex, images[coverIndex],
       'A  P E R S O N A L I S E D   D R E A M   S T O R Y B O O K',
       ['LITTLE DREAMER', `TO ${job.title.toUpperCase()}`],
       dreamBookSubtitle(job),
       `A storybook starring ${child}`,
     ),
-    dedicationPage(imageNames, 0, images[0], child, [
-      `For ${child}, who dares to dream big.`,
-      'May every small step you take today lead you to the wonderful future you imagine.',
-    ]),
     ...DREAM_STAGES.map((stage, i) =>
       storyPage(
         imageNames, i, images[i],
@@ -348,15 +329,11 @@ export async function buildDreamJobPdf(
           heading: stage.heading,
           paragraph: dreamStoryParagraph(job, i, name, gender),
         },
-        `${dreamBookTitle(job)}  -  Page ${i + 1} of ${DREAM_STAGES.length}`,
+        `${dreamBookTitle(job)}  -  Story page ${i + 1} of ${DREAM_STAGES.length}  -  Book page ${i + 2} of ${totalPages}`,
       ),
     ),
-    aboutPage(imageNames, 0, images[0], child, [
-      `${child} is the hero of this story, growing from a little dreamer in Grade 3 to a ${job.title}.`,
-      dreamClosingLine(job),
-    ]),
     backCoverPage(
-      imageNames, images.length - 1, images[images.length - 1],
+      imageNames, backIndex, images[backIndex],
       ['READY TO DREAM WITH', `${child.toUpperCase()}?`],
       `Follow ${child} from a small school dream to becoming a ${job.title}, helping ${job.help}. A heart-warming story about study, patience and never giving up.`,
       dreamSlogan(job).split('\n').map((l) => l.charAt(0) + l.slice(1).toLowerCase()),

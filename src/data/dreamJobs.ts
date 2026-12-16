@@ -2,6 +2,16 @@
 // The 39 jobs, 6 groups and 11-stage sequence are copied exactly from
 // the approved test website (ekiddy-story-book-generation).
 
+import {
+  STORYBOOK_SELF_CHECK,
+  bookImageCount,
+  storybookCostEstimate,
+  type StorybookCostEstimate,
+} from './storybookImages';
+
+export { STORYBOOK_SELF_CHECK };
+export type { StorybookCostEstimate };
+
 export interface DreamJob {
   id: string;
   title: string;
@@ -158,29 +168,114 @@ export function dreamStoryParagraph(
   }
 }
 
-/** Realistic age-stage picture prompt; the uploaded photo is the face reference. */
-export function dreamStagePrompt(job: DreamJob, stageIndex: number, gender: DreamGender): string {
+/** Occupations book: 10 fixed story stages + front cover + back
+ * cover, each cover its OWN generated image (dedication/about
+ * removed). Generated images = 12, credits ≈ $0.47. */
+export const DREAM_STORY_PAGES = DREAM_STAGES.length; // 10
+export const DREAM_BOOK_PAGES = DREAM_STORY_PAGES + 2; // + covers = 12
+export const DREAM_BOOK_IMAGES = bookImageCount(DREAM_STORY_PAGES); // 12
+export const dreamBookCostEstimate = (): StorybookCostEstimate =>
+  storybookCostEstimate(DREAM_STORY_PAGES);
+
+/** Outfit state per stage: the dream-job outfit exists only from
+ * the Dream Job stage (index 8); before that, school/everyday/
+ * training clothes only — never the final uniform early. */
+const DREAM_OUTFIT_STATES = [
+  'school uniform with a navy backpack only — no job uniform or job outfit yet',
+  'school uniform only — no job uniform or job outfit yet',
+  'school uniform only — no job uniform or job outfit yet',
+  'simple everyday home clothes only — no job uniform or job outfit yet',
+  'school uniform only — no job uniform or job outfit yet',
+  'black graduation gown and cap only — no job uniform or job outfit yet',
+  'simple everyday study clothes only — no job uniform or job outfit yet',
+  'plain trainee practice clothes only — not yet the final job outfit',
+  'the final dream-job outfit, worn for the first time',
+  'the exact same final dream-job outfit as the previous stage',
+];
+
+/** Realistic age-stage picture prompt; the uploaded photo is the
+ * face reference. The picture must depict exactly the moment the
+ * stage text describes. */
+export function dreamStagePrompt(
+  job: DreamJob,
+  stageIndex: number,
+  gender: DreamGender,
+  childName: string = 'the child',
+): string {
   const stage = DREAM_STAGES[stageIndex];
   const person = gender === 'boy' ? 'boy' : 'girl';
+  const adult = gender === 'boy' ? 'man' : 'woman';
   const scenes = [
     `a ${stage.age}-year-old Indian school ${person} in a school uniform with a navy backpack, standing in a bright school corridor, dreaming of becoming a ${job.title}`,
     `an ${stage.age}-year-old Indian school ${person} in a school library reading a big book about becoming a ${job.title}`,
     `a ${stage.age}-year-old Indian school ${person} on a school stage receiving a first prize trophy, proud parents clapping, Indian flag behind`,
     `a ${stage.age}-year-old Indian ${person} studying ${job.study} late at night under a small lamp, books open on the desk`,
     `an ${stage.age}-year-old Indian ${person} in a school auditorium holding a school completion certificate, teachers and friends cheering`,
-    `a ${stage.age}-year-old Indian young ${gender === 'boy' ? 'man' : 'woman'} in a black graduation gown and cap holding a degree certificate on a university campus`,
-    `a ${stage.age}-year-old Indian young ${gender === 'boy' ? 'man' : 'woman'} preparing for ${job.exam} at a desk full of books on ${job.study}`,
-    `a ${stage.age}-year-old Indian young ${gender === 'boy' ? 'man' : 'woman'} in training at ${job.training}, learning from a senior mentor`,
+    `a ${stage.age}-year-old Indian young ${adult} in a black graduation gown and cap holding a degree certificate on a university campus`,
+    `a ${stage.age}-year-old Indian young ${adult} preparing for ${job.exam} at a desk full of books on ${job.study}`,
+    `a ${stage.age}-year-old Indian young ${adult} in training at ${job.training}, learning from a senior mentor`,
     `a proud ${stage.age}-year-old Indian ${job.title} wearing ${job.outfit}, standing ${job.place}, smiling at the camera`,
     `a kind ${stage.age}-year-old Indian ${job.title} wearing ${job.outfit}, visiting a school and inspiring young children, children smiling and listening`,
   ];
+  const pageText = dreamStoryParagraph(job, stageIndex, childName, gender);
   return (
-    `Colourful cartoon storybook illustration, ${scenes[stageIndex]}. ` +
-    `The same person as the reference photo, face recognised and carried realistically and age-appropriately to age ${stage.age}: ` +
+    `Colourful cartoon storybook illustration, story page ${stageIndex + 1} of ${DREAM_STORY_PAGES} (${stage.stage}, age ${stage.age}): ${scenes[stageIndex]}. ` +
+    `TEXT-IMAGE MATCH: the text printed on this page says: "${pageText}" The picture must depict exactly that same moment — same place, same action, same people, same outfit state — nothing from an earlier or later stage. ` +
+    `OUTFIT STATE: wearing ${DREAM_OUTFIT_STATES[stageIndex]}. The dress never changes while travelling, arriving, or entering/leaving a place. ` +
+    `Only a ${job.title}'s own outfit and props may appear where the outfit state allows them — no other job's uniform, tools or emblem. ` +
+    `The same person as the reference photo — the same ${gender === 'boy' ? 'boy, grown into a young man' : 'girl, grown into a young woman'} — face recognised and carried realistically and age-appropriately to age ${stage.age} (age progression: older than earlier stages, younger than later ones): ` +
     `same face, same hair, same skin tone, natural ageing. Modest, decent, professional. ` +
+    `${STORYBOOK_SELF_CHECK} ` +
     `Big colourful scene filling the whole picture, character centred and fully visible, clear open sky or plain wall in the top quarter of the picture with nothing in it, warm light, portrait orientation, no text, no watermark.`
   );
 }
+
+/** Safe retry prompt for a stage (keeps outfit state + text match). */
+export function dreamStageSafePrompt(
+  job: DreamJob,
+  stageIndex: number,
+  gender: DreamGender,
+  childName: string = 'the child',
+): string {
+  return dreamStagePrompt(job, stageIndex, gender, childName);
+}
+
+/** Front cover: its OWN generated image (never a stage picture).
+ * Grown-up dream job achieved, title space clear at the top. */
+export function dreamCoverPrompt(job: DreamJob, gender: DreamGender): string {
+  const adult = gender === 'boy' ? 'man' : 'woman';
+  return (
+    `Colourful cartoon storybook FRONT COVER illustration (its own picture, not any story-stage scene): ` +
+    `the same person as the reference photo grown to age 27, a proud Indian ${adult} ${job.title} wearing ${job.outfit}, ` +
+    `in mid-action helping ${job.help} ${job.place}, seen slightly from below, bright morning sky behind, brave kind smile toward the viewer. ` +
+    `Only a ${job.title}'s own outfit and props — no other job's uniform, tools or emblem. ` +
+    `TITLE SPACE: the top third of the picture is clear open sky with nothing in it — no head, face, hands or objects in the top third; the whole character stays in the lower two-thirds so the book title can sit in the sky above. ` +
+    `Same face, same hair, same skin tone as the reference photo, natural ageing to 27. Modest, decent, professional. ` +
+    `${STORYBOOK_SELF_CHECK} ` +
+    `Big colourful scene filling the picture, warm light, portrait orientation, no text, no watermark.`
+  );
+}
+
+/** Back cover: its OWN generated image, a different scene and
+ * composition from the front cover and every stage picture. */
+export function dreamBackCoverPrompt(job: DreamJob, gender: DreamGender): string {
+  const adult = gender === 'boy' ? 'man' : 'woman';
+  return (
+    `Colourful cartoon storybook BACK COVER illustration (its own picture, not the front cover and not any story-stage scene): ` +
+    `the same person as the reference photo grown to age 28, a kind Indian ${adult} ${job.title} wearing the exact same outfit as the final stages (${job.outfit}), ` +
+    `quiet wide composition, completely different from the front cover: early evening in a school garden, the ${job.title} standing small at the right side planting a young tree with happy school children, deep blue-pink sunset sky and warm lamps filling most of the picture, seen from a distance — no close-up, no mid-action pose, no from-below framing. ` +
+    `Only a ${job.title}'s own outfit and props — no other job's uniform, tools or emblem. ` +
+    `The lower part of the scene stays simple and uncluttered so back-cover words can sit below the illustration. ` +
+    `Same face, same hair, same skin tone as the reference photo, natural ageing to 28. Modest, decent, professional. ` +
+    `${STORYBOOK_SELF_CHECK} ` +
+    `Big colourful scene filling the picture, warm light, portrait orientation, no text, no watermark.`
+  );
+}
+
+/** LEGACY FALLBACK ONLY: books saved before covers got their own
+ * generated images. Cover/back fall back to two DIFFERENT stage
+ * pictures so old books still open; new books never use this. */
+export const DREAM_BOOK_IMAGE_SLOTS = { cover: 8, back: 9 };
 
 export function dreamBookTitle(job: DreamJob): string {
   return `Little Dreamer to ${job.title}`;

@@ -1,15 +1,18 @@
-// Superhero Adventure Story Book PDF — approved 14-page format
-// (user, 16 Dec 2026): full-illustration cover with the title on
-// the sky (NO box over the face), dedication, 10 story pages
-// (purple chapter banner, short child-voice paragraph, large
-// illustration filling the page), About the Author, back cover
-// (illustration on top, text on a cream panel below, NO box over
-// the character). Cover/back/dedication/about reuse story
-// illustrations, so a book generates only its 10 story pictures.
+// Superhero Adventure Story Book PDF. Book structure
+// (16 Dec 2026): front cover + story pages (typed 5-15) + back
+// cover. Dedication/About removed; front and back covers use
+// their OWN generated images, never a repeated chapter picture
+// (legacy books without saved covers fall back to two different
+// chapter pictures so they still open). Cover title sits in its
+// own sky band (NO box over the face); back-cover text sits on a
+// cream panel below its illustration.
 
 import {
   customPowerOrigin,
+  heroBackHeading,
+  heroBookImageSlots,
   heroBookTitle,
+  heroCoverSubtitle,
   heroChapters,
   heroTitleLine,
   heroDisplayName,
@@ -18,9 +21,9 @@ import {
   type PowerPath,
   type Superhero,
 } from '../data/superheroes';
+import type { StorybookCoverImages } from '../data/storybookImages';
 import {
-  aboutPage, assemblePdf, backCoverPage, coverPage, dedicationPage,
-  storyPage, toJpeg, type JpegImage,
+  assemblePdf, backCoverPage, coverPage, storyPage, toJpeg, type JpegImage,
 } from './dreamJobPdf';
 
 export async function buildSuperheroPdf(
@@ -29,32 +32,34 @@ export async function buildSuperheroPdf(
   gender: HeroGender,
   path: PowerPath,
   stageImages: string[],
-  totalPages: number = 14,
+  storyPages: number = 10,
   powerIdea?: string,
+  covers?: StorybookCoverImages,
 ): Promise<Blob> {
-  const chapters = heroChapters(hero, path === 'custom' ? customPowerOrigin(powerIdea || '') : path, totalPages);
+  const chapters = heroChapters(hero, path === 'custom' ? customPowerOrigin(powerIdea || '') : path, storyPages);
   if (stageImages.length !== chapters.length) {
     throw new Error(`A superhero book needs ${chapters.length} story pictures.`);
   }
   const images: JpegImage[] = [];
   for (const src of stageImages) images.push(await toJpeg(src));
+  const slots = heroBookImageSlots(chapters); // legacy fallback only
+  let coverIndex = slots.cover;
+  let backIndex = slots.back;
+  if (covers?.coverImage) { images.push(await toJpeg(covers.coverImage)); coverIndex = images.length - 1; }
+  if (covers?.backCoverImage) { images.push(await toJpeg(covers.backCoverImage)); backIndex = images.length - 1; }
   const imageNames = images.map((_, i) => `Im${i + 1}`);
   const heroName = heroDisplayName(hero, gender);
   const child = name.trim() || 'Little Hero';
   const title = heroBookTitle(name, heroName);
-  const coverIdx = chapters.length >= 3 ? chapters.length - 2 : chapters.length - 1; // suit portrait (Everyone Safe)
+  const totalPages = chapters.length + 2;
   const pages: string[] = [
     coverPage(
-      imageNames, coverIdx, images[coverIdx],
+      imageNames, coverIndex, images[coverIndex],
       'A  S U P E R H E R O   A D V E N T U R E',
       [child.toUpperCase(), heroTitleLine(heroName).toUpperCase()],
-      'How a kind heart learned to fly and save everyone',
+      heroCoverSubtitle(hero),
       `A storybook starring ${child}`,
     ),
-    dedicationPage(imageNames, 0, images[0], child, [
-      `For ${child}, who asks big questions and helps with kind hands.`,
-      'May you always believe that a small promise can grow into a hero.',
-    ]),
     ...chapters.map((chapter, i) =>
       storyPage(
         imageNames, i, images[i],
@@ -63,16 +68,12 @@ export async function buildSuperheroPdf(
           heading: chapter.heading,
           paragraph: heroShortParagraph(chapter, child, heroName, gender),
         },
-        `${title}  -  Page ${i + 1} of ${chapters.length}`,
+        `${title}  -  Story page ${i + 1} of ${chapters.length}  -  Book page ${i + 2} of ${totalPages}`,
       ),
     ),
-    aboutPage(imageNames, 0, images[0], child, [
-      `${child} is the hero of this story, growing from a curious child with a question to ${heroName}.`,
-      'Every hero was once a child with a question.',
-    ]),
     backCoverPage(
-      imageNames, images.length - 1, images[images.length - 1],
-      ['READY TO FLY WITH', `${child.toUpperCase()}?`],
+      imageNames, backIndex, images[backIndex],
+      [heroBackHeading(hero), `${child.toUpperCase()}?`],
       `When trouble blocks the road and ${child} is too small to help, a promise is made. Year by year, learning and kind hands build the way to becoming ${heroName} — until the day everyone needs saving. A heart-warming superhero adventure about learning, patience and kindness.`,
       ['Because a real hero is not just strong.', 'A real hero has a kind heart.'],
     ),

@@ -138,6 +138,9 @@ export interface EkiddyProject {
     jobTitle: string;
     childName: string;
     gender: 'boy' | 'girl';
+    /** Own generated cover pictures (absent in legacy books). */
+    coverImageDataUrl?: string;
+    backCoverImageDataUrl?: string;
   };
   superhero?: {
     heroId: string;
@@ -150,7 +153,12 @@ export interface EkiddyProject {
     powerPath: string;
     /** User-typed power idea when powerPath is 'custom'. */
     powerIdea?: string;
-    /** Typed total book pages (5-15); old books = 14. */
+    /** Typed story pages (5-15); front + back covers add 2. */
+    storyPages?: number;
+    /** Own generated cover pictures (absent in legacy books). */
+    coverImageDataUrl?: string;
+    backCoverImageDataUrl?: string;
+    /** Legacy: typed total book pages in old saved books. */
     totalPages?: number;
   };
   type: ProjectType;
