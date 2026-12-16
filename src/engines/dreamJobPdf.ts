@@ -6,14 +6,16 @@
 
 import type { StorybookCoverImages } from '../data/storybookImages';
 import {
+  CUSTOM_JOB_PATH_ID,
   DREAM_BOOK_IMAGE_SLOTS,
-  DREAM_STAGES,
+  customDreamPath,
   dreamBookSubtitle,
   dreamBookTitle,
+  dreamChapters,
   dreamSlogan,
-  dreamStoryParagraph,
   type DreamGender,
   type DreamJob,
+  type DreamPathSelection,
 } from '../data/dreamJobs';
 
 export const PAGE_W = 595.28; // A4 points
@@ -298,21 +300,28 @@ export async function buildDreamJobPdf(
   gender: DreamGender,
   stageImages: string[],
   covers?: StorybookCoverImages,
+  options?: { storyPages?: number; pathId?: string; pathIdea?: string },
 ): Promise<Blob> {
-  if (stageImages.length !== DREAM_STAGES.length) {
-    throw new Error(`A dream job book needs ${DREAM_STAGES.length} stage pictures.`);
+  const storyPages = options?.storyPages ?? stageImages.length;
+  if (stageImages.length !== storyPages || storyPages < 5 || storyPages > 15) {
+    throw new Error(`A dream job book needs ${storyPages} story pictures (5 to 15 story pages).`);
   }
+  const pathSelection: DreamPathSelection = options?.pathId === CUSTOM_JOB_PATH_ID
+    ? customDreamPath(options?.pathIdea || '')
+    : (options?.pathId || null);
+  const chapters = dreamChapters(job, pathSelection, storyPages);
   const images: JpegImage[] = [];
   for (const src of stageImages) images.push(await toJpeg(src));
   // Own cover images appended after the story pictures; legacy
   // books (no saved covers) fall back to different stage pictures.
-  let coverIndex = DREAM_BOOK_IMAGE_SLOTS.cover;
-  let backIndex = DREAM_BOOK_IMAGE_SLOTS.back;
+  let coverIndex = Math.min(DREAM_BOOK_IMAGE_SLOTS.cover, stageImages.length - 1);
+  let backIndex = Math.min(DREAM_BOOK_IMAGE_SLOTS.back, stageImages.length - 1);
+  if (coverIndex === backIndex) backIndex = Math.max(0, coverIndex - 1);
   if (covers?.coverImage) { images.push(await toJpeg(covers.coverImage)); coverIndex = images.length - 1; }
   if (covers?.backCoverImage) { images.push(await toJpeg(covers.backCoverImage)); backIndex = images.length - 1; }
   const imageNames = images.map((_, i) => `Im${i + 1}`);
   const child = name.trim() || 'Little Dreamer';
-  const totalPages = DREAM_STAGES.length + 2;
+  const totalPages = storyPages + 2;
   const pages: string[] = [
     coverPage(
       imageNames, coverIndex, images[coverIndex],
@@ -321,15 +330,15 @@ export async function buildDreamJobPdf(
       dreamBookSubtitle(job),
       `A storybook starring ${child}`,
     ),
-    ...DREAM_STAGES.map((stage, i) =>
+    ...chapters.map((chapter, i) =>
       storyPage(
         imageNames, i, images[i],
         {
-          kicker: `CHAPTER ${i + 1}  -  ${stage.stage.toUpperCase()}  -  AGE ${stage.age}`,
-          heading: stage.heading,
-          paragraph: dreamStoryParagraph(job, i, name, gender),
+          kicker: `CHAPTER ${i + 1}  -  ${chapter.stage.toUpperCase()}  -  AGE ${chapter.age}`,
+          heading: chapter.heading,
+          paragraph: chapter.paragraph(name, gender),
         },
-        `${dreamBookTitle(job)}  -  Story page ${i + 1} of ${DREAM_STAGES.length}  -  Book page ${i + 2} of ${totalPages}`,
+        `${dreamBookTitle(job)}  -  Story page ${i + 1} of ${storyPages}  -  Book page ${i + 2} of ${totalPages}`,
       ),
     ),
     backCoverPage(

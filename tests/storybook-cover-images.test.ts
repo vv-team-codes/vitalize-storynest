@@ -235,6 +235,6 @@ describe('generation flow requests cover + back (progress includes them)', () =>
       expect(src).not.toContain("'About the Author'");
     }
     expect(hero).toContain('const totalImages = storyPages + 2');
-    expect(dream).toContain('DREAM_BOOK_IMAGES');
+    expect(dream).toContain('const totalImages = PAGES + 2'); // typed story pages + own covers
   });
 });

@@ -2,22 +2,28 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, Download, Search, Sparkles, Upload, Wand2 } from 'lucide-react';
 import { useEkiddy } from '../context/EkiddyContext';
 import {
+  CUSTOM_JOB_PATH_ID,
   DREAM_BOOK_IMAGE_SLOTS,
-  DREAM_BOOK_IMAGES,
-  DREAM_BOOK_PAGES,
   DREAM_JOBS,
   DREAM_JOB_GROUPS,
-  DREAM_STAGES,
+  JOB_PATH_IDEA_MAX,
+  RANDOM_JOB_PATH_ID,
   FEATURED_JOB_IDS,
+  customDreamPath,
   dreamBookFileName,
   dreamBookSubtitle,
   dreamBookTitle,
   dreamBackCoverPrompt,
-  dreamBookCostEstimate,
+  dreamChapterPrompt,
+  dreamChapters,
   dreamCoverPrompt,
+  dreamFormErrors,
+  dreamPathOptions,
   dreamSlogan,
-  dreamStagePrompt,
-  dreamStoryParagraph,
+  pickRandomDreamPath,
+  resolveDreamPath,
+  sanitizeCustomJobPathIdea,
+  type DreamChapter,
   type DreamGender,
   type DreamJob,
 } from '../data/dreamJobs';
@@ -42,7 +48,9 @@ import {
 // each their own generated picture) + PDF download (16 Dec 2026).
 
 type StageState = 'waiting' | 'making' | 'done' | 'failed';
-const PAGES = DREAM_STAGES.length; // 10 story pages, 12-page book with covers
+// Story pages are typed 5-15 in the shared form above (same box
+// as heroes, user 16 Dec 2026); front + back covers mandatory,
+// each its own picture. Default/legacy = 10 story pages.
 
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
@@ -59,6 +67,10 @@ export interface DreamJobStoryBookSectionProps {
   detectedGender?: 'boy' | 'girl' | null;
   initialJobId?: string;
   initialChildName?: string;
+  /** Typed story pages (5-15) from the shared How-many-pages box. */
+  storyPages?: number;
+  /** Sync the shared page box when a saved book is reopened. */
+  onStoryPagesLoaded?: (storyPages: number) => void;
 }
 
 export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
@@ -69,6 +81,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   detectedGender,
   initialJobId,
   initialChildName,
+  storyPages: typedStoryPages,
+  onStoryPagesLoaded,
 }) => {
   const { pushToast, saveProject, projects, editingProjectId } = useEkiddy();
   const [photo, setPhoto] = useState<string>(externalPhoto || '');
@@ -77,9 +91,18 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [childName, setChildName] = useState(initialChildName || '');
   const [gender, setGender] = useState<DreamGender>('boy');
+  // Job-specific path (user, 16 Dec 2026): like the hero power
+  // idea — options belong to the chosen job, plus Random idea and
+  // a custom type box; one mandatory, nothing preselected.
+  const [pathChoice, setPathChoice] = useState<string>('');
+  const [customIdea, setCustomIdea] = useState('');
+  const [resolvedPathId, setResolvedPathId] = useState<string>('');
+  const [pickedPathLabel, setPickedPathLabel] = useState('');
+  const pagesValid = Number.isInteger(typedStoryPages) && (typedStoryPages as number) >= 5 && (typedStoryPages as number) <= 15;
+  const PAGES = pagesValid ? (typedStoryPages as number) : 10;
   const [formErrors, setFormErrors] = useState<string[]>([]);
-  const [images, setImages] = useState<(string | null)[]>(Array(PAGES).fill(null));
-  const [stageStates, setStageStates] = useState<StageState[]>(Array(PAGES).fill('waiting'));
+  const [images, setImages] = useState<(string | null)[]>(Array(10).fill(null));
+  const [stageStates, setStageStates] = useState<StageState[]>(Array(10).fill('waiting'));
   // Own generated cover pictures — never a repeated stage image.
   const [coverImage, setCoverImage] = useState<string | null>(null);
   const [backCoverImage, setBackCoverImage] = useState<string | null>(null);
@@ -98,6 +121,31 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const projectIdRef = useRef<string>(`dream-job-${Date.now()}`);
   const projectCreatedAtRef = useRef<string>(new Date().toISOString());
   const loadedProjectRef = useRef<string>('');
+  const suppressPagesResetRef = useRef(false);
+
+  const resetBook = (story: number = PAGES) => {
+    projectIdRef.current = `dream-job-${Date.now()}`;
+    projectCreatedAtRef.current = new Date().toISOString();
+    setImages(Array(story).fill(null));
+    setStageStates(Array(story).fill('waiting'));
+    setCoverImage(null);
+    setBackCoverImage(null);
+    setCoverState('waiting');
+    setBackCoverState('waiting');
+    setLegacyCovers(false);
+    setError('');
+    setPage(0);
+  };
+
+  // Typed page count changed in the shared box: resize the book.
+  const prevPagesRef = useRef(PAGES);
+  useEffect(() => {
+    if (prevPagesRef.current === PAGES) return;
+    prevPagesRef.current = PAGES;
+    if (suppressPagesResetRef.current) { suppressPagesResetRef.current = false; return; }
+    if (!loadedProjectRef.current) resetBook(PAGES);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [PAGES]);
 
   // The Storybook page's reference picture is step 1: when it changes,
   // this section follows it and any finished pages reset for the new face.
@@ -110,15 +158,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     projectCreatedAtRef.current = new Date().toISOString();
     loadedProjectRef.current = '';
     setPhoto(externalPhoto || '');
-    setImages(Array(PAGES).fill(null));
-    setStageStates(Array(PAGES).fill('waiting'));
-    setCoverImage(null);
-    setBackCoverImage(null);
-    setCoverState('waiting');
-    setBackCoverState('waiting');
-    setLegacyCovers(false);
-    setError('');
-    setPage(0);
+    resetBook(PAGES);
   }, [externalPhoto]);
 
   // Reopen a saved Dream Job book from My Creations.
@@ -132,10 +172,23 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     setJobId(saved.dreamJob.jobId);
     setChildName(saved.dreamJob.childName);
     setGender(saved.dreamJob.gender);
+    const savedPages = saved.dreamJob.storyPages ?? 10;
+    suppressPagesResetRef.current = true;
+    prevPagesRef.current = savedPages;
+    onStoryPagesLoaded?.(savedPages);
+    if (saved.dreamJob.pathId === CUSTOM_JOB_PATH_ID) {
+      setPathChoice(CUSTOM_JOB_PATH_ID);
+      setCustomIdea(saved.dreamJob.pathIdea || '');
+    } else {
+      setPathChoice(saved.dreamJob.pathId || '');
+      setCustomIdea('');
+    }
+    setResolvedPathId('');
+    setPickedPathLabel('');
     if (saved.characterUploadDataUrl) setPhoto(saved.characterUploadDataUrl);
-    const imgs: (string | null)[] = Array(PAGES).fill(null);
+    const imgs: (string | null)[] = Array(savedPages).fill(null);
     for (const pg of saved.pages || []) {
-      if (pg.pageNumber >= 1 && pg.pageNumber <= PAGES && pg.illustrationSvgDataUrl) {
+      if (pg.pageNumber >= 1 && pg.pageNumber <= savedPages && pg.illustrationSvgDataUrl) {
         imgs[pg.pageNumber - 1] = pg.illustrationSvgDataUrl;
       }
     }
@@ -155,8 +208,21 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   useEffect(() => {
     if (!loadedProjectRef.current && detectedGender) setGender(detectedGender);
   }, [detectedGender]);
+  const prevInitialJobRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (initialJobId) setJobId(initialJobId);
+    if (!initialJobId || prevInitialJobRef.current === initialJobId) return;
+    const first = prevInitialJobRef.current === undefined;
+    prevInitialJobRef.current = initialJobId;
+    setJobId(initialJobId);
+    if (!first && !loadedProjectRef.current) {
+      setPathChoice('');
+      setCustomIdea('');
+      setResolvedPathId('');
+      setPickedPathLabel('');
+      setFormErrors([]);
+      resetBook(PAGES);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialJobId]);
   useEffect(() => {
     if (initialChildName) setChildName(initialChildName);
@@ -166,8 +232,22 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     () => DREAM_JOBS.find((j) => j.id === jobId) || DREAM_JOBS[0],
     [jobId],
   );
+  const pathOptions = dreamPathOptions(job);
+  const pathSelection = pathChoice === CUSTOM_JOB_PATH_ID
+    ? customDreamPath(customIdea)
+    : pathChoice === RANDOM_JOB_PATH_ID
+      ? (resolvedPathId || null)
+      : (pathChoice || null);
+  const chapters = useMemo(
+    () => dreamChapters(job, pathSelection, PAGES),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [job, pathChoice, customIdea, resolvedPathId, PAGES],
+  );
+  const selectedPath = pathChoice && pathChoice !== CUSTOM_JOB_PATH_ID && pathChoice !== RANDOM_JOB_PATH_ID
+    ? resolveDreamPath(job, pathChoice)
+    : null;
   const storyDoneCount = images.filter(Boolean).length;
-  const totalImages = DREAM_BOOK_IMAGES; // front cover + 10 story + back cover = 12
+  const totalImages = PAGES + 2; // front cover + story + back cover
   const doneCount = storyDoneCount + (coverImage ? 1 : 0) + (backCoverImage ? 1 : 0);
   const bookReady = doneCount === totalImages;
   const legacyReady = legacyCovers && storyDoneCount === PAGES && !bookReady;
@@ -193,43 +273,30 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       projectIdRef.current = `dream-job-${Date.now()}`;
       projectCreatedAtRef.current = new Date().toISOString();
       setPhoto(dataUrl);
-      setImages(Array(PAGES).fill(null));
-      setStageStates(Array(PAGES).fill('waiting'));
-      setCoverImage(null);
-      setBackCoverImage(null);
-      setCoverState('waiting');
-      setBackCoverState('waiting');
-      setLegacyCovers(false);
-      setError('');
-      setPage(0);
+      resetBook(PAGES);
     } catch {
       pushToast({ type: 'error', title: 'Could not read that photo', description: 'Please try another photo.' });
     }
   };
 
   const chooseJob = (id: string) => {
-    projectIdRef.current = `dream-job-${Date.now()}`;
-    projectCreatedAtRef.current = new Date().toISOString();
     setJobId(id);
     setDropdownOpen(false);
     setSearch('');
-    setImages(Array(PAGES).fill(null));
-    setStageStates(Array(PAGES).fill('waiting'));
-    setCoverImage(null);
-    setBackCoverImage(null);
-    setCoverState('waiting');
-    setBackCoverState('waiting');
-    setLegacyCovers(false);
-    setError('');
-    setPage(0);
+    setPathChoice('');
+    setCustomIdea('');
+    setResolvedPathId('');
+    setPickedPathLabel('');
+    setFormErrors([]);
+    resetBook(PAGES);
   };
 
-  const makeStage = async (index: number, current: (string | null)[]): Promise<string | null> => {
-    const prompt = dreamStagePrompt(job, index, gender, childName.trim() || 'the child');
+  const makeStage = async (index: number, current: (string | null)[], chapterList: DreamChapter[] = chapters): Promise<string | null> => {
+    const prompt = dreamChapterPrompt(job, chapterList[index], index, PAGES, gender, childName.trim() || 'the child');
     // REFERENCE CHAIN (16 Dec 2026): original photo + FIRST finished
-    // stage (identity anchor — same face first page to last) +
-    // nearest earlier stage. Never prompt-only face wording.
-    const extra = storybookExtraReferences(current, index, () => 'stage')
+    // page (identity anchor) + nearest earlier page in the SAME
+    // outfit state. Never prompt-only face wording.
+    const extra = storybookExtraReferences(current, index, (k) => chapterList[k].outfit)
       .filter((r) => r !== photo);
     const submitted = await submitRealImage({
       prompt,
@@ -256,10 +323,10 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
 
   /** Generate the front/back cover's OWN picture (after the stages,
    * so a final-stage picture can anchor the same outfit/face). */
-  const makeCover = async (kind: 'cover' | 'back', current: (string | null)[]): Promise<string | null> => {
-    // REFERENCE CHAIN: original photo + first finished stage
-    // (identity anchor) + last stage (grown-up outfit).
-    const extra = storybookExtraReferences(current, current.length, () => 'stage')
+  const makeCover = async (kind: 'cover' | 'back', current: (string | null)[], chapterList: DreamChapter[] = chapters): Promise<string | null> => {
+    // REFERENCE CHAIN: original photo + first finished page
+    // (identity anchor) + last page (grown-up outfit).
+    const extra = storybookExtraReferences(current, current.length, (k) => chapterList[k].outfit)
       .filter((r) => r !== photo);
     const submitted = await submitRealImage({
       prompt: kind === 'cover' ? dreamCoverPrompt(job, gender) : dreamBackCoverPrompt(job, gender),
@@ -290,6 +357,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     current: (string | null)[],
     cover: string | null = coverImage,
     back: string | null = backCoverImage,
+    effectivePathId: string = resolvedPathId || pathChoice,
   ) => {
     if (!current.some(Boolean) && !cover && !back) return;
     saveProject(
@@ -302,6 +370,9 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
         images: current,
         coverImage: cover,
         backCoverImage: back,
+        storyPages: PAGES,
+        pathId: effectivePathId || undefined,
+        pathIdea: effectivePathId === CUSTOM_JOB_PATH_ID ? sanitizeCustomJobPathIdea(customIdea) : undefined,
         createdAt: projectCreatedAtRef.current,
         updatedAt: new Date().toISOString(),
       }),
@@ -310,13 +381,28 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
 
   const generate = async () => {
     if (makingRef.current) return; // never two paid runs at once
-    const errors: string[] = [];
-    if (!photo) errors.push('Add a photo of the child above.');
-    if (!childName.trim()) errors.push('Type the child’s name.');
+    const errors = dreamFormErrors({
+      hasPhoto: Boolean(photo),
+      pathChoice,
+      customIdea,
+      childName,
+      storyPages: typedStoryPages ?? PAGES,
+    });
     setFormErrors(errors);
     if (errors.length > 0) {
       pushToast({ type: 'info', title: 'A few things are still needed', description: errors[0] });
       return;
+    }
+    // Random idea: pick one of this job's own paths now, and say which.
+    let effectivePathId = pathChoice;
+    let effectiveChapters = chapters;
+    if (pathChoice === RANDOM_JOB_PATH_ID) {
+      const picked = pickRandomDreamPath(job);
+      effectivePathId = picked.id;
+      setResolvedPathId(picked.id);
+      setPickedPathLabel(picked.label);
+      effectiveChapters = dreamChapters(job, picked.id, PAGES);
+      pushToast({ type: 'info', title: 'Random idea picked', description: `${job.title}: ${picked.label}` });
     }
     cancelRef.current = false;
     makingRef.current = true;
@@ -331,11 +417,11 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
         if (cancelRef.current) break;
         if (current[i]) continue; // reuse finished stages on retry
         setStageStates((prev) => prev.map((s, k) => (k === i ? 'making' : s)));
-        const image = await makeStage(i, current);
+        const image = await makeStage(i, current, effectiveChapters);
         if (image) {
           current[i] = image;
           setImages([...current]);
-          saveToCreations(current, cover, back);
+          saveToCreations(current, cover, back, effectivePathId);
           setStageStates((prev) => prev.map((s, k) => (k === i ? 'done' : s)));
           setPage(i + 1);
         } else {
@@ -345,16 +431,16 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
         await sleep(3200); // image service pacing
       }
       // 2) Front cover, then 3) back cover — each its OWN picture,
-      //    counted in progress and credits (10 story + 2 = 12).
+      //    counted in progress and credits (story pages + 2).
       if (!cancelRef.current && current.every(Boolean) && !cover) {
         setCoverState('making');
-        const image = await makeCover('cover', current);
+        const image = await makeCover('cover', current, effectiveChapters);
         if (image) {
           cover = image;
           setCoverImage(image);
           setCoverState('done');
           setLegacyCovers(false);
-          saveToCreations(current, cover, back);
+          saveToCreations(current, cover, back, effectivePathId);
           setPage(0);
           await sleep(3200);
         } else {
@@ -363,13 +449,13 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       }
       if (!cancelRef.current && current.every(Boolean) && cover && !back) {
         setBackCoverState('making');
-        const image = await makeCover('back', current);
+        const image = await makeCover('back', current, effectiveChapters);
         if (image) {
           back = image;
           setBackCoverImage(image);
           setBackCoverState('done');
           setLegacyCovers(false);
-          saveToCreations(current, cover, back);
+          saveToCreations(current, cover, back, effectivePathId);
           setPage(PAGES + 1);
         } else {
           setBackCoverState('failed');
@@ -389,7 +475,11 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     if (!bookReady && !legacyReady) return;
     setDownloading(true);
     try {
-      const blob = await buildDreamJobPdf(job, childName.trim(), gender, images as string[], { coverImage, backCoverImage });
+      const blob = await buildDreamJobPdf(job, childName.trim(), gender, images as string[], { coverImage, backCoverImage }, {
+        storyPages: PAGES,
+        pathId: resolvedPathId || pathChoice || undefined,
+        pathIdea: pathChoice === CUSTOM_JOB_PATH_ID ? sanitizeCustomJobPathIdea(customIdea) : undefined,
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -404,7 +494,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   };
 
   const stageLabel = (i: number) =>
-    `${DREAM_STAGES[i].stage} · Age ${DREAM_STAGES[i].age}`;
+    `${chapters[i].stage} · Age ${chapters[i].age}`;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--section-gap)' }}>
@@ -517,17 +607,71 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           </div>
         </div>
 
+        {/* Job-specific path, same pattern/order as the hero power
+            idea (user, 16 Dec 2026): options only for the chosen
+            job, Random idea, custom type box; one mandatory. */}
+        <div className="field-group">
+          <div className="field-label">3. How does the child reach this job? *</div>
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+            {pathOptions.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`btn btn-sm ${pathChoice === opt.id ? 'btn-primary' : 'btn-outline'}`}
+                aria-pressed={pathChoice === opt.id}
+                title={opt.hint}
+                onClick={() => { setPathChoice(opt.id); setResolvedPathId(''); setPickedPathLabel(''); resetBook(PAGES); }}
+              >
+                {opt.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={`btn btn-sm ${pathChoice === RANDOM_JOB_PATH_ID ? 'btn-primary' : 'btn-outline'}`}
+              aria-pressed={pathChoice === RANDOM_JOB_PATH_ID}
+              onClick={() => { setPathChoice(RANDOM_JOB_PATH_ID); setResolvedPathId(''); setPickedPathLabel(''); resetBook(PAGES); }}
+            >
+              Random idea
+            </button>
+          </div>
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center', marginTop: '0.45rem' }}>
+            <input
+              className="input"
+              style={{ flex: '1 1 260px' }}
+              value={customIdea}
+              maxLength={JOB_PATH_IDEA_MAX}
+              placeholder="Or type your own idea, exactly how you imagine it…"
+              aria-label="Your own idea for reaching this job"
+              aria-invalid={pathChoice === CUSTOM_JOB_PATH_ID && !sanitizeCustomJobPathIdea(customIdea)}
+              onChange={(e) => { setCustomIdea(e.target.value); setPathChoice(CUSTOM_JOB_PATH_ID); setResolvedPathId(''); setPickedPathLabel(''); }}
+              onFocus={() => { if (customIdea) setPathChoice(CUSTOM_JOB_PATH_ID); }}
+            />
+          </div>
+          <span className="field-hint">
+            {pathChoice === CUSTOM_JOB_PATH_ID
+              ? (sanitizeCustomJobPathIdea(customIdea)
+                ? `Your idea will drive the story: “${sanitizeCustomJobPathIdea(customIdea)}”`
+                : 'Type your own kind, safe idea in the box above.')
+              : pathChoice === RANDOM_JOB_PATH_ID
+                ? (pickedPathLabel ? `Random idea picked: ${pickedPathLabel}` : `Random idea — one of the ${job.title} options will be picked when you generate.`)
+                : selectedPath
+                  ? selectedPath.hint
+                  : `Options are only for ${job.title} — pick one, Random idea, or type your own.`}
+            {' '}{`Normal dress first, the ${job.title} outfit first appears in chapter ${chapters.findIndex((c) => c.outfit === 'uniform') + 1} of ${PAGES}.`}
+          </span>
+        </div>
+
         {formErrors.length > 0 && (
           <ul role="alert" style={{ color: 'var(--color-danger)', margin: 0, paddingLeft: '1.1rem' }}>
             {formErrors.map((e) => <li key={e}>{e}</li>)}
           </ul>
         )}
         <p className="field-hint" style={{ margin: 0 }}>
-          {`Book: front cover + ${PAGES} story pages + back cover = ${DREAM_BOOK_PAGES} pages and ${totalImages} pictures, each cover its own picture. Credits ~$${dreamBookCostEstimate().costUsd.toFixed(2)} total; finished pictures are reused on Continue.`}
+          {`Book: front cover + ${PAGES} story pages + back cover = ${PAGES + 2} pages and ${totalImages} pictures, each cover its own picture. Credits ~$${(totalImages * 0.039).toFixed(2)} total; finished pictures are reused on Continue.`}
         </p>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="field-group" style={{ flex: '1 1 220px' }}>
-            <label className="field-label" htmlFor="dreamChildName">3. Child’s name *</label>
+            <label className="field-label" htmlFor="dreamChildName">4. Child’s name *</label>
             <input
               id="dreamChildName"
               className="input"
@@ -570,9 +714,9 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
             <span className={`badge ${coverState === 'done' ? 'badge-success' : coverState === 'failed' ? 'badge-coral' : 'badge-neutral'}`}>
               {coverState === 'making' ? 'Making… ' : ''}Front Cover
             </span>
-            {DREAM_STAGES.map((stage, i) => (
+            {chapters.map((stage, i) => (
               <span
-                key={stage.stage}
+                key={`${stage.beat}-${i}`}
                 className={`badge ${stageStates[i] === 'done' ? 'badge-success' : stageStates[i] === 'failed' ? 'badge-coral' : 'badge-neutral'}`}
               >
                 {stageStates[i] === 'making' ? 'Making… ' : ''}{stageLabel(i)}
@@ -593,7 +737,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       {doneCount > 0 && (
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-            {['Front Cover', ...DREAM_STAGES.map((_, i) => stageLabel(i)), 'Back Cover'].map((label, i) => (
+            {['Front Cover', ...chapters.map((_, i) => stageLabel(i)), 'Back Cover'].map((label, i) => (
               <button
                 key={label}
                 type="button"
@@ -608,6 +752,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
 
           <BookPage
             job={job}
+            chapters={chapters}
             name={childName.trim()}
             gender={gender}
             page={page}
@@ -655,6 +800,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
 /** One page: front cover + story pages + back cover (16 Dec 2026). */
 const BookPage: React.FC<{
   job: DreamJob;
+  chapters: DreamChapter[];
   name: string;
   gender: DreamGender;
   page: number;
@@ -662,7 +808,8 @@ const BookPage: React.FC<{
   coverImage: string | null;
   backCoverImage: string | null;
   legacyCovers?: boolean;
-}> = ({ job, name, gender, page, images, coverImage, backCoverImage, legacyCovers }) => {
+}> = ({ job, chapters, name, gender, page, images, coverImage, backCoverImage, legacyCovers }) => {
+  const PAGES = chapters.length;
   const child = name || 'Little Dreamer';
   const frame: React.CSSProperties = {
     width: 'min(100%, 520px)', aspectRatio: '210 / 297', borderRadius: 6,
@@ -690,7 +837,7 @@ const BookPage: React.FC<{
           <h3 style={{ color: '#ffd13f', fontSize: 'clamp(1.3rem, 4.8vw, 2rem)', margin: '0.15rem 0 0.5rem', lineHeight: 1.12, textTransform: 'uppercase' }}>To {job.title}</h3>
           <p style={{ color: '#fff', fontStyle: 'italic', margin: 0 }}>{dreamBookSubtitle(job)}</p>
         </div>
-        {illo(coverImage ?? (legacyCovers ? images[DREAM_BOOK_IMAGE_SLOTS.cover] : null), { flex: '1 1 auto', minHeight: 0 })}
+        {illo(coverImage ?? (legacyCovers ? images[Math.min(DREAM_BOOK_IMAGE_SLOTS.cover, images.length - 1)] : null), { flex: '1 1 auto', minHeight: 0 })}
         <div style={{ background: '#3a1c6b', textAlign: 'center', padding: '3.5% 6%', color: '#fff', fontWeight: 700, flex: 'none' }}>
           A storybook starring {child}
         </div>
@@ -701,7 +848,7 @@ const BookPage: React.FC<{
   if (page === PAGES + 1) {
     return (
       <div style={frame}>
-        {illo(backCoverImage ?? (legacyCovers ? images[DREAM_BOOK_IMAGE_SLOTS.back] : null), { height: '56%', flex: 'none' })}
+        {illo(backCoverImage ?? (legacyCovers ? images[Math.min(DREAM_BOOK_IMAGE_SLOTS.back, images.length - 1)] : null), { height: '56%', flex: 'none' })}
         <div style={{ flex: '1 1 auto', background: '#fbf6ea', textAlign: 'center', padding: '5% 8%', display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly' }}>
           <div>
             <div style={{ color: '#3a1c6b', fontWeight: 800, fontSize: 'clamp(1rem, 3.6vw, 1.45rem)', textTransform: 'uppercase' }}>Ready to dream with</div>
@@ -721,7 +868,7 @@ const BookPage: React.FC<{
   }
 
   const i = page - 1;
-  const stage = DREAM_STAGES[i];
+  const stage = chapters[i];
   return (
     <div style={{ ...frame, padding: '5% 6% 4.5%' }}>
       <div style={{ background: '#3a1c6b', borderRadius: 14, padding: '3.5% 5%', textAlign: 'center', flex: 'none' }}>
@@ -731,7 +878,7 @@ const BookPage: React.FC<{
         <h3 style={{ color: '#fff', fontSize: 'clamp(1.1rem, 3.8vw, 1.6rem)', margin: '0.25rem 0 0' }}>{stage.heading}</h3>
       </div>
       <p style={{ color: '#44506a', textAlign: 'center', fontSize: 'clamp(0.82rem, 2.7vw, 1rem)', lineHeight: 1.65, margin: '4% 1% 0', flex: 'none' }}>
-        {dreamStoryParagraph(job, i, name, gender)}
+        {stage.paragraph(name, gender)}
       </p>
       {illo(images[i], { flex: '1 1 auto', minHeight: 0, marginTop: '4%' })}
       <div style={{ marginTop: '3%', textAlign: 'center', color: '#8a94ab', fontSize: '0.7rem', flex: 'none' }}>

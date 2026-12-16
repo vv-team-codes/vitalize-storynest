@@ -63,14 +63,15 @@ export const ProjectsPage: React.FC = () => {
   const handleDownloadDreamPdf = async (p: EkiddyProject) => {
     if (!p.dreamJob) return;
     const job = DREAM_JOBS.find((j) => j.id === p.dreamJob?.jobId);
-    const images: string[] = Array(10).fill('');
+    const storyPages = p.dreamJob.storyPages ?? 10;
+    const images: string[] = Array(storyPages).fill('');
     for (const pg of p.pages || []) {
-      if (pg.pageNumber >= 1 && pg.pageNumber <= 10 && pg.illustrationSvgDataUrl) {
+      if (pg.pageNumber >= 1 && pg.pageNumber <= storyPages && pg.illustrationSvgDataUrl) {
         images[pg.pageNumber - 1] = pg.illustrationSvgDataUrl;
       }
     }
     if (!job || images.some((img) => !img)) return;
-    const blob = await buildDreamJobPdf(job, p.dreamJob.childName, p.dreamJob.gender, images, { coverImage: p.dreamJob.coverImageDataUrl, backCoverImage: p.dreamJob.backCoverImageDataUrl });
+    const blob = await buildDreamJobPdf(job, p.dreamJob.childName, p.dreamJob.gender, images, { coverImage: p.dreamJob.coverImageDataUrl, backCoverImage: p.dreamJob.backCoverImageDataUrl }, { storyPages, pathId: p.dreamJob.pathId, pathIdea: p.dreamJob.pathIdea });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

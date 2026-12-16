@@ -1,10 +1,11 @@
 import {
-  DREAM_STAGES,
+  customDreamPath,
   dreamBackCoverPrompt,
+  dreamChapterPrompt,
+  dreamChapters,
   dreamCoverPrompt,
   dreamBookTitle,
-  dreamStagePrompt,
-  dreamStoryParagraph,
+  CUSTOM_JOB_PATH_ID,
   type DreamGender,
   type DreamJob,
 } from '../data/dreamJobs';
@@ -21,10 +22,20 @@ export function buildDreamJobProject(args: {
   /** Own generated front/back cover images (new books). */
   coverImage?: string | null;
   backCoverImage?: string | null;
+  /** Typed story pages 5-15 (default legacy 10). */
+  storyPages?: number;
+  /** Chosen job-path option id / custom idea. */
+  pathId?: string;
+  pathIdea?: string;
   createdAt: string;
   updatedAt: string;
 }): EkiddyProject {
   const name = args.childName.trim() || 'Little Dreamer';
+  const storyPages = args.storyPages ?? args.images.length;
+  const pathSelection = args.pathId === CUSTOM_JOB_PATH_ID
+    ? customDreamPath(args.pathIdea || '')
+    : (args.pathId || null);
+  const chapters = dreamChapters(args.job, pathSelection, storyPages);
   const done = args.images.filter(Boolean).length;
   const coversDone = Boolean(args.coverImage && args.backCoverImage);
   return {
@@ -33,7 +44,7 @@ export function buildDreamJobProject(args: {
     title: `${name} — ${dreamBookTitle(args.job)}`,
     idea: `Dream Job Story Book: ${name} grows up to become a ${args.job.title}.`,
     // Completed only with every story picture AND both own covers.
-    status: done === DREAM_STAGES.length && coversDone ? 'completed' : 'draft',
+    status: done === storyPages && coversDone ? 'completed' : 'draft',
     sharedToLibrary: false,
     createdAt: args.createdAt,
     updatedAt: args.updatedAt,
@@ -47,6 +58,9 @@ export function buildDreamJobProject(args: {
       gender: args.gender,
       coverImageDataUrl: args.coverImage || undefined,
       backCoverImageDataUrl: args.backCoverImage || undefined,
+      storyPages: args.storyPages,
+      pathId: args.pathId,
+      pathIdea: args.pathIdea,
     },
     pages: args.images.flatMap((image, i) =>
       image
@@ -54,9 +68,9 @@ export function buildDreamJobProject(args: {
             {
               id: `${args.id}-page-${i + 1}`,
               pageNumber: i + 1,
-              title: `${DREAM_STAGES[i].stage} · Age ${DREAM_STAGES[i].age} — ${DREAM_STAGES[i].heading}`,
-              text: dreamStoryParagraph(args.job, i, name, args.gender),
-              illustrationPrompt: dreamStagePrompt(args.job, i, args.gender, name),
+              title: `${chapters[i].stage} · Age ${chapters[i].age} — ${chapters[i].heading}`,
+              text: chapters[i].paragraph(name, args.gender),
+              illustrationPrompt: dreamChapterPrompt(args.job, chapters[i], i, storyPages, args.gender, name),
               illustrationSvgDataUrl: image,
               seed: i + 1,
             },

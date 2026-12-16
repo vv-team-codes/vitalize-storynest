@@ -575,7 +575,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           </div>
         </div>
 
-        {mode !== 'occupation' && (
+        {(
           <div className="field-group" style={{ maxWidth: 320 }}>
             <label className="field-label" htmlFor="heroStoryPages">How many story pages? *</label>
             <input
@@ -623,6 +623,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             detectedGender={detectedGender}
             initialJobId={occupationJobId}
             initialChildName={childName || initialChildName}
+            storyPages={typedStoryPages}
+            onStoryPagesLoaded={(n) => { setTypedStoryPages(n); setPagesInput(String(n)); }}
           />
         ) : (
         <>

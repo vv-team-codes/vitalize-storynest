@@ -141,6 +141,12 @@ export interface EkiddyProject {
     /** Own generated cover pictures (absent in legacy books). */
     coverImageDataUrl?: string;
     backCoverImageDataUrl?: string;
+    /** Typed story pages 5-15 (absent in legacy 10-page books). */
+    storyPages?: number;
+    /** Chosen job-path option id (absent in legacy books). */
+    pathId?: string;
+    /** User-typed path idea when pathId is 'custom'. */
+    pathIdea?: string;
   };
   superhero?: {
     heroId: string;

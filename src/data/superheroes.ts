@@ -917,6 +917,8 @@ export const storybookFormErrors = (f: StorybookFormState): string[] => {
     else if (f.powerChoice === CUSTOM_POWER_ID && !sanitizeCustomPowerIdea(f.customIdea)) {
       errors.push('Type your own power idea in the box (kind and safe words only).');
     }
+  }
+  if (f.mode === 'hero' || f.mode === 'occupation') {
     const pagesError = storyPagesError(f.storyPages);
     if (pagesError) errors.push(pagesError);
   }
