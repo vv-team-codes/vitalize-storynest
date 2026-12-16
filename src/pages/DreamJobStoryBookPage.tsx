@@ -30,11 +30,12 @@ import {
 // Dream Job Story Book (user, 15 Dec 2026): lives INSIDE the existing
 // Storybook page, below the kept reference-picture drop zone and
 // best-photo guide, in place of the old Batman/Starlight section.
-// Photo -> pick a dream job -> child's name -> 9 realistic age-stage
-// pictures with the photo's face carried through -> the Little
-// Dreamer storybook + PDF download.
+// Photo -> pick a dream job -> child's name -> 10 illustrated
+// age-stage pictures with the photo's face carried through -> the
+// approved 14-page storybook + PDF download (16 Dec 2026).
 
 type StageState = 'waiting' | 'making' | 'done' | 'failed';
+const PAGES = DREAM_STAGES.length; // 10 story pages, 14-page book
 
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
@@ -63,11 +64,11 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [childName, setChildName] = useState(initialChildName || '');
   const [gender, setGender] = useState<DreamGender>('boy');
-  const [images, setImages] = useState<(string | null)[]>(Array(9).fill(null));
-  const [stageStates, setStageStates] = useState<StageState[]>(Array(9).fill('waiting'));
+  const [images, setImages] = useState<(string | null)[]>(Array(PAGES).fill(null));
+  const [stageStates, setStageStates] = useState<StageState[]>(Array(PAGES).fill('waiting'));
   const [making, setMaking] = useState(false);
   const [error, setError] = useState('');
-  const [page, setPage] = useState(0); // 0 cover, 1-9 story, 10 closing
+  const [page, setPage] = useState(0); // 0 cover, 1 dedication, 2-11 story, 12 about, 13 back cover
   const [downloading, setDownloading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef(false);
@@ -86,8 +87,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     projectCreatedAtRef.current = new Date().toISOString();
     loadedProjectRef.current = '';
     setPhoto(externalPhoto || '');
-    setImages(Array(9).fill(null));
-    setStageStates(Array(9).fill('waiting'));
+    setImages(Array(PAGES).fill(null));
+    setStageStates(Array(PAGES).fill('waiting'));
     setError('');
     setPage(0);
   }, [externalPhoto]);
@@ -104,9 +105,9 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     setChildName(saved.dreamJob.childName);
     setGender(saved.dreamJob.gender);
     if (saved.characterUploadDataUrl) setPhoto(saved.characterUploadDataUrl);
-    const imgs: (string | null)[] = Array(9).fill(null);
+    const imgs: (string | null)[] = Array(PAGES).fill(null);
     for (const pg of saved.pages || []) {
-      if (pg.pageNumber >= 1 && pg.pageNumber <= 9 && pg.illustrationSvgDataUrl) {
+      if (pg.pageNumber >= 1 && pg.pageNumber <= PAGES && pg.illustrationSvgDataUrl) {
         imgs[pg.pageNumber - 1] = pg.illustrationSvgDataUrl;
       }
     }
@@ -126,7 +127,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     [jobId],
   );
   const doneCount = images.filter(Boolean).length;
-  const bookReady = doneCount === 9;
+  const bookReady = doneCount === PAGES;
 
   const visibleGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -149,8 +150,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       projectIdRef.current = `dream-job-${Date.now()}`;
       projectCreatedAtRef.current = new Date().toISOString();
       setPhoto(dataUrl);
-      setImages(Array(9).fill(null));
-      setStageStates(Array(9).fill('waiting'));
+      setImages(Array(PAGES).fill(null));
+      setStageStates(Array(PAGES).fill('waiting'));
       setError('');
       setPage(0);
     } catch {
@@ -164,8 +165,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     setJobId(id);
     setDropdownOpen(false);
     setSearch('');
-    setImages(Array(9).fill(null));
-    setStageStates(Array(9).fill('waiting'));
+    setImages(Array(PAGES).fill(null));
+    setStageStates(Array(PAGES).fill('waiting'));
     setError('');
     setPage(0);
   };
@@ -174,7 +175,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     const prompt = dreamStagePrompt(job, index, gender);
     // Extra reference: the finished final-stage picture (or the first
     // finished stage) keeps the same face/outfit family across pages.
-    const extra = current[8] || current.find(Boolean) || undefined;
+    const extra = current[PAGES - 2] || current.find(Boolean) || undefined;
     const submitted = await submitRealImage({
       prompt,
       aspectRatio: '3:4',
@@ -230,7 +231,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     setError('');
     const current = [...images];
     try {
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < PAGES; i++) {
         if (cancelRef.current) break;
         if (current[i]) continue; // reuse finished stages on retry
         setStageStates((prev) => prev.map((s, k) => (k === i ? 'making' : s)));
@@ -240,12 +241,12 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           setImages([...current]);
           saveToCreations(current);
           setStageStates((prev) => prev.map((s, k) => (k === i ? 'done' : s)));
-          setPage(i + 1);
+          setPage(i + 2);
         } else {
           setStageStates((prev) => prev.map((s, k) => (k === i ? 'failed' : s)));
           break; // stop honestly; finished stages are kept for retry
         }
-        if (i < 8) await sleep(3200); // image service pacing
+        if (i < PAGES - 1) await sleep(3200); // image service pacing
       }
       if (current.every(Boolean)) {
         setPage(0);
@@ -425,7 +426,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           >
             <Wand2 size={17} />
             {making
-              ? `Making page ${Math.min(doneCount + 1, 9)} of 9…`
+              ? `Making page ${Math.min(doneCount + 1, PAGES)} of ${PAGES}…`
               : doneCount > 0 && !bookReady
                 ? 'Continue my storybook'
                 : 'Create my storybook'}
@@ -463,12 +464,12 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       {doneCount > 0 && (
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-            {['Cover', ...DREAM_STAGES.map((_, i) => stageLabel(i)), 'The End'].map((label, i) => (
+            {['Cover', 'Dedication', ...DREAM_STAGES.map((_, i) => stageLabel(i)), 'About the Author', 'Back Cover'].map((label, i) => (
               <button
                 key={label}
                 type="button"
                 className={`btn btn-sm ${page === i ? 'btn-primary' : 'btn-outline'}`}
-                disabled={i >= 1 && i <= 9 && !images[i - 1]}
+                disabled={i >= 2 && i <= PAGES + 1 && !images[i - 2]}
                 onClick={() => setPage(i)}
               >
                 {label}
@@ -488,7 +489,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
             <button type="button" className="btn btn-outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
               <ChevronLeft size={17} /> Previous
             </button>
-            <button type="button" className="btn btn-outline" disabled={page === 10} onClick={() => setPage(page + 1)}>
+            <button type="button" className="btn btn-outline" disabled={page === PAGES + 3} onClick={() => setPage(page + 1)}>
               Next <ChevronRight size={17} />
             </button>
             <button
@@ -498,12 +499,12 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
               onClick={() => void downloadPdf()}
             >
               <Download size={17} />
-              {downloading ? 'Making PDF…' : bookReady ? 'Download PDF book' : `Download PDF (${doneCount}/9 pages)`}
+              {downloading ? 'Making PDF…' : bookReady ? 'Download PDF book' : `Download PDF (${doneCount}/${PAGES} pages)`}
             </button>
           </div>
           {!bookReady && (
             <p className="field-hint" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <BookOpen size={15} /> The PDF unlocks when all 9 pages are ready.
+              <BookOpen size={15} /> The PDF unlocks when all {PAGES} pages are ready.
               <Sparkles size={15} />
             </p>
           )}
@@ -513,7 +514,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   );
 };
 
-/** One A4 storybook page, in the exact Little Dreamer PDF layout. */
+/** One page of the approved 14-page storybook (16 Dec 2026). */
 const BookPage: React.FC<{
   job: DreamJob;
   name: string;
@@ -521,86 +522,114 @@ const BookPage: React.FC<{
   page: number;
   images: (string | null)[];
 }> = ({ job, name, gender, page, images }) => {
+  const child = name || 'Little Dreamer';
   const frame: React.CSSProperties = {
-    width: 'min(100%, 520px)',
-    aspectRatio: '210 / 297',
-    borderRadius: 6,
-    overflow: 'hidden',
-    boxShadow: 'var(--shadow-lg)',
-    fontFamily: 'Helvetica, Arial, sans-serif',
-    display: 'flex',
-    flexDirection: 'column',
+    width: 'min(100%, 520px)', aspectRatio: '210 / 297', borderRadius: 6,
+    overflow: 'hidden', boxShadow: 'var(--shadow-lg)',
+    fontFamily: 'Helvetica, Arial, sans-serif', display: 'flex', flexDirection: 'column',
+    position: 'relative', background: '#fbf6ea',
   };
+  const banner = (text: string) => (
+    <div style={{ background: '#3a1c6b', borderRadius: 14, padding: '4.5% 5%', textAlign: 'center', flex: 'none' }}>
+      <div style={{ color: '#fff', fontWeight: 800, fontSize: 'clamp(1.05rem, 3.6vw, 1.55rem)' }}>{text}</div>
+    </div>
+  );
+  const illo = (src: string | null, style: React.CSSProperties) => src ? (
+    <img src={src} alt="" style={{ width: '100%', objectFit: 'cover', objectPosition: 'top', display: 'block', ...style }} />
+  ) : (
+    <div style={{ width: '100%', display: 'grid', placeItems: 'center', color: '#44506a', background: '#efe6cf', textAlign: 'center', padding: '8%', ...style }}>
+      This page is still being made…
+    </div>
+  );
 
   if (page === 0) {
     return (
-      <div style={{ ...frame, background: '#14264d', color: '#fff', textAlign: 'center' }}>
-        <div style={{ height: '55%', flex: 'none' }}>
-          {images[8] ? (
-            <img src={images[8]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top', display: 'block' }} />
-          ) : (
-            <div style={{ height: '100%', display: 'grid', placeItems: 'center', color: '#c9d4ea' }}>
-              Your finished dream picture will be the cover
-            </div>
-          )}
-        </div>
-        <div style={{ padding: '6% 8%', flex: '1 1 auto', display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', alignItems: 'center' }}>
-          <div style={{ color: '#c9932b', fontWeight: 700, fontSize: 'clamp(0.55rem, 1.6vw, 0.72rem)', letterSpacing: '0.18em' }}>
+      <div style={frame}>
+        {illo(images[PAGES - 2], { position: 'absolute', inset: 0, height: '100%' })}
+        <div style={{ position: 'relative', textAlign: 'center', padding: '7% 8%', textShadow: '0 2px 10px rgba(20,10,46,0.85)' }}>
+          <div style={{ color: '#ffd13f', fontWeight: 800, fontSize: 'clamp(0.52rem, 1.6vw, 0.72rem)', letterSpacing: '0.18em' }}>
             A PERSONALISED DREAM STORYBOOK
           </div>
-          <h3 style={{ color: '#fff', fontSize: 'clamp(1.35rem, 4.5vw, 2rem)', margin: '0.7rem 0 0.4rem', lineHeight: 1.2 }}>
-            Little Dreamer to<br />{job.title}
-          </h3>
-          <p style={{ color: '#c9d4ea', margin: 0, fontSize: 'clamp(0.75rem, 2.2vw, 0.9rem)' }}>
-            {dreamBookSubtitle(job)}
-          </p>
-          <div style={{ width: 84, height: 3, background: '#c9932b', margin: '0.9rem auto 0' }} />
+          <h3 style={{ color: '#fff', fontSize: 'clamp(1.5rem, 5.4vw, 2.3rem)', margin: '0.5rem 0 0', lineHeight: 1.12, textTransform: 'uppercase' }}>Little Dreamer</h3>
+          <h3 style={{ color: '#ffd13f', fontSize: 'clamp(1.3rem, 4.8vw, 2rem)', margin: '0.15rem 0 0.5rem', lineHeight: 1.12, textTransform: 'uppercase' }}>To {job.title}</h3>
+          <p style={{ color: '#fff', fontStyle: 'italic', margin: 0 }}>{dreamBookSubtitle(job)}</p>
+        </div>
+        <div style={{ position: 'relative', marginTop: 'auto', textAlign: 'center', padding: '6%', color: '#fff', fontWeight: 700, textShadow: '0 2px 10px rgba(20,10,46,0.9)' }}>
+          A storybook starring {child}
         </div>
       </div>
     );
   }
 
-  if (page === 10) {
+  if (page === 1 || page === PAGES + 2) {
+    const about = page === PAGES + 2;
     return (
-      <div style={{ ...frame, background: '#14264d', color: '#fff', textAlign: 'center', justifyContent: 'center', padding: '8%' }}>
-        <div style={{ width: 84, height: 3, background: '#c9932b', margin: '0 auto 1.2rem' }} />
-        {dreamSlogan(job).split('\n').map((line) => (
-          <div key={line} style={{ color: '#fff', fontWeight: 700, fontSize: 'clamp(1rem, 3.6vw, 1.55rem)', lineHeight: 1.45 }}>{line}</div>
-        ))}
-        <p style={{ color: '#c9d4ea', fontStyle: 'italic', marginTop: '1.2rem' }}>
-          {dreamClosingLine(job)}
-        </p>
+      <div style={{ ...frame, padding: '6% 7%' }}>
+        {banner(about ? 'About the Author' : 'Dedication')}
+        {illo(images[0], { height: '42%', flex: 'none', marginTop: '5%' })}
+        <div style={{ flex: '1 1 auto', display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', textAlign: 'center', padding: '4% 2% 0' }}>
+          {about ? (
+            <>
+              <div style={{ color: '#3a1c6b', fontWeight: 800, fontSize: 'clamp(1rem, 3.4vw, 1.4rem)' }}>{child}</div>
+              <p style={{ color: '#44506a', lineHeight: 1.7, margin: 0 }}>
+                {child} is the hero of this story, growing from a little dreamer in Grade 3 to a {job.title}.
+              </p>
+              <p style={{ color: '#44506a', fontStyle: 'italic', lineHeight: 1.7, margin: 0 }}>{dreamClosingLine(job)}</p>
+            </>
+          ) : (
+            <>
+              <p style={{ color: '#44506a', fontStyle: 'italic', lineHeight: 1.75, margin: 0, fontSize: 'clamp(0.9rem, 2.9vw, 1.1rem)' }}>
+                For {child}, who dares to dream big.
+              </p>
+              <p style={{ color: '#44506a', fontStyle: 'italic', lineHeight: 1.75, margin: 0, fontSize: 'clamp(0.9rem, 2.9vw, 1.1rem)' }}>
+                May every small step you take today lead you to the wonderful future you imagine.
+              </p>
+              <div style={{ width: 84, height: 3, background: '#c9932b', margin: '0 auto' }} />
+            </>
+          )}
+        </div>
       </div>
     );
   }
 
-  const i = page - 1;
-  const stage = DREAM_STAGES[i];
-  const kickerStage = i === 8 ? job.title : stage.stage;
-  return (
-    <div style={{ ...frame, background: '#f4f7fc', padding: '7.5% 7.5% 6%' }}>
-      <div style={{ color: '#c9932b', fontWeight: 700, fontSize: 'clamp(0.6rem, 1.8vw, 0.75rem)', letterSpacing: '0.04em' }}>
-        PAGE {i + 1} • {kickerStage.toUpperCase()} • AGE {stage.age}
-      </div>
-      <h3 style={{ color: '#14264d', fontSize: 'clamp(1.15rem, 3.8vw, 1.7rem)', margin: '0.35rem 0 0.8rem' }}>
-        {stage.heading}
-      </h3>
-      {images[i] ? (
-        <img
-          src={images[i] as string}
-          alt={`${stage.stage}, age ${stage.age}`}
-          style={{ width: '100%', height: '60%', flex: 'none', objectFit: 'contain', display: 'block', margin: '0 auto' }}
-        />
-      ) : (
-        <div style={{ height: '60%', flex: 'none', display: 'grid', placeItems: 'center', color: '#44506a' }}>
-          This page is still being made…
+  if (page === PAGES + 3) {
+    return (
+      <div style={frame}>
+        {illo(images[PAGES - 1], { height: '54%', flex: 'none' })}
+        <div style={{ flex: '1 1 auto', background: '#fbf6ea', textAlign: 'center', padding: '5% 8%', display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly' }}>
+          <div>
+            <div style={{ color: '#3a1c6b', fontWeight: 800, fontSize: 'clamp(1rem, 3.6vw, 1.45rem)', textTransform: 'uppercase' }}>Ready to dream with</div>
+            <div style={{ color: '#c9932b', fontWeight: 800, fontSize: 'clamp(1rem, 3.6vw, 1.45rem)', textTransform: 'uppercase' }}>{child}?</div>
+          </div>
+          <p style={{ color: '#44506a', lineHeight: 1.65, margin: 0, fontSize: 'clamp(0.8rem, 2.6vw, 0.98rem)' }}>
+            Follow {child} from a small school dream to becoming a {job.title}, helping {job.help}.
+            A heart-warming story about study, patience and never giving up.
+          </p>
+          <p style={{ color: '#3a1c6b', fontStyle: 'italic', lineHeight: 1.6, margin: 0, textTransform: 'capitalize' }}>
+            {dreamSlogan(job).toLowerCase()}
+          </p>
+          <div style={{ color: '#8a94ab', fontWeight: 700, fontSize: '0.72rem' }}>ekiddy.com</div>
         </div>
-      )}
-      <p style={{ color: '#44506a', textAlign: 'center', fontSize: 'clamp(0.9rem, 2.8vw, 1.08rem)', lineHeight: 1.75, margin: 0, flex: '1 1 auto', display: 'flex', alignItems: 'center' }}>
+      </div>
+    );
+  }
+
+  const i = page - 2;
+  const stage = DREAM_STAGES[i];
+  return (
+    <div style={{ ...frame, padding: '5% 6% 4.5%' }}>
+      <div style={{ background: '#3a1c6b', borderRadius: 14, padding: '3.5% 5%', textAlign: 'center', flex: 'none' }}>
+        <div style={{ color: '#ffd13f', fontWeight: 700, fontSize: 'clamp(0.52rem, 1.6vw, 0.68rem)', letterSpacing: '0.05em' }}>
+          CHAPTER {i + 1} • {stage.stage.toUpperCase()} • AGE {stage.age}
+        </div>
+        <h3 style={{ color: '#fff', fontSize: 'clamp(1.1rem, 3.8vw, 1.6rem)', margin: '0.25rem 0 0' }}>{stage.heading}</h3>
+      </div>
+      <p style={{ color: '#44506a', textAlign: 'center', fontSize: 'clamp(0.82rem, 2.7vw, 1rem)', lineHeight: 1.65, margin: '4% 1% 0', flex: 'none' }}>
         {dreamStoryParagraph(job, i, name, gender)}
       </p>
-      <div style={{ marginTop: 'auto', textAlign: 'center', color: '#8a94ab', fontSize: '0.7rem' }}>
-        {dreamBookTitle(job)} • Page {i + 1} of 9
+      {illo(images[i], { flex: '1 1 auto', minHeight: 0, marginTop: '4%' })}
+      <div style={{ marginTop: '3%', textAlign: 'center', color: '#8a94ab', fontSize: '0.7rem', flex: 'none' }}>
+        {dreamBookTitle(job)} • Page {i + 1} of {PAGES}
       </div>
     </div>
   );

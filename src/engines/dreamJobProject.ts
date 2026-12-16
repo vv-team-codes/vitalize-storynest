@@ -26,7 +26,7 @@ export function buildDreamJobProject(args: {
     type: 'book',
     title: `${name} — ${dreamBookTitle(args.job)}`,
     idea: `Dream Job Story Book: ${name} grows up to become a ${args.job.title}.`,
-    status: done === 9 ? 'completed' : 'draft',
+    status: done === DREAM_STAGES.length ? 'completed' : 'draft',
     sharedToLibrary: false,
     createdAt: args.createdAt,
     updatedAt: args.updatedAt,

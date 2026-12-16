@@ -111,11 +111,12 @@ export const DREAM_STAGES: DreamStage[] = [
   { stage: 'Preparation', age: 24, heading: 'The Big Preparation' },
   { stage: 'Trainee', age: 26, heading: 'Training Begins' },
   { stage: 'Dream Job', age: 27, heading: 'The Dream Come True' },
+  { stage: 'Giving Back', age: 28, heading: 'Helping Others Dream' },
 ];
 
 const AGE_WORDS: Record<number, string> = {
   9: 'nine', 11: 'eleven', 14: 'fourteen', 16: 'sixteen', 18: 'eighteen',
-  21: 'twenty-one', 24: 'twenty-four', 26: 'twenty-six', 27: 'twenty-seven',
+  21: 'twenty-one', 24: 'twenty-four', 26: 'twenty-six', 27: 'twenty-seven', 28: 'twenty-eight',
 };
 
 export type DreamGender = 'boy' | 'girl';
@@ -150,8 +151,10 @@ export function dreamStoryParagraph(
       return `At ${ageWord}, ${child}'s room was full of books on ${job.study}. Day after day ${he} studied, revised and practised for ${job.exam}. Friends went out; ${he} stayed with the books. When the result came and ${his} name was on the list, ${child} cried with happiness. The dream was now within reach.`;
     case 7:
       return `At ${ageWord}, ${child} began training at ${job.training}. Training was hard — early mornings, strict lessons and tough tests. But every day ${he} stood taller. The trainers taught ${him} that a true ${job.title} must be brave, honest and kind to ${job.help}.`;
-    default:
+    case 8:
       return `At ${ageWord}, ${child} stood proudly ${job.place}, wearing ${job.outfit}. The ${AGE_WORDS[9]}-year-old who once whispered a dream in a school corridor was now a ${job.title}, helping ${job.help}. The dream had come true — because ${child} never stopped believing.`;
+    default:
+      return `At ${ageWord}, ${child} went back to the same school corridor where the dream began, now as a ${job.title}. ${child} told the children, "Dream big, study well, and help others on your way." A little ${boyGirl} whispered, "One day, I will be like you." And ${child} smiled, because dreams grow best when they are shared.`;
   }
 }
 
@@ -169,12 +172,13 @@ export function dreamStagePrompt(job: DreamJob, stageIndex: number, gender: Drea
     `a ${stage.age}-year-old Indian young ${gender === 'boy' ? 'man' : 'woman'} preparing for ${job.exam} at a desk full of books on ${job.study}`,
     `a ${stage.age}-year-old Indian young ${gender === 'boy' ? 'man' : 'woman'} in training at ${job.training}, learning from a senior mentor`,
     `a proud ${stage.age}-year-old Indian ${job.title} wearing ${job.outfit}, standing ${job.place}, smiling at the camera`,
+    `a kind ${stage.age}-year-old Indian ${job.title} wearing ${job.outfit}, visiting a school and inspiring young children, children smiling and listening`,
   ];
   return (
-    `Photorealistic portrait photograph, ${scenes[stageIndex]}. ` +
+    `Colourful cartoon storybook illustration, ${scenes[stageIndex]}. ` +
     `The same person as the reference photo, face recognised and carried realistically and age-appropriately to age ${stage.age}: ` +
     `same face, same hair, same skin tone, natural ageing. Modest, decent, professional. ` +
-    `Warm natural light, sharp focus, portrait orientation, no watermark.`
+    `Big colourful scene filling the whole picture, character centred and fully visible, clear open sky or plain wall in the top quarter of the picture with nothing in it, warm light, portrait orientation, no text, no watermark.`
   );
 }
 

@@ -197,6 +197,15 @@ export const heroChapters = (path: PowerPath): HeroChapter[] => [
       `So if you ever stand in front of a big problem, remember ${name}. Ask your questions. Learn with all your heart. Help with kind hands. One day, just like ${heroName}, you may become the answer somebody is waiting for. The end, and also, the beginning.`,
     ],
   },
+  {
+    heading: 'A New Beginning', age: 13, power: 100, suitStatus: 'Hero at heart', placement: 'centre',
+    scene: 'hero suit portrait flying gently above the town at sunrise, waving, happy people below, hopeful new day, plain chest with no logo',
+    paragraphs: (name, heroName) => [
+      'The next morning, the sun rose over our town and everything sparkled. The road was dry, the bridge was safe, and children were laughing on their way to school. I flew slowly above them, waving, with my heart full of quiet happiness.',
+      'People asked me what my secret was, and I told them the truth. There is no secret. Ask questions, learn every day, help with kind hands, and never, ever give up on the people who need you.',
+      `I am ${name}, and I will keep watching over my town, just like ${heroName}. And whenever a new problem comes, I will be ready, because a real hero is not just strong. A real hero has a kind heart.`,
+    ],
+  },
 ];
 
 export const heroBookTitle = (name: string, heroName: string) =>
@@ -220,15 +229,15 @@ export const heroStagePrompt = (
       ? `in everyday clothes beside the finished suit (${hero.costume}) standing ready on a stand, plain clean chest with absolutely no logo, no emblem, no letter, no symbol`
       : 'in everyday modest clothes';
   return [
-    `Photorealistic storybook picture, page ${index + 1}: the same child from the reference photo, age about ${chapter.age}, face clearly recognisable and fully visible, ${dress}.`,
-    `Scene: ${chapter.scene}. Character exactly in the centre of the frame, fully visible with margins, passport-photo style composition, nothing cropped.`,
+    `Colourful cartoon storybook illustration, page ${index + 1}: the same child from the reference photo, age about ${chapter.age}, face clearly recognisable and fully visible, ${dress}.`,
+    `Scene: ${chapter.scene}. Character in the centre of the frame, fully visible, big colourful scene filling the whole picture, clear open sky in the top quarter of the picture with nothing in it.`,
     `This is a ${heroName}-inspired original costume in matching colours only. No watermark, no text, no letters, no logos anywhere in the image. Decent, modest, child-safe, warm storybook light.`,
   ].join(' ');
 };
 
 /** Safe retry prompt if a provider blocks the hero name/costume. */
 export const heroSafePrompt = (chapter: HeroChapter, gender: HeroGender): string =>
-  `Photorealistic storybook picture of the same ${gender === 'girl' ? 'girl' : 'boy'} from the reference photo, age about ${chapter.age}, face fully visible, modest original colourful hero costume with a plain clean chest, no logo, no emblem, no letter. Scene: ${chapter.scene}. Character centred, fully visible with margins, passport-photo style, no watermark, no text, child-safe warm light.`;
+  `Colourful cartoon storybook illustration of the same ${gender === 'girl' ? 'girl' : 'boy'} from the reference photo, age about ${chapter.age}, face fully visible, modest original colourful hero costume with a plain clean chest, no logo, no emblem, no letter. Scene: ${chapter.scene}. Character centred and fully visible, big colourful scene filling the picture, clear open sky in the top quarter, no watermark, no text, child-safe warm light.`;
 
 /** Infer boy/girl from the picture description text, if it says so. */
 export function inferGenderFromText(text: string): HeroGender | null {
@@ -239,3 +248,19 @@ export function inferGenderFromText(text: string): HeroGender | null {
   if (boy && !girl) return 'boy';
   return null;
 }
+
+/** Short story paragraph for the 14-page book: first sentence of each
+ * of the chapter's three paragraphs, in the child's voice. */
+export const heroShortParagraph = (
+  chapter: HeroChapter,
+  name: string,
+  heroName: string,
+  gender: HeroGender,
+): string =>
+  chapter
+    .paragraphs(name, heroName, gender)
+    .map((para) => {
+      const m = para.match(/^[^.!?]+[.!?]/);
+      return (m ? m[0] : para).trim();
+    })
+    .join(' ');

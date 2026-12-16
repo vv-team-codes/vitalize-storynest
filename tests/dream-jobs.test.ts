@@ -27,16 +27,16 @@ describe('Dream Job Story Book data', () => {
     }
   });
 
-  it('has 9 age stages from Grade 3 age 9 to dream job age 27', () => {
-    expect(DREAM_STAGES).toHaveLength(9);
+  it('has 10 age stages from Grade 3 age 9 to giving back age 28', () => {
+    expect(DREAM_STAGES).toHaveLength(10);
     expect(DREAM_STAGES[0]).toEqual({ stage: 'Grade 3', age: 9, heading: 'The Dream Begins' });
     expect(DREAM_STAGES[8].age).toBe(27);
-    expect(DREAM_STAGES.map((s) => s.age)).toEqual([9, 11, 14, 16, 18, 21, 24, 26, 27]);
+    expect(DREAM_STAGES.map((s) => s.age)).toEqual([9, 11, 14, 16, 18, 21, 24, 26, 27, 28]);
   });
 
   it('writes a story paragraph with the child name on every stage', () => {
     const doctor = DREAM_JOBS.find((j) => j.id === 'doctor')!;
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < DREAM_STAGES.length; i++) {
       const text = dreamStoryParagraph(doctor, i, 'Rithvik', 'boy');
       expect(text.length).toBeGreaterThan(120);
     }

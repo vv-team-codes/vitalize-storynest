@@ -63,9 +63,9 @@ export const ProjectsPage: React.FC = () => {
   const handleDownloadDreamPdf = async (p: EkiddyProject) => {
     if (!p.dreamJob) return;
     const job = DREAM_JOBS.find((j) => j.id === p.dreamJob?.jobId);
-    const images: string[] = Array(9).fill('');
+    const images: string[] = Array(10).fill('');
     for (const pg of p.pages || []) {
-      if (pg.pageNumber >= 1 && pg.pageNumber <= 9 && pg.illustrationSvgDataUrl) {
+      if (pg.pageNumber >= 1 && pg.pageNumber <= 10 && pg.illustrationSvgDataUrl) {
         images[pg.pageNumber - 1] = pg.illustrationSvgDataUrl;
       }
     }

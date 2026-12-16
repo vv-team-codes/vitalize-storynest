@@ -76,7 +76,7 @@ describe('My Creations per-username saving', () => {
     expect(mergeProjects([stamped], [{ ...stamped, title: 'A2' }])[0].title).toBe('A2');
   });
 
-  it('builds a completed Dream Job project with 9 saved pages', async () => {
+  it('builds a completed Dream Job project with 10 saved pages', async () => {
     const doctor = DREAM_JOBS.find((j) => j.id === 'doctor')!;
     const project = buildDreamJobProject({
       id: 'dream-1',
@@ -84,7 +84,7 @@ describe('My Creations per-username saving', () => {
       childName: 'Vijay',
       gender: 'boy',
       photo: 'data:image/jpeg;base64,photo',
-      images: Array(9).fill('data:image/jpeg;base64,page'),
+      images: Array(10).fill('data:image/jpeg;base64,page'),
       createdAt: '2026-12-15T00:00:00.000Z',
       updatedAt: '2026-12-15T00:10:00.000Z',
     });
@@ -96,13 +96,13 @@ describe('My Creations per-username saving', () => {
       childName: 'Vijay',
       gender: 'boy',
     });
-    expect(project.pages).toHaveLength(9);
+    expect(project.pages).toHaveLength(10);
     expect(project.pages?.[8].text).toContain('Doctor');
 
     const store = createProjectStore(memoryAdapter());
     await store.save('vijay', project);
     const listed = await store.list('vijay');
     expect(listed).toHaveLength(1);
-    expect(listed[0].pages).toHaveLength(9);
+    expect(listed[0].pages).toHaveLength(10);
   });
 });

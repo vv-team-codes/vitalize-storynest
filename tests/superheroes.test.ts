@@ -21,10 +21,10 @@ describe('superhero storybook', () => {
     expect(heroDisplayName(byId('spider'), 'girl')).toBe('Spider Girl');
   });
 
-  it('every power path is a 9-page child-voice story, 3 paragraphs a page', () => {
+  it('every power path is a 10-page child-voice story, 3 paragraphs a page', () => {
     for (const path of POWER_PATHS) {
       const chapters = heroChapters(path.id);
-      expect(chapters).toHaveLength(9);
+      expect(chapters).toHaveLength(10);
       expect(chapters[0].heading).toBe('My Voice');
       expect(chapters[1].heading).toBe('The Problem');
       expect(chapters.some((c) => c.heading === 'The Suit Is Ready')).toBe(true);
@@ -37,13 +37,13 @@ describe('superhero storybook', () => {
     }
   });
 
-  it('prompts carry plain chest, no logo, passport composition', () => {
+  it('prompts carry plain chest, no logo, sky space for cover title', () => {
     const hero = SUPERHEROES[0];
     const chapters = heroChapters('research');
     chapters.forEach((chapter, i) => {
       const prompt = heroStagePrompt(hero, chapter, 'girl', i);
       expect(prompt).toContain('no logo');
-      expect(prompt).toContain('passport-photo');
+      expect(prompt).toContain('clear open sky');
       expect(heroSafePrompt(chapter, 'girl')).toContain('no emblem');
     });
   });

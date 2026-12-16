@@ -10,6 +10,7 @@ import {
   heroChapters,
   heroDisplayName,
   heroSafePrompt,
+  heroShortParagraph,
   heroStagePrompt,
   inferGenderFromText,
   type HeroGender,
@@ -38,7 +39,7 @@ import {
 
 type StageState = 'waiting' | 'making' | 'done' | 'failed';
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
-const PAGES = 9;
+const PAGES = 10; // story pages; book is 14 pages with cover/dedication/about/back
 
 export interface SuperheroStoryBookSectionProps {
   externalPhoto?: string;
@@ -74,7 +75,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [stageStates, setStageStates] = useState<StageState[]>(Array(PAGES).fill('waiting'));
   const [making, setMaking] = useState(false);
   const [error, setError] = useState('');
-  const [page, setPage] = useState(0); // 0 cover, 1-9 story, 10 closing
+  const [page, setPage] = useState(0); // 0 cover, 1 dedication, 2-11 story, 12 about, 13 back cover
   const [downloading, setDownloading] = useState(false);
   const cancelRef = useRef(false);
   const projectIdRef = useRef<string>(`superhero-${Date.now()}`);
@@ -258,7 +259,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           setImages([...current]);
           saveToCreations(current);
           setStageStates((prev) => prev.map((s, k) => (k === i ? 'done' : s)));
-          setPage(i + 1);
+          setPage(i + 2);
         } else {
           setStageStates((prev) => prev.map((s, k) => (k === i ? 'failed' : s)));
           break;
@@ -453,12 +454,12 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       {mode === 'hero' && hero && doneCount > 0 && (
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-            {['Cover', ...chapters.map((c) => c.heading), 'The End'].map((label, i) => (
+            {['Cover', 'Dedication', ...chapters.map((c) => c.heading), 'About the Author', 'Back Cover'].map((label, i) => (
               <button
                 key={label}
                 type="button"
                 className={`btn btn-sm ${page === i ? 'btn-primary' : 'btn-outline'}`}
-                disabled={i >= 1 && i <= PAGES && !images[i - 1]}
+                disabled={i >= 2 && i <= PAGES + 1 && !images[i - 2]}
                 onClick={() => setPage(i)}
               >
                 {label}
@@ -479,7 +480,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             <button type="button" className="btn btn-outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
               <ChevronLeft size={17} /> Previous
             </button>
-            <button type="button" className="btn btn-outline" disabled={page === PAGES + 1} onClick={() => setPage(page + 1)}>
+            <button type="button" className="btn btn-outline" disabled={page === PAGES + 3} onClick={() => setPage(page + 1)}>
               Next <ChevronRight size={17} />
             </button>
             <button
@@ -504,7 +505,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   );
 };
 
-/** One A4 superhero storybook page: passport photo, three paragraphs. */
+/** One page of the approved 14-page storybook (16 Dec 2026). */
 const HeroBookPage: React.FC<{
   hero: Superhero;
   name: string;
@@ -515,104 +516,118 @@ const HeroBookPage: React.FC<{
 }> = ({ hero, name, gender, powerPath, page, images }) => {
   const heroName = heroDisplayName(hero, gender);
   const chapters = heroChapters(powerPath);
+  const child = name || 'Little Hero';
   const frame: React.CSSProperties = {
-    width: 'min(100%, 560px)',
-    aspectRatio: '210 / 297',
-    borderRadius: 6,
-    overflow: 'hidden',
-    boxShadow: 'var(--shadow-lg)',
-    fontFamily: 'Helvetica, Arial, sans-serif',
-    display: 'flex',
-    flexDirection: 'column',
+    width: 'min(100%, 560px)', aspectRatio: '210 / 297', borderRadius: 6,
+    overflow: 'hidden', boxShadow: 'var(--shadow-lg)',
+    fontFamily: 'Helvetica, Arial, sans-serif', display: 'flex', flexDirection: 'column',
+    position: 'relative', background: '#fbf6ea',
   };
-  const passport = (src: string | null, widthPct: string, fillHeight = false) => (
-    <div style={{
-      width: widthPct, flex: 'none', background: '#fff', padding: '2.2%',
-      border: '1px solid #e3d9c2', boxShadow: '0 2px 10px rgba(20,38,77,0.12)',
-      ...(fillHeight ? { height: '100%', display: 'flex' } : {}),
-    }}>
-      {src ? (
-        <img src={src} alt="" style={{ width: '100%', ...(fillHeight ? { height: '100%' } : { aspectRatio: '35 / 45' }), objectFit: 'contain', display: 'block', background: '#fbf6ea' }} />
-      ) : (
-        <div style={{ width: '100%', ...(fillHeight ? { height: '100%' } : { aspectRatio: '35 / 45' }), display: 'grid', placeItems: 'center', color: '#44506a', background: '#fbf6ea', textAlign: 'center', padding: '8%' }}>
-          This page is still being made…
-        </div>
-      )}
+  const banner = (text: string) => (
+    <div style={{ background: '#3a1c6b', borderRadius: 14, padding: '4.5% 5%', textAlign: 'center', flex: 'none' }}>
+      <div style={{ color: '#fff', fontWeight: 800, fontSize: 'clamp(1.05rem, 3.6vw, 1.55rem)' }}>{text}</div>
+    </div>
+  );
+  const illo = (src: string | null, style: React.CSSProperties) => src ? (
+    <img src={src} alt="" style={{ width: '100%', objectFit: 'cover', objectPosition: 'top', display: 'block', ...style }} />
+  ) : (
+    <div style={{ width: '100%', display: 'grid', placeItems: 'center', color: '#44506a', background: '#efe6cf', textAlign: 'center', padding: '8%', ...style }}>
+      This page is still being made…
     </div>
   );
 
   if (page === 0) {
+    // Full illustration; title directly on the sky, no box over the face.
     return (
-      <div style={{ ...frame, background: '#14264d', color: '#fff', textAlign: 'center', alignItems: 'center', padding: '7% 8%', justifyContent: 'space-evenly' }}>
-        {passport(images[PAGES - 1], '58%')}
-        <div style={{ color: '#c9932b', fontWeight: 700, fontSize: 'clamp(0.55rem, 1.6vw, 0.72rem)', letterSpacing: '0.18em', marginTop: '6%' }}>
-          A SUPERHERO ADVENTURE
+      <div style={frame}>
+        {illo(images[PAGES - 2], { position: 'absolute', inset: 0, height: '100%' })}
+        <div style={{ position: 'relative', textAlign: 'center', padding: '7% 8%', textShadow: '0 2px 10px rgba(20,10,46,0.85)' }}>
+          <div style={{ color: '#ffd13f', fontWeight: 800, fontSize: 'clamp(0.55rem, 1.7vw, 0.75rem)', letterSpacing: '0.2em' }}>
+            A SUPERHERO ADVENTURE
+          </div>
+          <h3 style={{ color: '#fff', fontSize: 'clamp(1.7rem, 6vw, 2.6rem)', margin: '0.5rem 0 0', lineHeight: 1.1, textTransform: 'uppercase' }}>{child}</h3>
+          <h3 style={{ color: '#ffd13f', fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', margin: '0.15rem 0 0.5rem', lineHeight: 1.1, textTransform: 'uppercase' }}>The {heroName}</h3>
+          <p style={{ color: '#fff', fontStyle: 'italic', margin: 0 }}>How a kind heart learned to fly and save everyone</p>
         </div>
-        <h3 style={{ color: '#fff', fontSize: 'clamp(1.35rem, 4.5vw, 2rem)', margin: '0.7rem 0 0.4rem', lineHeight: 1.2 }}>
-          {heroBookTitle(name, heroName)}
-        </h3>
-        <p style={{ color: '#c9d4ea', fontStyle: 'italic', margin: 0 }}>
-          A problem. A promise. A hero is born.
-        </p>
-        <div style={{ width: 84, height: 3, background: '#c9932b', margin: '1rem auto 0' }} />
+        <div style={{ position: 'relative', marginTop: 'auto', textAlign: 'center', padding: '6%', color: '#fff', fontWeight: 700, textShadow: '0 2px 10px rgba(20,10,46,0.9)' }}>
+          A storybook starring {child}
+        </div>
       </div>
     );
   }
 
-  if (page === PAGES + 1) {
+  if (page === 1 || page === PAGES + 2) {
+    const about = page === PAGES + 2;
     return (
-      <div style={{ ...frame, background: '#14264d', color: '#fff', textAlign: 'center', justifyContent: 'center', padding: '8%' }}>
-        <div style={{ width: 84, height: 3, background: '#c9932b', margin: '0 auto 1.2rem' }} />
-        {['Every hero was once', 'a child with a question.'].map((line) => (
-          <div key={line} style={{ color: '#fff', fontWeight: 700, fontSize: 'clamp(1rem, 3.6vw, 1.55rem)', lineHeight: 1.45 }}>{line}</div>
-        ))}
-        <p style={{ color: '#c9d4ea', fontStyle: 'italic', marginTop: '1.2rem' }}>
-          The End — {heroBookTitle(name, heroName)}
-        </p>
+      <div style={{ ...frame, padding: '6% 7%' }}>
+        {banner(about ? 'About the Author' : 'Dedication')}
+        {illo(images[0], { height: '42%', flex: 'none', marginTop: '5%' })}
+        <div style={{ flex: '1 1 auto', display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', textAlign: 'center', padding: '4% 2% 0' }}>
+          {about ? (
+            <>
+              <div style={{ color: '#3a1c6b', fontWeight: 800, fontSize: 'clamp(1rem, 3.4vw, 1.4rem)' }}>{child}</div>
+              <p style={{ color: '#44506a', lineHeight: 1.7, margin: 0 }}>
+                {child} is the hero of this story, growing from a curious child with a question to {heroName}.
+              </p>
+              <p style={{ color: '#44506a', fontStyle: 'italic', lineHeight: 1.7, margin: 0 }}>
+                Every hero was once a child with a question.
+              </p>
+            </>
+          ) : (
+            <>
+              <p style={{ color: '#44506a', fontStyle: 'italic', lineHeight: 1.75, margin: 0, fontSize: 'clamp(0.9rem, 2.9vw, 1.1rem)' }}>
+                For {child}, who asks big questions and helps with kind hands.
+              </p>
+              <p style={{ color: '#44506a', fontStyle: 'italic', lineHeight: 1.75, margin: 0, fontSize: 'clamp(0.9rem, 2.9vw, 1.1rem)' }}>
+                May you always believe that a small promise can grow into a hero.
+              </p>
+              <div style={{ width: 84, height: 3, background: '#c9932b', margin: '0 auto' }} />
+            </>
+          )}
+        </div>
       </div>
     );
   }
 
-  const i = page - 1;
+  if (page === PAGES + 3) {
+    // Back cover: illustration on top, text on cream panel below.
+    return (
+      <div style={frame}>
+        {illo(images[PAGES - 1], { height: '54%', flex: 'none' })}
+        <div style={{ flex: '1 1 auto', background: '#fbf6ea', textAlign: 'center', padding: '5% 8%', display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly' }}>
+          <div>
+            <div style={{ color: '#3a1c6b', fontWeight: 800, fontSize: 'clamp(1rem, 3.6vw, 1.45rem)', textTransform: 'uppercase' }}>Ready to fly with</div>
+            <div style={{ color: '#c9932b', fontWeight: 800, fontSize: 'clamp(1rem, 3.6vw, 1.45rem)', textTransform: 'uppercase' }}>{child}?</div>
+          </div>
+          <p style={{ color: '#44506a', lineHeight: 1.65, margin: 0, fontSize: 'clamp(0.8rem, 2.6vw, 0.98rem)' }}>
+            When trouble blocks the road and {child} is too small to help, a promise is made.
+            Year by year, learning and kind hands build the way to becoming {heroName} — until
+            the day everyone needs saving.
+          </p>
+          <p style={{ color: '#3a1c6b', fontStyle: 'italic', lineHeight: 1.6, margin: 0 }}>
+            Because a real hero is not just strong.<br />A real hero has a kind heart.
+          </p>
+          <div style={{ color: '#8a94ab', fontWeight: 700, fontSize: '0.72rem' }}>ekiddy.com</div>
+        </div>
+      </div>
+    );
+  }
+
+  const i = page - 2;
   const chapter = chapters[i];
-  const paragraphs = chapter.paragraphs(name || 'Little Hero', heroName, gender);
-  const textBlock = (
-    <div style={{ flex: '1 1 auto', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly' }}>
-      {paragraphs.map((para, k) => (
-        <p key={k} style={{ color: '#44506a', fontSize: 'clamp(0.85rem, 2.7vw, 1.05rem)', lineHeight: 1.75, margin: 0, textAlign: 'justify' }}>
-          {para}
-        </p>
-      ))}
-    </div>
-  );
-
   return (
-    <div style={{ ...frame, background: '#fbf6ea', padding: '7% 7.5% 6%' }}>
-      <div style={{ color: '#c9932b', fontWeight: 700, fontSize: 'clamp(0.58rem, 1.7vw, 0.72rem)', letterSpacing: '0.04em' }}>
-        PAGE {i + 1} • AGE {chapter.age} • POWER {chapter.power}% • {chapter.suitStatus.toUpperCase()}
-      </div>
-      <h3 style={{ color: '#14264d', fontSize: 'clamp(1.15rem, 3.8vw, 1.7rem)', margin: '0.35rem 0 0.5rem' }}>
-        {chapter.heading}
-      </h3>
-      <div style={{ height: 6, borderRadius: 999, background: '#eadfc4', overflow: 'hidden', marginBottom: '4%' }} aria-label={`Power level ${chapter.power} percent`}>
-        <div style={{ width: `${chapter.power}%`, height: '100%', background: '#c9932b' }} />
-      </div>
-      {chapter.placement === 'centre' ? (
-        <div style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3%' }}>
-          {passport(images[i], '50%')}
-          {textBlock}
+    <div style={{ ...frame, padding: '5% 6% 4.5%' }}>
+      <div style={{ background: '#3a1c6b', borderRadius: 14, padding: '3.5% 5%', textAlign: 'center', flex: 'none' }}>
+        <div style={{ color: '#ffd13f', fontWeight: 700, fontSize: 'clamp(0.52rem, 1.6vw, 0.68rem)', letterSpacing: '0.05em' }}>
+          CHAPTER {i + 1} • AGE {chapter.age} • POWER {chapter.power}% • {chapter.suitStatus.toUpperCase()}
         </div>
-      ) : (
-        <div style={{
-          flex: '1 1 auto', minHeight: 0,
-          display: 'flex', gap: '5%', alignItems: 'stretch',
-          flexDirection: chapter.placement === 'right' ? 'row-reverse' : 'row',
-        }}>
-          {passport(images[i], '43%', true)}
-          {textBlock}
-        </div>
-      )}
-      <div style={{ marginTop: 'auto', textAlign: 'center', color: '#8a94ab', fontSize: '0.7rem' }}>
+        <h3 style={{ color: '#fff', fontSize: 'clamp(1.1rem, 3.8vw, 1.6rem)', margin: '0.25rem 0 0' }}>{chapter.heading}</h3>
+      </div>
+      <p style={{ color: '#44506a', textAlign: 'center', fontSize: 'clamp(0.82rem, 2.7vw, 1rem)', lineHeight: 1.65, margin: '4% 1% 0', flex: 'none' }}>
+        {heroShortParagraph(chapter, child, heroName, gender)}
+      </p>
+      {illo(images[i], { flex: '1 1 auto', minHeight: 0, marginTop: '4%' })}
+      <div style={{ marginTop: '3%', textAlign: 'center', color: '#8a94ab', fontSize: '0.7rem', flex: 'none' }}>
         {heroBookTitle(name, heroName)} • Page {i + 1} of {PAGES}
       </div>
     </div>
