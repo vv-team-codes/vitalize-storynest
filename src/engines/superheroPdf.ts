@@ -10,6 +10,7 @@
 import {
   heroBookTitle,
   heroChapters,
+  heroTitleLine,
   heroDisplayName,
   heroShortParagraph,
   type HeroGender,
@@ -27,8 +28,9 @@ export async function buildSuperheroPdf(
   gender: HeroGender,
   path: PowerPath,
   stageImages: string[],
+  totalPages: number = 14,
 ): Promise<Blob> {
-  const chapters = heroChapters(path);
+  const chapters = heroChapters(hero, path, totalPages);
   if (stageImages.length !== chapters.length) {
     throw new Error(`A superhero book needs ${chapters.length} story pictures.`);
   }
@@ -38,12 +40,12 @@ export async function buildSuperheroPdf(
   const heroName = heroDisplayName(hero, gender);
   const child = name.trim() || 'Little Hero';
   const title = heroBookTitle(name, heroName);
-  const coverIdx = chapters.length - 2; // Everyone Safe portrait
+  const coverIdx = chapters.length >= 3 ? chapters.length - 2 : chapters.length - 1; // suit portrait (Everyone Safe)
   const pages: string[] = [
     coverPage(
       imageNames, coverIdx, images[coverIdx],
       'A  S U P E R H E R O   A D V E N T U R E',
-      [child.toUpperCase(), `THE ${heroName.toUpperCase()}`],
+      [child.toUpperCase(), heroTitleLine(heroName).toUpperCase()],
       'How a kind heart learned to fly and save everyone',
       `A storybook starring ${child}`,
     ),

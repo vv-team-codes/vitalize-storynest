@@ -1,51 +1,185 @@
 import { describe, expect, it } from 'vitest';
 import {
-  POWER_PATHS,
+  BOOK_PAGE_OPTIONS,
   SUPERHEROES,
+  bookCostEstimate,
   heroBookFileName,
+  heroBookTitle,
   heroChapters,
   heroDisplayName,
+  heroPowerOrigins,
   heroSafePrompt,
   heroStagePrompt,
+  heroTitleLine,
   inferGenderFromText,
+  normalOutfit,
+  resolvePowerOrigin,
+  storyChapterCount,
 } from '../src/data/superheroes';
+
+const byId = (id: string) => SUPERHEROES.find((h) => h.id === id)!;
 
 describe('superhero storybook', () => {
   it('has Marvel and DC heroes with boy/girl adaptation', () => {
     expect(SUPERHEROES.some((h) => h.universe === 'Marvel')).toBe(true);
     expect(SUPERHEROES.some((h) => h.universe === 'DC')).toBe(true);
-    const byId = (id: string) => SUPERHEROES.find((h) => h.id === id)!;
     expect(heroDisplayName(byId('iron'), 'girl')).toBe('Iron Girl');
     expect(heroDisplayName(byId('superman'), 'girl')).toBe('Supergirl');
     expect(heroDisplayName(byId('batman'), 'girl')).toBe('Batgirl');
     expect(heroDisplayName(byId('spider'), 'girl')).toBe('Spider Girl');
   });
 
-  it('every power path is a 10-page child-voice story, 3 paragraphs a page', () => {
-    for (const path of POWER_PATHS) {
-      const chapters = heroChapters(path.id);
-      expect(chapters).toHaveLength(10);
-      expect(chapters[0].heading).toBe('My Voice');
-      expect(chapters[1].heading).toBe('The Problem');
-      expect(chapters.some((c) => c.heading === 'The Suit Is Ready')).toBe(true);
-      expect(chapters[chapters.length - 1].power).toBe(100);
-      for (const chapter of chapters) {
-        const paras = chapter.paragraphs('Diya', 'Iron Girl', 'girl');
-        expect(paras).toHaveLength(3);
-        for (const para of paras) expect(para.length).toBeGreaterThan(80);
+  it('power options are character-specific for every hero', () => {
+    for (const hero of SUPERHEROES) {
+      const origins = heroPowerOrigins(hero);
+      expect(origins.length).toBeGreaterThanOrEqual(3);
+      expect(new Set(origins.map((o) => o.id)).size).toBe(origins.length);
+    }
+    const flash = heroPowerOrigins(byId('flash')).map((o) => o.label).join(' ');
+    expect(flash).toMatch(/Lightning/);
+    expect(flash).toMatch(/Speed Force/);
+    expect(flash).not.toMatch(/fruit|forest/i);
+    const iron = heroPowerOrigins(byId('iron')).map((o) => o.label).join(' ');
+    expect(iron).toMatch(/build the suit/i);
+    const spider = heroPowerOrigins(byId('spider')).map((o) => o.label).join(' ');
+    expect(spider).toMatch(/spider bite/i);
+    // No two heroes share the same option set.
+    const sets = SUPERHEROES.map((h) => heroPowerOrigins(h).map((o) => o.id).join(','));
+    expect(new Set(sets).size).toBe(SUPERHEROES.length);
+  });
+
+  it('legacy generic origin ids fall back to a hero-specific origin', () => {
+    for (const legacy of ['research', 'kind-heart', 'forest-fruit', '', undefined]) {
+      const origin = resolvePowerOrigin(byId('flash'), legacy);
+      expect(heroPowerOrigins(byId('flash'))).toContain(origin);
+    }
+  });
+
+  it('every hero + origin is a 10-chapter story with strict outfit state', () => {
+    for (const hero of SUPERHEROES) {
+      for (const origin of heroPowerOrigins(hero)) {
+        const chapters = heroChapters(hero, origin.id);
+        expect(chapters).toHaveLength(10);
+        expect(chapters[0].heading).toBe('My Voice');
+        expect(chapters[1].heading).toBe('The Problem');
+        // Chapters 1-5 normal dress only; suit first appears chapter 6.
+        expect(chapters.slice(0, 5).every((c) => c.outfit === 'normal')).toBe(true);
+        expect(chapters[5].heading).toBe('The Suit Is Ready');
+        expect(chapters.slice(5).every((c) => c.outfit === 'suit')).toBe(true);
+        expect(chapters[9].power).toBe(100);
+        // Age never goes backwards.
+        const ages = chapters.map((c) => c.age);
+        expect(ages).toEqual([...ages].sort((a, b) => a - b));
+        for (const chapter of chapters) {
+          const paras = chapter.paragraphs('Ram', heroDisplayName(hero, 'boy'), 'boy');
+          expect(paras).toHaveLength(3);
+          for (const para of paras) expect(para.length).toBeGreaterThan(80);
+        }
       }
     }
   });
 
-  it('prompts carry plain chest, no logo, sky space for cover title', () => {
-    const hero = SUPERHEROES[0];
-    const chapters = heroChapters('research');
+  it('origin drives chapters 4-6 (Flash lightning, not forest fruit)', () => {
+    const chapters = heroChapters(byId('flash'), 'flash-lightning');
+    expect(chapters[3].heading).toBe('The Lightning Strike');
+    expect(chapters[3].paragraphs('Ram', 'The Flash', 'boy')[0]).toMatch(/lightning/);
+    expect(chapters[3].scene).toMatch(/lightning/);
+    expect(chapters[3].outfit).toBe('normal');
+    const iron = heroChapters(byId('iron'), 'iron-research');
+    expect(iron[3].heading).toBe('I Started Researching');
+    expect(iron[5].paragraphs('Ram', 'Iron Man', 'boy')[0]).toMatch(/armour/);
+  });
+
+  it('image prompts lock the outfit per chapter', () => {
+    const hero = byId('flash');
+    const chapters = heroChapters(hero, 'flash-lightning');
     chapters.forEach((chapter, i) => {
-      const prompt = heroStagePrompt(hero, chapter, 'girl', i);
-      expect(prompt).toContain('no logo');
+      const prompt = heroStagePrompt(hero, chapter, 'boy', i);
+      expect(prompt).toContain('STRICT CONTINUITY');
       expect(prompt).toContain('clear open sky');
-      expect(heroSafePrompt(chapter, 'girl')).toContain('no emblem');
+      if (i < 5) {
+        expect(prompt).toContain(normalOutfit('boy'));
+        expect(prompt).toContain('NO superhero suit');
+        expect(prompt).toContain('suit does not exist yet');
+        expect(prompt).not.toContain(hero.costume);
+      } else {
+        expect(prompt).toContain('exact same superhero suit');
+        expect(prompt).toContain(hero.costume);
+        if (i === 5) expect(prompt).toContain('FIRST time the suit is worn');
+        if (i > 5) expect(prompt).toContain('identical to the previous suit page');
+      }
+      // Safe retry prompt keeps the same outfit state.
+      const safe = heroSafePrompt(hero, chapter, 'boy', i);
+      if (i < 5) {
+        expect(safe).toContain('NO superhero suit');
+        expect(safe).not.toContain(hero.costume);
+      } else {
+        expect(safe).toContain(hero.costume);
+      }
     });
+  });
+
+  it('title never repeats "the" (Ram the Flash, not Ram the the Flash)', () => {
+    expect(heroBookTitle('Ram', 'The Flash')).toBe('Ram the Flash');
+    expect(heroBookTitle('Ram', 'the Flash')).toBe('Ram the Flash');
+    expect(heroBookTitle('Diya', 'Iron Girl')).toBe('Diya the Iron Girl');
+    expect(heroTitleLine('The Flash')).toBe('The Flash');
+    expect(heroTitleLine('Iron Girl')).toBe('The Iron Girl');
+  });
+
+  it('page-count option: chapters = total - 4, cost scales with images', () => {
+    expect([...BOOK_PAGE_OPTIONS]).toEqual([6, 7, 8, 9, 10, 12, 14]);
+    for (const total of BOOK_PAGE_OPTIONS) {
+      expect(storyChapterCount(total)).toBe(total - 4);
+      const est = bookCostEstimate(total);
+      expect(est.images).toBe(total - 4);
+      expect(est.costUsd).toBeCloseTo((total - 4) * 0.039, 10);
+      expect(est.label).toContain('Estimated cost: ~$');
+      expect(est.label).toContain(`${total - 4} image`);
+    }
+    expect(bookCostEstimate(14).label).toBe('Estimated cost: ~$0.39 (10 images)');
+    expect(bookCostEstimate(6).label).toBe('Estimated cost: ~$0.08 (2 images)');
+    // Invalid totals fall back to the default 14-page book.
+    expect(storyChapterCount(11)).toBe(10);
+    expect(bookCostEstimate(99).totalPages).toBe(14);
+  });
+
+  it('outfit state scales with page count, 14 pages unchanged', () => {
+    const hero = byId('flash');
+    const seq = (total: number) =>
+      heroChapters(hero, 'flash-lightning', total).map((c) => (c.outfit === 'normal' ? 'N' : 'S')).join('');
+    expect(seq(6)).toBe('NS');        // problem/normal -> suit+rescue
+    expect(seq(7)).toBe('NSS');       // problem -> suit -> rescue
+    expect(seq(8)).toBe('NNSS');
+    expect(seq(9)).toBe('NNNSS');
+    expect(seq(10)).toBe('NNNSSS');
+    expect(seq(12)).toBe('NNNNSSSS');
+    expect(seq(14)).toBe('NNNNNSSSSS'); // exactly ch.1-5 normal, ch.6 suit
+    for (const total of BOOK_PAGE_OPTIONS) {
+      const chapters = heroChapters(hero, 'flash-lightning', total);
+      expect(chapters).toHaveLength(total - 4);
+      // Suit-ready chapter is the first suit page, exactly once.
+      const firstSuit = chapters.findIndex((c) => c.outfit === 'suit');
+      expect(chapters[firstSuit].suitStatus).toMatch(/^Suit ready/);
+      expect(chapters.slice(firstSuit).every((c) => c.outfit === 'suit')).toBe(true);
+      const ages = chapters.map((c) => c.age);
+      expect(ages).toEqual([...ages].sort((a, b) => a - b));
+      // Prompts carry the real chapter total and outfit lock.
+      chapters.forEach((chapter, i) => {
+        const prompt = heroStagePrompt(hero, chapter, 'boy', i, chapters.length);
+        expect(prompt).toContain(`chapter ${i + 1} of ${chapters.length}`);
+        if (chapter.outfit === 'normal') expect(prompt).toContain('NO superhero suit');
+        else expect(prompt).toContain(hero.costume);
+        if (i === firstSuit) expect(prompt).toContain('FIRST time the suit is worn');
+      });
+    }
+    // Short-book mini-arc headings.
+    expect(heroChapters(hero, 'flash-lightning', 6).map((c) => c.heading))
+      .toEqual(['The Problem', 'The Suit Is Ready — Everyone Safe']);
+    expect(heroChapters(hero, 'flash-lightning', 7).map((c) => c.heading))
+      .toEqual(['The Problem', 'The Suit Is Ready', 'Everyone Safe']);
+    // Origin still drives short books (8 pages includes lightning).
+    expect(heroChapters(hero, 'flash-lightning', 8)[1].heading).toBe('The Lightning Strike');
   });
 
   it('filename and gender inference', () => {

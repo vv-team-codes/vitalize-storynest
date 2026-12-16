@@ -145,7 +145,11 @@ export interface EkiddyProject {
     universe: 'Marvel' | 'DC';
     childName: string;
     gender: 'boy' | 'girl';
-    powerPath: 'research' | 'kind-heart' | 'forest-fruit';
+    // Character-specific power-origin id (legacy generic ids may
+    // appear in old saved books and fall back per hero).
+    powerPath: string;
+    /** Selected total book pages (6/7/8/9/10/12/14); old books = 14. */
+    totalPages?: number;
   };
   type: ProjectType;
   title: string;

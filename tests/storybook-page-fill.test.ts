@@ -117,6 +117,16 @@ describe('storybook pages are filled, never blank', () => {
     }
   });
 
+  it('superhero book honours selected page count (6 and 10 pages)', async () => {
+    const flash = SUPERHEROES.find((h) => h.id === 'flash')!;
+    for (const total of [6, 10]) {
+      const blob = await buildSuperheroPdf(flash, 'Ram', 'boy', 'flash-lightning', Array(total - 4).fill(JPEG_1PX), total);
+      const pages = parsePages(Buffer.from(await blob.arrayBuffer()));
+      expect(pages).toHaveLength(total);
+      pages.slice(2, total - 2).forEach((page, i) => expectPageFilled(page, `${total}p page ${i + 1}`));
+    }
+  });
+
   it('dream job book: 14 pages, all 10 story pages filled', async () => {
     const doctor = DREAM_JOBS.find((j) => j.id === 'doctor')!;
     const blob = await buildDreamJobPdf(doctor, 'Rithvik', 'boy', Array(10).fill(JPEG_1PX));

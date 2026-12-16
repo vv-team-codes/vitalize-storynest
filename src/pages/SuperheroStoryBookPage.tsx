@@ -3,16 +3,22 @@ import { BookOpen, ChevronLeft, ChevronRight, Download, Sparkles, Wand2 } from '
 import { useEkiddy } from '../context/EkiddyContext';
 import { DREAM_JOBS } from '../data/dreamJobs';
 import {
-  POWER_PATHS,
+  BOOK_PAGE_OPTIONS,
+  DEFAULT_BOOK_PAGES,
   SUPERHEROES,
+  bookCostEstimate,
   heroBookFileName,
   heroBookTitle,
   heroChapters,
   heroDisplayName,
+  heroPowerOrigins,
   heroSafePrompt,
   heroShortParagraph,
   heroStagePrompt,
+  heroTitleLine,
   inferGenderFromText,
+  resolvePowerOrigin,
+  storyChapterCount,
   type HeroGender,
   type PowerPath,
   type Superhero,
@@ -35,11 +41,16 @@ import {
 // manual Boy/Girl toggle always available; dropdown names adapt
 // (Iron Man -> Iron Girl, Superman -> Supergirl). Story in the
 // child's voice, three paragraphs a page, passport-size photo,
-// no blurred background, plain chest, no logo.
+// no blurred background, original hero symbol OK. Power options are
+// character-specific and appear only after the hero is selected;
+// chapters 1-5 normal dress only, suit first appears chapter 6.
 
 type StageState = 'waiting' | 'making' | 'done' | 'failed';
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
-const PAGES = 10; // story pages; book is 14 pages with cover/dedication/about/back
+// Page-count option (user, 16 Dec 2026): total book pages selectable
+// (6/7/8/9/10/12/14, default 14); story chapters = total - 4
+// (cover/dedication/about/back reuse story pictures), and the
+// estimated credit cost shown scales with the chapter count.
 
 export interface SuperheroStoryBookSectionProps {
   externalPhoto?: string;
@@ -65,17 +76,21 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [childName, setChildName] = useState(initialChildName || '');
   const [gender, setGender] = useState<HeroGender>('boy');
   const [genderTouched, setGenderTouched] = useState(false);
-  const [powerPath, setPowerPath] = useState<PowerPath>('research');
+  // Character-specific origin, chosen AFTER the hero (user,
+  // 16 Dec 2026): nothing preselected, options belong to the hero.
+  const [powerPath, setPowerPath] = useState<PowerPath>('');
+  const [totalPages, setTotalPages] = useState<number>(DEFAULT_BOOK_PAGES);
+  const storyPages = storyChapterCount(totalPages);
   // ONE storybook generation option (user, 15 Dec 2026): Marvel / DC /
   // Occupations in a single section; occupation runs the dream-job
   // flow inside this same section, no separate Dream Job option.
   const [mode, setMode] = useState<'none' | 'hero' | 'occupation'>(initialJobId ? 'occupation' : 'none');
   const [occupationJobId, setOccupationJobId] = useState<string>(initialJobId || '');
-  const [images, setImages] = useState<(string | null)[]>(Array(PAGES).fill(null));
-  const [stageStates, setStageStates] = useState<StageState[]>(Array(PAGES).fill('waiting'));
+  const [images, setImages] = useState<(string | null)[]>(Array(storyChapterCount(DEFAULT_BOOK_PAGES)).fill(null));
+  const [stageStates, setStageStates] = useState<StageState[]>(Array(storyChapterCount(DEFAULT_BOOK_PAGES)).fill('waiting'));
   const [making, setMaking] = useState(false);
   const [error, setError] = useState('');
-  const [page, setPage] = useState(0); // 0 cover, 1 dedication, 2-11 story, 12 about, 13 back cover
+  const [page, setPage] = useState(0); // 0 cover, 1 dedication, then story, about, back cover
   const [downloading, setDownloading] = useState(false);
   const cancelRef = useRef(false);
   const projectIdRef = useRef<string>(`superhero-${Date.now()}`);
@@ -87,15 +102,20 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     [heroId],
   );
   const heroName = hero ? heroDisplayName(hero, gender) : '';
-  const chapters = useMemo(() => heroChapters(powerPath), [powerPath]);
+  const chapters = useMemo(
+    () => (hero ? heroChapters(hero, powerPath || null, totalPages) : []),
+    [hero, powerPath, totalPages],
+  );
+  const origins = hero ? heroPowerOrigins(hero) : [];
+  const selectedOrigin = hero && powerPath ? resolvePowerOrigin(hero, powerPath) : null;
   const doneCount = images.filter(Boolean).length;
-  const bookReady = doneCount === PAGES;
+  const bookReady = doneCount === storyPages;
 
-  const resetBook = () => {
+  const resetBook = (total: number = totalPages) => {
     projectIdRef.current = `superhero-${Date.now()}`;
     projectCreatedAtRef.current = new Date().toISOString();
-    setImages(Array(PAGES).fill(null));
-    setStageStates(Array(PAGES).fill('waiting'));
+    setImages(Array(storyChapterCount(total)).fill(null));
+    setStageStates(Array(storyChapterCount(total)).fill('waiting'));
     setError('');
     setPage(0);
   };
@@ -154,11 +174,14 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     setChildName(saved.superhero.childName);
     setGender(saved.superhero.gender);
     setGenderTouched(true);
-    setPowerPath(saved.superhero.powerPath);
+    const savedTotal = saved.superhero.totalPages ?? DEFAULT_BOOK_PAGES;
+    setTotalPages(savedTotal);
+    const savedHero = SUPERHEROES.find((h) => h.id === saved.superhero!.heroId);
+    setPowerPath(savedHero ? resolvePowerOrigin(savedHero, saved.superhero.powerPath).id : '');
     if (saved.characterUploadDataUrl) setPhoto(saved.characterUploadDataUrl);
-    const imgs: (string | null)[] = Array(PAGES).fill(null);
+    const imgs: (string | null)[] = Array(storyChapterCount(savedTotal)).fill(null);
     for (const pg of saved.pages || []) {
-      if (pg.pageNumber >= 1 && pg.pageNumber <= PAGES && pg.illustrationSvgDataUrl) {
+      if (pg.pageNumber >= 1 && pg.pageNumber <= storyChapterCount(savedTotal) && pg.illustrationSvgDataUrl) {
         imgs[pg.pageNumber - 1] = pg.illustrationSvgDataUrl;
       }
     }
@@ -173,20 +196,34 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     setOccupationJobId('');
     setMode('hero');
     setHeroId(id);
+    setPowerPath(''); // origin options are per hero; choose after hero
     resetBook();
   };
 
   const chooseOccupation = (id: string) => {
     // Occupation choice clears Marvel and DC.
     setHeroId('');
+    setPowerPath('');
     setOccupationJobId(id);
     setMode('occupation');
     resetBook();
   };
 
+  const chooseTotalPages = (total: number) => {
+    setTotalPages(total);
+    resetBook(total);
+  };
+
   const makeStage = async (index: number, current: (string | null)[]): Promise<string | null> => {
     if (!hero) return null;
-    const extra = current[PAGES - 1] || current.find(Boolean) || undefined;
+    // Continuity reference: nearest earlier page with the SAME outfit
+    // state (normal dress ch.1-5 / suit ch.6-10). Never pass a suit
+    // page as reference for a normal-dress chapter — that put the
+    // suit on from chapter 1 (Ram book, 16 Dec 2026).
+    let extra: string | undefined;
+    for (let k = index - 1; k >= 0; k--) {
+      if (current[k] && chapters[k].outfit === chapters[index].outfit) { extra = current[k]!; break; }
+    }
     const attempt = async (prompt: string) => {
       const submitted = await submitRealImage({
         prompt,
@@ -198,10 +235,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       if ('error' in submitted) return { error: submitted.error as RealImageError };
       return waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
     };
-    let result = await attempt(heroStagePrompt(hero, chapters[index], gender, index));
+    let result = await attempt(heroStagePrompt(hero, chapters[index], gender, index, chapters.length));
     if ('error' in result && result.error !== 'cancelled') {
       // Safe-prompt auto-retry: original costume wording, no hero name.
-      result = await attempt(heroSafePrompt(chapters[index], gender));
+      result = await attempt(heroSafePrompt(hero, chapters[index], gender, index, chapters.length));
     }
     if ('error' in result) {
       if (result.error !== 'cancelled') setError(realImageErrorText(result.error));
@@ -223,6 +260,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         childName,
         gender,
         powerPath,
+        totalPages,
         photo,
         images: current,
         createdAt: projectCreatedAtRef.current,
@@ -240,6 +278,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       pushToast({ type: 'info', title: 'Add a photo first', description: 'Drop one clear photo of the child above.' });
       return;
     }
+    if (!powerPath) {
+      pushToast({ type: 'info', title: 'Choose how the power comes', description: `Pick a ${heroName} power option above.` });
+      return;
+    }
     if (!childName.trim()) {
       pushToast({ type: 'info', title: 'Add the child’s name', description: 'The name goes into the storybook.' });
       return;
@@ -249,7 +291,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     setError('');
     const current = [...images];
     try {
-      for (let i = 0; i < PAGES; i++) {
+      for (let i = 0; i < storyPages; i++) {
         if (cancelRef.current) break;
         if (current[i]) continue;
         setStageStates((prev) => prev.map((s, k) => (k === i ? 'making' : s)));
@@ -264,7 +306,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           setStageStates((prev) => prev.map((s, k) => (k === i ? 'failed' : s)));
           break;
         }
-        if (i < PAGES - 1) await sleep(3200);
+        if (i < storyPages - 1) await sleep(3200);
       }
       if (current.every(Boolean)) {
         setPage(0);
@@ -279,7 +321,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     if (!hero || !bookReady) return;
     setDownloading(true);
     try {
-      const blob = await buildSuperheroPdf(hero, childName.trim(), gender, powerPath, images as string[]);
+      const blob = await buildSuperheroPdf(hero, childName.trim(), gender, powerPath, images as string[], totalPages);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -346,6 +388,25 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           </div>
         </div>
 
+        {mode !== 'occupation' && (
+          <div className="field-group">
+            <div className="field-label">How many pages?</div>
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+              {BOOK_PAGE_OPTIONS.map((total) => (
+                <button
+                  key={total}
+                  type="button"
+                  className={`btn btn-sm ${totalPages === total ? 'btn-primary' : 'btn-outline'}`}
+                  aria-pressed={totalPages === total}
+                  onClick={() => chooseTotalPages(total)}
+                >
+                  {total} pages
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {mode === 'none' ? (
           <p className="field-hint" role="status" style={{ margin: 0 }}>
             Choose a Marvel hero, a DC hero, or an occupation above to start the storybook.
@@ -361,9 +422,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         ) : (
         <>
         <div className="field-group">
-          <div className="field-label">How does the power come?</div>
+          <div className="field-label">How does {heroName} get the power?</div>
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-            {POWER_PATHS.map((p) => (
+            {origins.map((p) => (
               <button
                 key={p.id}
                 type="button"
@@ -376,6 +437,12 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
               </button>
             ))}
           </div>
+          <span className="field-hint">
+            {selectedOrigin
+              ? selectedOrigin.hint
+              : `Options are only for ${heroName} — pick one to start the story.`}
+            {' '}Normal dress first, suit first appears in chapter {chapters.findIndex((c) => c.outfit === 'suit') + 1} of {storyPages}.
+          </span>
         </div>
 
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -418,10 +485,11 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           >
             <Wand2 size={17} />
             {making
-              ? `Making page ${Math.min(doneCount + 1, PAGES)} of ${PAGES}…`
+              ? `Making page ${Math.min(doneCount + 1, storyPages)} of ${storyPages}…`
               : doneCount > 0 && !bookReady
                 ? 'Continue my storybook'
                 : `Create ${heroName} storybook`}
+            {` (Credits: ~$${bookCostEstimate(totalPages).costUsd.toFixed(2)})`}
           </button>
           {making && (
             <button type="button" className="btn btn-outline" onClick={() => { cancelRef.current = true; }}>
@@ -459,7 +527,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
                 key={label}
                 type="button"
                 className={`btn btn-sm ${page === i ? 'btn-primary' : 'btn-outline'}`}
-                disabled={i >= 2 && i <= PAGES + 1 && !images[i - 2]}
+                disabled={i >= 2 && i <= storyPages + 1 && !images[i - 2]}
                 onClick={() => setPage(i)}
               >
                 {label}
@@ -472,6 +540,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             name={childName.trim()}
             gender={gender}
             powerPath={powerPath}
+            totalPages={totalPages}
             page={page}
             images={images}
           />
@@ -480,7 +549,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             <button type="button" className="btn btn-outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
               <ChevronLeft size={17} /> Previous
             </button>
-            <button type="button" className="btn btn-outline" disabled={page === PAGES + 3} onClick={() => setPage(page + 1)}>
+            <button type="button" className="btn btn-outline" disabled={page === storyPages + 3} onClick={() => setPage(page + 1)}>
               Next <ChevronRight size={17} />
             </button>
             <button
@@ -490,12 +559,12 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
               onClick={() => void downloadPdf()}
             >
               <Download size={17} />
-              {downloading ? 'Making PDF…' : bookReady ? 'Download PDF book' : `Download PDF (${doneCount}/${PAGES} pages)`}
+              {downloading ? 'Making PDF…' : bookReady ? 'Download PDF book' : `Download PDF (${doneCount}/${storyPages} pages)`}
             </button>
           </div>
           {!bookReady && (
             <p className="field-hint" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <BookOpen size={15} /> The PDF unlocks when all {PAGES} pages are ready.
+              <BookOpen size={15} /> The PDF unlocks when all {storyPages} pages are ready.
               <Sparkles size={15} />
             </p>
           )}
@@ -511,11 +580,13 @@ const HeroBookPage: React.FC<{
   name: string;
   gender: HeroGender;
   powerPath: PowerPath;
+  totalPages: number;
   page: number;
   images: (string | null)[];
-}> = ({ hero, name, gender, powerPath, page, images }) => {
+}> = ({ hero, name, gender, powerPath, totalPages, page, images }) => {
+  const PAGES = storyChapterCount(totalPages);
   const heroName = heroDisplayName(hero, gender);
-  const chapters = heroChapters(powerPath);
+  const chapters = heroChapters(hero, powerPath || null, totalPages);
   const child = name || 'Little Hero';
   const frame: React.CSSProperties = {
     width: 'min(100%, 560px)', aspectRatio: '210 / 297', borderRadius: 6,
@@ -540,13 +611,13 @@ const HeroBookPage: React.FC<{
     // Full illustration; title directly on the sky, no box over the face.
     return (
       <div style={frame}>
-        {illo(images[PAGES - 2], { position: 'absolute', inset: 0, height: '100%' })}
+        {illo(images[PAGES >= 3 ? PAGES - 2 : PAGES - 1], { position: 'absolute', inset: 0, height: '100%' })}
         <div style={{ position: 'relative', textAlign: 'center', padding: '7% 8%', textShadow: '0 2px 10px rgba(20,10,46,0.85)' }}>
           <div style={{ color: '#ffd13f', fontWeight: 800, fontSize: 'clamp(0.55rem, 1.7vw, 0.75rem)', letterSpacing: '0.2em' }}>
             A SUPERHERO ADVENTURE
           </div>
           <h3 style={{ color: '#fff', fontSize: 'clamp(1.7rem, 6vw, 2.6rem)', margin: '0.5rem 0 0', lineHeight: 1.1, textTransform: 'uppercase' }}>{child}</h3>
-          <h3 style={{ color: '#ffd13f', fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', margin: '0.15rem 0 0.5rem', lineHeight: 1.1, textTransform: 'uppercase' }}>The {heroName}</h3>
+          <h3 style={{ color: '#ffd13f', fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', margin: '0.15rem 0 0.5rem', lineHeight: 1.1, textTransform: 'uppercase' }}>{heroTitleLine(heroName)}</h3>
           <p style={{ color: '#fff', fontStyle: 'italic', margin: 0 }}>How a kind heart learned to fly and save everyone</p>
         </div>
         <div style={{ position: 'relative', marginTop: 'auto', textAlign: 'center', padding: '6%', color: '#fff', fontWeight: 700, textShadow: '0 2px 10px rgba(20,10,46,0.9)' }}>

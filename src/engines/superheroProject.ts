@@ -18,12 +18,13 @@ export function buildSuperheroProject(args: {
   powerPath: PowerPath;
   photo: string;
   images: (string | null)[];
+  totalPages?: number;
   createdAt: string;
   updatedAt: string;
 }): EkiddyProject {
   const name = args.childName.trim() || 'Little Hero';
   const heroName = heroDisplayName(args.hero, args.gender);
-  const chapters = heroChapters(args.powerPath);
+  const chapters = heroChapters(args.hero, args.powerPath, args.totalPages ?? 14);
   const done = args.images.filter(Boolean).length;
   return {
     id: args.id,
@@ -44,6 +45,7 @@ export function buildSuperheroProject(args: {
       childName: name,
       gender: args.gender,
       powerPath: args.powerPath,
+      totalPages: args.totalPages ?? 14,
     },
     pages: args.images.flatMap((image, i) =>
       image
@@ -53,7 +55,7 @@ export function buildSuperheroProject(args: {
               pageNumber: i + 1,
               title: `Age ${chapters[i].age} — ${chapters[i].heading}`,
               text: chapters[i].paragraphs(name, heroName, args.gender).join('\n\n'),
-              illustrationPrompt: heroStagePrompt(args.hero, chapters[i], args.gender, i),
+              illustrationPrompt: heroStagePrompt(args.hero, chapters[i], args.gender, i, chapters.length),
               illustrationSvgDataUrl: image,
               seed: i + 1,
             },

@@ -1,57 +1,425 @@
-// Superhero Adventure Story Book (user, 15 Dec 2026): tested first,
-// then authorised live — the testing output must come on live for
-// ANY uploaded photo. Marvel + DC dropdowns adapt boy/girl
-// (Iron Man -> Iron Girl, Superman -> Supergirl, Batman -> Batgirl,
-// Spider-Man -> Spider Girl). Costume colours/style only, plain
-// chest, NO logo/emblem/letter anywhere. Story in the child's own
-// voice: problem first, think, power path, first try fails,
-// breakthrough, suit shown ready, trouble returns, rescue.
+// Superhero Adventure Story Book (user, 15–16 Dec 2026).
+// Marvel + DC dropdowns adapt boy/girl (Iron Man -> Iron Girl,
+// Superman -> Supergirl, Batman -> Batgirl, Spider-Man -> Spider
+// Girl). Original superhero dress symbols are OK (user, 16 Dec 2026).
+//
+// STRICT CONTINUITY (user, 16 Dec 2026, Ram the Flash book): story
+// text and photo show the SAME moment. Chapters 1–5: one locked
+// normal outfit only, NO superhero suit — the suit does not exist
+// yet. Chapter 6: suit created/earned, FIRST suit appearance.
+// Chapters 7–10: exact same suit, never disappears, never changes.
+// Dress never changes while travelling or entering/leaving a place;
+// location may gradually change on a journey, dress must not.
+//
+// CHARACTER-SPECIFIC POWER ORIGINS (user, 16 Dec 2026): "How does
+// the power come?" options belong to the selected hero only (Flash
+// = lightning / Speed Force, never a forest fruit) and appear only
+// after the hero is selected. The chosen origin drives chapters
+// 4–6 story text and image prompts.
 
 export type HeroGender = 'boy' | 'girl';
-export type PowerPath = 'research' | 'kind-heart' | 'forest-fruit';
+/** Origin id, unique per hero (legacy saved ids fall back safely). */
+export type PowerPath = string;
+
+/** Page-count option (user, 16 Dec 2026): user picks total book
+ * pages; cover, dedication, About and back cover reuse story
+ * illustrations, so generated images = story chapters = total - 4
+ * and the credit cost scales with the selected page count. */
+export const BOOK_PAGE_OPTIONS = [6, 7, 8, 9, 10, 12, 14] as const;
+export const DEFAULT_BOOK_PAGES = 14;
+export const NON_STORY_PAGES = 4; // cover, dedication, about, back
+/** Estimated OpenRouter image price. No price constant existed in
+ * the repo; ~$0.039/image is the known rate (10 images ~ $0.39).
+ * Always shown to the user labelled as an estimate. */
+export const IMAGE_PRICE_USD_ESTIMATE = 0.039;
+
+export const isBookPageOption = (total: number): boolean =>
+  (BOOK_PAGE_OPTIONS as readonly number[]).includes(total);
+
+/** Story chapters for a total page count (invalid -> default 14). */
+export const storyChapterCount = (totalPages: number = DEFAULT_BOOK_PAGES): number =>
+  (isBookPageOption(totalPages) ? totalPages : DEFAULT_BOOK_PAGES) - NON_STORY_PAGES;
+
+export interface BookCostEstimate { totalPages: number; images: number; costUsd: number; label: string }
+
+export const bookCostEstimate = (totalPages: number = DEFAULT_BOOK_PAGES): BookCostEstimate => {
+  const total = isBookPageOption(totalPages) ? totalPages : DEFAULT_BOOK_PAGES;
+  const images = total - NON_STORY_PAGES;
+  const costUsd = images * IMAGE_PRICE_USD_ESTIMATE;
+  return { totalPages: total, images, costUsd,
+    label: `Estimated cost: ~$${costUsd.toFixed(2)} (${images} image${images === 1 ? '' : 's'})` };
+};
 
 export interface Superhero {
   id: string;
   universe: 'Marvel' | 'DC';
   boyName: string;
   girlName: string;
-  /** Safe costume description: colours/style, never exact logos. */
+  /** Costume description incl. the hero's original symbol. */
   costume: string;
   power: string;
 }
 
 export const SUPERHEROES: Superhero[] = [
-  { id: 'iron', universe: 'Marvel', boyName: 'Iron Man', girlName: 'Iron Girl', costume: 'a red and gold armoured suit with a plain clean chest, glowing palm lights and gold boots', power: 'armour flight and helping hands of light' },
-  { id: 'spider', universe: 'Marvel', boyName: 'Spider-Man', girlName: 'Spider Girl', costume: 'a red and blue suit with a plain clean chest and white eye lenses on the hood pushed back so the face is fully visible', power: 'climbing, swinging and super-quick rescue jumps' },
-  { id: 'captain', universe: 'Marvel', boyName: 'Captain Hero', girlName: 'Captain Marvel', costume: 'a blue, red and gold suit with a plain clean chest and a red sash belt', power: 'glowing energy flight and super strength' },
-  { id: 'thor', universe: 'Marvel', boyName: 'Thor', girlName: 'Thor Girl', costume: 'silver armour with a red cape and a plain clean chest plate', power: 'thunder-light flight and storm-clearing wind' },
-  { id: 'hulk', universe: 'Marvel', boyName: 'Hulk', girlName: 'Hulk Girl', costume: 'a purple and green strong-hero suit with a plain clean chest', power: 'super strength to lift and clear heavy things' },
-  { id: 'widow', universe: 'Marvel', boyName: 'Black Panther Hero', girlName: 'Black Widow', costume: 'a black suit with red belt details and a plain clean chest', power: 'super agility, climbing and clever gadgets' },
-  { id: 'witch', universe: 'Marvel', boyName: 'Scarlet Hero', girlName: 'Scarlet Witch', costume: 'a deep red coat suit with a plain clean chest and red glowing hands', power: 'red magic light that lifts and protects' },
-  { id: 'storm', universe: 'Marvel', boyName: 'Storm Hero', girlName: 'Storm', costume: 'a white and silver suit with a flowing cape and a plain clean chest', power: 'wind flight and rain-clearing weather power' },
-  { id: 'superman', universe: 'DC', boyName: 'Superman', girlName: 'Supergirl', costume: 'a blue suit with a red cape, red boots, gold belt and a plain clean chest', power: 'sky flight, super strength and gentle rescue hands' },
-  { id: 'batman', universe: 'DC', boyName: 'Batman', girlName: 'Batgirl', costume: 'a dark grey and black suit with a flowing cape, gold belt and a plain clean chest, cowl pushed back so the face is fully visible', power: 'gliding, climbing and clever rescue gadgets' },
-  { id: 'wonder', universe: 'DC', boyName: 'Wonder Hero', girlName: 'Wonder Woman', costume: 'a red, blue and gold suit with a plain clean chest, gold bracelets and a flowing skirt over leggings', power: 'super strength, leaping flight and a golden lasso of truth' },
-  { id: 'flash', universe: 'DC', boyName: 'The Flash', girlName: 'Flash Girl', costume: 'a bright red suit with gold boots and a plain clean chest', power: 'super speed to reach everyone in time' },
-  { id: 'aquaman', universe: 'DC', boyName: 'Aquaman', girlName: 'Aqua Girl', costume: 'a green and gold suit with a plain clean chest', power: 'swimming super fast and calming big waves' },
-  { id: 'lantern', universe: 'DC', boyName: 'Green Lantern', girlName: 'Lantern Girl', costume: 'a green and black suit with a plain clean chest and a glowing green ring', power: 'green light shapes that lift, carry and protect' },
-];
-
-export const POWER_PATHS: { id: PowerPath; label: string; hint: string }[] = [
-  { id: 'research', label: 'Research and create the suit', hint: 'Problem, thinking, books, experiments, suit ready.' },
-  { id: 'kind-heart', label: 'Kind heart, sleep and wake with power', hint: 'A good heart is rewarded with a superpower.' },
-  { id: 'forest-fruit', label: 'Forest glowing fruit', hint: 'Into the forest, eat the glowing fruit, power awakens.' },
+  { id: 'iron', universe: 'Marvel', boyName: 'Iron Man', girlName: 'Iron Girl', costume: 'a red and gold armoured suit with a glowing round light on the chest, glowing palm lights and gold boots', power: 'armour flight and helping hands of light' },
+  { id: 'spider', universe: 'Marvel', boyName: 'Spider-Man', girlName: 'Spider Girl', costume: 'a red and blue suit with a small spider symbol on the chest and white eye lenses on the hood pushed back so the face is fully visible', power: 'climbing, swinging and super-quick rescue jumps' },
+  { id: 'captain', universe: 'Marvel', boyName: 'Captain Hero', girlName: 'Captain Marvel', costume: 'a blue, red and gold suit with a gold star symbol on the chest and a red sash belt', power: 'glowing energy flight and super strength' },
+  { id: 'thor', universe: 'Marvel', boyName: 'Thor', girlName: 'Thor Girl', costume: 'silver armour with a red cape and round silver discs on the chest plate', power: 'thunder-light flight and storm-clearing wind' },
+  { id: 'hulk', universe: 'Marvel', boyName: 'Hulk', girlName: 'Hulk Girl', costume: 'a purple and green strong-hero suit with a bold fist symbol on the chest', power: 'super strength to lift and clear heavy things' },
+  { id: 'widow', universe: 'Marvel', boyName: 'Black Panther Hero', girlName: 'Black Widow', costume: 'a black suit with red belt details and a small red hourglass symbol on the chest', power: 'super agility, climbing and clever gadgets' },
+  { id: 'witch', universe: 'Marvel', boyName: 'Scarlet Hero', girlName: 'Scarlet Witch', costume: 'a deep red coat suit with a red crown-like headpiece and red glowing hands', power: 'red magic light that lifts and protects' },
+  { id: 'storm', universe: 'Marvel', boyName: 'Storm Hero', girlName: 'Storm', costume: 'a white and silver suit with a flowing cape and a small lightning-cloud symbol on the chest', power: 'wind flight and rain-clearing weather power' },
+  { id: 'superman', universe: 'DC', boyName: 'Superman', girlName: 'Supergirl', costume: 'a blue suit with a red cape, red boots, gold belt and a red-and-gold shield symbol on the chest', power: 'sky flight, super strength and gentle rescue hands' },
+  { id: 'batman', universe: 'DC', boyName: 'Batman', girlName: 'Batgirl', costume: 'a dark grey and black suit with a flowing cape, gold belt and a bat symbol on the chest, cowl pushed back so the face is fully visible', power: 'gliding, climbing and clever rescue gadgets' },
+  { id: 'wonder', universe: 'DC', boyName: 'Wonder Hero', girlName: 'Wonder Woman', costume: 'a red, blue and gold suit with a gold eagle symbol on the chest, gold bracelets and a flowing skirt over leggings', power: 'super strength, leaping flight and a golden lasso of truth' },
+  { id: 'flash', universe: 'DC', boyName: 'The Flash', girlName: 'Flash Girl', costume: 'a bright red suit with gold boots and a gold lightning-bolt symbol in a white circle on the chest', power: 'super speed to reach everyone in time' },
+  { id: 'aquaman', universe: 'DC', boyName: 'Aquaman', girlName: 'Aqua Girl', costume: 'a green and gold suit with a gold wave symbol on the chest', power: 'swimming super fast and calming big waves' },
+  { id: 'lantern', universe: 'DC', boyName: 'Green Lantern', girlName: 'Lantern Girl', costume: 'a green and black suit with a glowing green lantern symbol on the chest and a glowing green ring', power: 'green light shapes that lift, carry and protect' },
 ];
 
 export const heroDisplayName = (hero: Superhero, gender: HeroGender) =>
   gender === 'girl' ? hero.girlName : hero.boyName;
+
+/** One locked everyday outfit per book, repeated word-for-word in
+ * every chapter 1–5 image prompt so the dress can never change. */
+export const normalOutfit = (gender: HeroGender): string =>
+  gender === 'girl'
+    ? 'a teal t-shirt, navy-blue leggings and white sneakers, hair in one neat ponytail'
+    : 'a teal t-shirt, navy-blue shorts and white sneakers';
+
+export interface PowerOrigin {
+  id: string;
+  label: string;
+  hint: string;
+  /** Chapter 4 — the origin event (normal dress). */
+  beginHeading: string;
+  beginScene: string;
+  beginLocation: string;
+  begin: string;
+  /** Chapter 5 — learning / first try fails (normal dress). */
+  practiceHeading: string;
+  practiceScene: string;
+  practiceLocation: string;
+  practice: string;
+  /** Chapter 6 — how the suit is made/earned (first suit page). */
+  suitHow: string;
+}
+
+const O = (
+  id: string, label: string, hint: string,
+  beginHeading: string, beginScene: string, beginLocation: string, begin: string,
+  practiceHeading: string, practiceScene: string, practiceLocation: string, practice: string,
+  suitHow: string,
+): PowerOrigin => ({
+  id, label, hint, beginHeading, beginScene, beginLocation, begin,
+  practiceHeading, practiceScene, practiceLocation, practice, suitHow,
+});
+
+export const POWER_ORIGINS: Record<string, PowerOrigin[]> = {
+  iron: [
+    O('iron-research', 'Research and build the suit', 'Books, experiments, part by part — the armour is built, not given.',
+      'I Started Researching', 'at a study table at home with open science books, a notebook sketch of an armoured suit and small circuits, curious and focused', 'at home at the study table',
+      'From that day, I became a researcher. I borrowed science books from the library, asked my teacher a hundred questions, and filled a notebook with drawings of an armoured suit that could fly and lift. Every crossed-out mistake taught me something new.',
+      'My First Try Fails', 'in the same home workshop corner building one armoured glove on the table, small sparks of light, the glove flickering, determined expression', 'in the home workshop corner',
+      'First I built a little robot, then one armoured glove. When I tested it on a heavy box, the light flickered and the box thumped back down. My first real try had failed, so I opened my notebook and wrote down exactly what went wrong.',
+      'I fixed the wires, charged the chest light slowly, and built the armour piece by piece until every part worked together.'),
+    O('iron-escape', 'Build the suit to escape and help', 'Trapped by a fallen shed roof, build a way out — then help others.',
+      'Trapped, But Thinking', 'inside a small tool shed after rain, a fallen branch blocking the door, looking at tools and old machine parts, thinking hard', 'inside the tool shed',
+      'When the storm dropped a big branch across the shed door, I was stuck inside with only old tools and machine parts. I did not panic. I looked at every motor, battery and metal sheet and started drawing a plan to build my way out.',
+      'Building My Way Out', 'still inside the same tool shed, assembling a rough metal arm piece from shed parts, same clothes, working carefully', 'inside the same tool shed',
+      'My first metal arm was clumsy and its light kept going out, and the branch would not move at all. I sat down, breathed slowly, and rebuilt it stronger, remembering that people outside might be stuck too.',
+      'Bit by bit the shed-built armour grew into a real suit, and I rebuilt it properly at home until it was strong, safe and ready.'),
+    O('iron-upgrade', 'Upgrade the suit step by step', 'Start with a simple helping suit, improve it again and again.',
+      'My First Simple Suit', 'at home holding a simple cardboard-and-circuit helping suit design, notebook open, planning upgrades', 'at home',
+      'My first suit was only cardboard, wires and hope, but it was a beginning. I wrote a list of upgrades in my notebook: stronger gloves, jumping boots, then flying boots, each one to be earned by learning.',
+      'Upgrade, Test, Fail, Learn', 'in the home workshop testing jumping boots, landing safely on cushions, laughing after a wobbly test', 'in the home workshop',
+      'The jumping boots bounced me sideways into a pile of cushions, and everyone laughed, including me. A failed test is just a lesson wearing funny clothes, so I wrote it down and upgraded the boots again.',
+      'Upgrade by upgrade, test by test, the simple suit became shining red and gold armour with a glowing chest light.'),
+  ],
+  spider: [
+    O('spider-bite', 'A friendly spider bite', 'A tiny glowing spider bite gives climbing and quick rescue jumps.',
+      'The Tiny Spider', 'in a school science garden, a tiny friendly glowing spider on a leaf near the hand, amazed expression, everyday clothes', 'in the school science garden',
+      'On our science garden visit, a tiny spider with a soft golden glow landed on my hand and gave me the smallest, gentlest bite. It did not hurt at all. It only tingled, like my fingers had woken up.',
+      'Sticky Fingers', 'at home in the backyard trying to climb a low wall, fingers sticking, wobbling, same everyday clothes', 'in the backyard at home',
+      'The next day my fingers stuck to everything: my notebook, my cup, even the wall. When I tried to climb, I slid down into the grass. My first try had failed, and I had to learn control before speed.',
+      'I practised every day, then sewed a red and blue suit with a spider symbol so people would know help had arrived.'),
+    O('spider-science', 'Science experiment accident', 'A school science fair experiment gives spider powers.',
+      'The Science Fair Spark', 'at a school science fair table, a safe colourful experiment with spider-web patterns sparkling, surprised happy expression', 'at the school science fair',
+      'My science fair project was about how spider webs are stronger than they look. When my web-pattern light machine sparkled and hummed, a warm tingle ran through my hands, and suddenly I could feel every tiny vibration in the room.',
+      'Learning to Swing', 'in the school playground practising careful swings from a low bar with soft mats below, same everyday clothes', 'in the school playground',
+      'Swinging looked easy until I tried it. I spun, wobbled and landed on the soft mats with a thump. My first try had failed, so I practised slower and lower, the way real scientists and real heroes do.',
+      'When my climbing and swinging were safe and steady, I made my red and blue spider suit, ready for real rescues.'),
+    O('spider-rescue-first', 'Rescue first, power after', 'Save a kitten first — the power comes to a brave heart.',
+      'The Kitten on the Wall', 'helping a small kitten down from a garden wall, a friendly glowing spider watching from a leaf, kind brave expression', 'by the garden wall',
+      'I climbed the garden wall to rescue a crying kitten before I had any power at all, just because it needed help. A tiny glowing spider watched from a leaf, and as I carried the kitten down safely, my hands began to tingle.',
+      'Braver Every Day', 'in the backyard practising climbing and quick jumps over cushions, same everyday clothes, determined smile', 'in the backyard at home',
+      'The tingle became climbing power, but my first wall climb ended with me sliding into the grass. I laughed, got up, and practised again, because a rescue heart must also be a patient heart.',
+      'After weeks of practice I sewed my spider suit, so the next kitten, and the next person, would see help coming.'),
+  ],
+  captain: [
+    O('captain-chosen', 'A brave heart is chosen', 'Chosen for courage, then training and a star suit.',
+      'Chosen for Courage', 'standing bravely helping younger children cross a busy road with a crossing flag, a kind scientist watching kindly', 'at the school crossing',
+      'I was the smallest helper at the school crossing, but I never left my post, even in the rain. One day a kind scientist said that courage, not size, is what makes a captain, and offered to train me.',
+      'Training Every Morning', 'training in the school ground at sunrise, running and lifting small sandbags, same everyday clothes', 'in the school ground',
+      'Training was hard. My arms shook, my legs ached, and my first shield throw rolled away into the bushes. I wanted to quit, but I remembered the children at the crossing and ran one more round.',
+      'Month by month I grew stronger, and my trainers gave me the blue, red and gold star suit I had earned.'),
+    O('captain-star-light', 'Star light gives strength', 'A falling star light shares its energy with a kind child.',
+      'The Falling Star Light', 'on a rooftop at night watching a gentle golden star light float down, amazed expression, everyday clothes', 'on the rooftop at home',
+      'One clear night, a small golden star light floated down to our rooftop and hovered over my hands. It felt warm, like sunshine you can hold, and my whole body tingled with new strength.',
+      'Too Strong, Too Fast', 'in the backyard carefully lifting a heavy flower pot, wobbling, same everyday clothes', 'in the backyard at home',
+      'At first I was too strong for my own good. I lifted the big flower pot so fast that soil spilled everywhere. Power without control is just a mess, so I practised slow, gentle, careful movements.',
+      'When I could control the star strength, I made my star suit, so everyone would know the captain had come to help.'),
+    O('captain-training-camp', 'Hero training camp', 'Train with mentors, earn the shield and suit.',
+      'Hero Training Camp', 'arriving at a friendly hero training camp with a small bag, mentors welcoming, everyday clothes', 'at the hero training camp',
+      'The hero training camp accepted me because of my promise to help, not because I was strong. On the first day I could not even lift the practice shield properly, but the mentors only smiled and said, everyone starts somewhere.',
+      'The Shield Practice', 'at the same training camp practising shield throws at soft targets, same everyday clothes, determined', 'at the same training camp',
+      'My shield throws went everywhere except the target, and my first try in front of everyone failed completely. I took a breath, remembered why I came, and threw again, slower and steadier.',
+      'At the end of camp I earned my star suit and shield, not for being the strongest, but for never giving up.'),
+  ],
+  thor: [
+    O('thor-worthy', 'Worthy of the thunder hammer', 'A kind, humble heart can lift the thunder hammer.',
+      'The Hammer in the Stone', 'in a green field finding a silver thunder hammer resting in a stone, reaching carefully, everyday clothes', 'in the green field',
+      'After the storm, I found a silver hammer resting in a stone in the field, humming softly like distant thunder. Grown-ups had tried and failed to lift it. I only wanted to move it so the path would be safe.',
+      'Learning Humility', 'in the same field practising gentle hammer lifts and helping farmers move fallen branches, same everyday clothes', 'in the same green field',
+      'The hammer lifted for me, but its thunder was wild and my first swing only made a big gust of wind that blew hats everywhere. Power must be humble, so I practised small, careful, helpful movements.',
+      'When I could guide the thunder gently, the storm clouds gave me silver armour and a red cape, fit for a worthy helper.'),
+    O('thor-storm-gift', 'The storm gives thunder power', 'Help during a storm, receive thunder-light power.',
+      'Helping in the Storm', 'helping neighbours tie down garden things during a windy storm, kind brave expression, everyday clothes', 'in the neighbourhood lane',
+      'During the big storm I ran from house to house helping neighbours tie down their garden things. As I held a gate shut against the wind, soft thunder-light danced around my hands, warm and friendly.',
+      'Thunder Too Loud', 'in the backyard practising small thunder-light sparks over a bucket of water, same everyday clothes, concentrating', 'in the backyard at home',
+      'My first thunder spark was so loud that all the pigeons flew up at once. I apologised to the pigeons and practised tiny, quiet sparks, because thunder should protect people, not frighten them.',
+      'When my thunder was gentle and steady, I made my silver armour and red cape, ready to clear storms for others.'),
+    O('thor-sky-school', 'Sky school lessons', 'Learn thunder lessons from sky mentors.',
+      'Lessons in the Clouds', 'in a friendly sky school above soft clouds, mentors teaching thunder safety, everyday clothes', 'in the sky school',
+      'The sky mentors invited me to their school above the clouds because I had helped during the storm. My first lesson was not about thunder at all. It was about listening, patience, and never showing off.',
+      'The Wind Test', 'still in the sky school practising guiding a small friendly wind cloud, same everyday clothes', 'in the sky school',
+      'In the wind test, my little cloud spun in circles and rained on my own head. Everyone laughed kindly, and I laughed too. Then I tried again, calm and slow, and the cloud followed my hand.',
+      'I passed my lessons and earned silver armour and a red cape, a thunder helper the sky could trust.'),
+  ],
+  hulk: [
+    O('hulk-green-light', 'Green light accident', 'A safe green science light gives super strength.',
+      'The Green Light', 'visiting a science museum, a soft green light exhibit glowing around the hands, amazed expression, everyday clothes', 'in the science museum',
+      'At the science museum, I stood in front of the green light exhibit and my hands began to tingle and glow softly. The guide said the light only wakes up for visitors with a helping heart, and mine would not stop glowing.',
+      'Calm Is Strong', 'in the backyard practising calm breathing while lifting a heavy log slowly, same everyday clothes', 'in the backyard at home',
+      'My new strength was hard to control. When I got excited, I squeezed a football flat by mistake. I learned that calm breathing keeps the strength gentle, and gentle strength is the best kind.',
+      'When I could lift heavy things calmly and safely, I made my purple and green strong-hero suit.'),
+    O('hulk-help-lift', 'Strength to help lift', 'Helping lift heavy things grows real strength.',
+      'The Heavy Cart', 'helping push a stuck vegetable cart in the market lane, everyone pushing together, everyday clothes', 'in the market lane',
+      'When the vegetable cart got stuck in the mud, I pushed with everyone else and did not stop, even when my arms ached. That night my muscles tingled warmly, as if helping had planted strength inside me.',
+      'Stronger Every Week', 'in the backyard lifting sandbags carefully with good posture, same everyday clothes, proud smile', 'in the backyard at home',
+      'Week by week I practised lifting safely, but my first big sandbag lift failed and I sat down in the grass. I rested, drank water, and tried again with better steps, the way my coach taught me.',
+      'My strength grew steady and safe, so I made my strong-hero suit, ready to lift and clear anything blocking the way.'),
+    O('hulk-calm-heart', 'Calm heart, giant strength', 'Meditation and kindness unlock gentle giant strength.',
+      'The Quiet Garden', 'meditating in a quiet garden at sunrise, soft green light around the hands, peaceful expression', 'in the quiet garden',
+      'Grandfather taught me to sit quietly in the garden and breathe like the slow river. One sunrise, a soft green light gathered around my hands, and I felt a gentle giant strength waking inside me.',
+      'Gentle Giant Practice', 'in the same garden carefully moving big stones to make a path, same everyday clothes', 'in the same quiet garden',
+      'Moving the big garden stones, I dropped the first one with a thud and scared the butterflies. I apologised, breathed slowly, and lifted with calm hands. The stone rose as gently as a pillow.',
+      'Calm heart and giant strength together earned me my purple and green suit, made for helping, never for scaring.'),
+  ],
+  widow: [
+    O('widow-training', 'Spy training and gadgets', 'Train agility, climbing and clever rescue gadgets.',
+      'The Training Hall', 'in a friendly training hall learning balance on a low beam, mentor watching, everyday clothes', 'in the training hall',
+      'The training hall accepted me because I was quick, quiet and kind. My first lessons were balance, climbing and listening, and I fell off the low beam more times than I can count.',
+      'Gadget Practice', 'in the same training hall testing a soft rope gadget on practice targets, same everyday clothes', 'in the same training hall',
+      'My rope gadget tangled around my own shoe in front of everyone, and my face went red. Then I untangled it, studied the knot, and practised until the gadget worked perfectly every time.',
+      'When my agility and gadgets were ready, I earned the black suit with red details, made for clever rescues.'),
+    O('widow-climb', 'Climbing champion', 'Climbing skill grows into hero agility.',
+      'The Climbing Wall', 'climbing a colourful indoor climbing wall with safety harness, reaching for the top bell, everyday clothes', 'at the climbing wall',
+      'I loved the climbing wall because every hold was a small problem to solve. The day I finally rang the top bell, my hands and feet felt lighter than ever, as if climbing itself had given me a gift.',
+      'Quick and Careful', 'in the school playground practising quick careful jumps between soft mats, same everyday clothes', 'in the school playground',
+      'Quick is easy, but quick and careful is hard. My first fast jump landed me in a heap on the mats. I slowed down, planned each step, and soon I was moving like a cat, silent and safe.',
+      'With agility, climbing and gadgets mastered, I made my black and red suit, ready for any rescue.'),
+    O('widow-mentor', 'Learn from a mentor', 'A wise mentor teaches stealth, gadgets and courage.',
+      'My Mentor', 'learning map reading and gadget care from a kind mentor at a table, everyday clothes', 'at the mentor table',
+      'My mentor taught me that a hero notices everything: sounds, shadows, and who needs help first. I practised remembering whole rooms with one look, and my notebook filled with clever plans.',
+      'The Rescue Drill', 'in a practice rescue drill carrying a training dummy through an obstacle course, same everyday clothes', 'in the practice hall',
+      'In the rescue drill I rushed and dropped the training dummy twice. My mentor said, slow is smooth, and smooth is fast. I tried again calmly and finished the course perfectly.',
+      'My mentor presented me the black suit with red details, earned by patience, practice and a brave heart.'),
+  ],
+  witch: [
+    O('witch-red-magic', 'Red magic awakens', 'Kindness awakens gentle red magic light.',
+      'The Red Light', 'helping a lost puppy find its home at dusk, soft red magic light glowing around the hands, amazed', 'in the lane at dusk',
+      'I was helping a lost puppy find its home when soft red light began to glow around my hands. The puppy wagged its tail at the light, and I understood: my magic had woken up because I was helping.',
+      'Magic Must Be Gentle', 'in the backyard practising lifting a cushion with red magic light, same everyday clothes, concentrating', 'in the backyard at home',
+      'My first magic lift sent the cushion flying into the tree, and I had to climb up and fetch it. Magic must be gentle, so I practised with feathers first, then books, then cushions.',
+      'When my red magic was gentle and steady, I made my deep red coat suit and headpiece, ready to protect.'),
+    O('witch-spell-book', 'Learn from a spell book', 'Study a kind spell book, practise safe magic.',
+      'The Kind Spell Book', 'reading a glowing spell book in the library corner, red sparkles rising from the pages, everyday clothes', 'in the library corner',
+      'In the library corner I found a spell book that only opens for kind readers. Its first page said: magic is for helping, never for showing off. Red sparkles rose from the pages and danced around my fingers.',
+      'Practise, Practise', 'at home practising a light spell to brighten a dark corner, same everyday clothes', 'at home',
+      'My first light spell flickered and went out three times, and I felt like giving up. Then I remembered the book: patience is the first spell. On the fourth try, warm red light filled the corner.',
+      'Page by page I learned safe, kind magic, and made my scarlet suit to carry the light wherever it is needed.'),
+    O('witch-heart-light', 'Heart light magic', 'A loving heart turns feelings into protective light.',
+      'Feelings Into Light', 'comforting a crying friend in the park, warm red heart light glowing softly, everyday clothes', 'in the park',
+      'When my friend cried in the park, I held her hand and wished with all my heart that she would feel better. Warm red light glowed between our hands, and her tears slowed. My feelings could become light.',
+      'Shield Practice', 'in the backyard practising a soft red shield bubble around a plant, same everyday clothes', 'in the backyard at home',
+      'Making a shield bubble was harder. My first bubble popped like soap, and my second wobbled and shrank. I breathed, thought of everyone I love, and the third bubble stood strong and kind.',
+      'Heart light, shield and lift together earned me my scarlet suit, made to protect everyone I love.'),
+  ],
+  storm: [
+    O('storm-weather-gift', 'Weather gift awakens', 'Wind and rain listen to a kind heart.',
+      'The Wind Listens', 'in a garden during gentle wind, leaves swirling in a friendly circle around the hands, amazed, everyday clothes', 'in the garden',
+      'One windy afternoon, the leaves in our garden swirled in a perfect circle around my hands, as if the wind was listening to me. When I whispered, slow down, the wind softened. The weather had given me a gift.',
+      'Rain, Please Wait', 'in the same garden practising guiding a small rain cloud away from drying clothes, same everyday clothes', 'in the same garden',
+      'My first try at moving a rain cloud only made it rain on me, and I stood there dripping while everyone laughed. I laughed too, then tried again, politely, and the cloud drifted away.',
+      'When wind and rain listened kindly, I made my white and silver storm suit with its flowing cape.'),
+    O('storm-save-crops', 'Save the crops from storm', 'Help farmers, earn weather power.',
+      'Helping the Farmers', 'helping farmers cover young crops before a storm, dark clouds above, everyday clothes', 'in the farm field',
+      'When storm clouds gathered over the young crops, I ran to help the farmers cover the plants. As we worked, the wind around me grew calm and helpful, pushing the darkest clouds slowly away.',
+      'Guiding the Clouds', 'still in the farm field practising guiding clouds with raised hands, same everyday clothes', 'in the same farm field',
+      'Guiding clouds is like guiding sheep, slow and patient. My first cloud went the wrong way and rained on the scarecrow. I apologised to the scarecrow and practised until the clouds listened.',
+      'The farmers thanked me, and I made my storm suit, ready to clear dangerous weather wherever it threatens.'),
+    O('storm-sky-lessons', 'Sky weather lessons', 'Learn weather wisdom from sky mentors.',
+      'Weather School', 'in a sky weather school with cloud charts and friendly mentors, everyday clothes', 'in the sky weather school',
+      'The sky mentors invited me to weather school after I helped during the storm. I learned how clouds are born, why winds travel, and why weather power must always be used gently.',
+      'The Gentle Rain Test', 'in the sky school practising making gentle rain over a dry garden below, same everyday clothes', 'in the sky weather school',
+      'In my gentle rain test, I made a downpour instead of a drizzle and soaked the whole garden. I studied my charts, tried again softer, and made perfect gentle rain. The garden drank happily.',
+      'I graduated with my white and silver storm suit, a weather helper the sky could trust.'),
+  ],
+  superman: [
+    O('superman-sun', 'Born with powers, sun makes stronger', 'Powers from birth grow stronger in sunlight.',
+      'Stronger in the Sun', 'in a sunny garden lifting a heavy flower pot easily, sunlight glowing around the hands, amazed, everyday clothes', 'in the sunny garden',
+      'I was born different, with strength and speed hiding inside me. One sunny morning in the garden, I lifted the big flower pot like it was made of paper, and warm sunlight seemed to glow around my hands.',
+      'Learning Control', 'in the same sunny garden practising gentle landings after small hops, same everyday clothes', 'in the same sunny garden',
+      'Flying hops were wonderful and wobbly. My first landing squashed the tomato plants, and I apologised to every single one. I practised slow take-offs and soft landings until I could float like a feather.',
+      'When my powers were strong and controlled, my family helped me make the blue suit with red cape and shield symbol.'),
+    O('superman-kind-sunlight', 'Kind heart + sunlight', 'Kindness and sunlight wake the powers.',
+      'Sunshine and Kindness', 'helping an old neighbour carry bags in bright sunshine, soft golden light around the hands, everyday clothes', 'in the sunny lane',
+      'I was carrying bags for our old neighbour when the sunshine turned warm and golden around my hands. The bags suddenly felt light as pillows. Kindness plus sunlight had woken the powers sleeping inside me.',
+      'Gentle Strength', 'in the backyard practising catching falling cushions at super speed, same everyday clothes', 'in the backyard at home',
+      'Super speed made me clumsy at first. I caught the cushions but knocked over the chair, the plant and my own juice. I practised slow, careful, gentle movements until speed and kindness worked together.',
+      'Strong, fast and gentle at last, I made my blue suit with the red cape, ready to help everyone.'),
+    O('superman-spaceship', 'Spaceship baby grows up', 'Came in a small spaceship, powers grow with love.',
+      'The Story of My Arrival', 'at home listening to parents tell the story of a small spaceship, looking at a tiny star blanket, everyday clothes', 'at home',
+      'My parents told me I arrived as a baby in a small spaceship, wrapped in a star blanket, and they loved me from the first moment. As I grew, so did my strength, my speed, and my wish to help.',
+      'Powers Growing', 'in the backyard practising careful flying hops and gentle strength, same everyday clothes', 'in the backyard at home',
+      'My growing powers surprised me daily. I bent a spoon by accident and jumped onto the low roof without meaning to. With practice and patience, I learned to use every power gently and safely.',
+      'My family sewed my blue suit with red cape and shield from my star blanket colours, a hero suit full of love.'),
+  ],
+  batman: [
+    O('batman-training', 'Training + gadgets', 'No superpower — training, courage and gadgets.',
+      'Training Begins', 'training in a home gym corner, balance beam and climbing rope, mentor notes, everyday clothes', 'in the home training corner',
+      'I have no superpower, and that is my strength. I train every day: balance, climbing, running and thinking. My notebook is full of plans, because a prepared hero is a real hero.',
+      'Gadget Workshop', 'at a workbench building a soft grappling gadget and rescue tools, same everyday clothes, focused', 'at the workbench',
+      'My first grappling gadget tangled itself into a knot, and my smoke-free signal light only blinked sadly. I studied, rebuilt, and tested again, because gadgets, like heroes, improve with patience.',
+      'Training and gadgets ready, I made the dark suit with cape and bat symbol, so help could arrive silently and kindly.'),
+    O('batman-build-tools', 'Build suit and tools', 'Invent rescue tools, then the bat suit.',
+      'Inventor of Rescue Tools', 'at a desk sketching rescue tools, torch, rope launcher and first-aid kit, everyday clothes', 'at the study desk',
+      'I started with a question: what tools would have helped on the flooded road? I sketched a rope launcher, a bright signal torch and a floating rescue kit, then began building them one by one.',
+      'Test and Improve', 'in the backyard testing a rope launcher on a tree branch with safety mats, same everyday clothes', 'in the backyard at home',
+      'The rope launcher fired the rope straight into the neighbour garden, and I had to apologise and fetch it. I adjusted the aim, tested again, and soon it landed perfectly every time.',
+      'Tools tested and ready, I built my dark bat suit with cape and gold belt to carry them all.'),
+    O('batman-mentors', 'Learn from mentors', 'Mentors teach stealth, climbing and courage.',
+      'Lessons From Mentors', 'learning climbing and map skills from kind mentors in a training hall, everyday clothes', 'in the training hall',
+      'My mentors taught me stealth, climbing, first aid and, most importantly, courage with kindness. I practised moving silently and reading maps until the whole town was clear in my mind.',
+      'The Night Drill', 'in a practice night drill with a torch, finding hidden rescue markers, same everyday clothes', 'in the practice ground',
+      'In the night drill I missed two rescue markers and felt discouraged. My mentor said, heroes check twice. I walked the course again slowly and found every marker, glowing with pride.',
+      'My mentors presented me the bat suit and cape, earned by training, courage and a kind heart.'),
+  ],
+  wonder: [
+    O('wonder-amazon-training', 'Amazon training', 'Train strength, leaping and the golden lasso.',
+      'Island Training', 'training on a green island meadow with mentors, running and leaping practice, everyday clothes', 'on the island meadow',
+      'On the green island, the mentors trained me in strength, leaping and truth. I was not the strongest student, but I never skipped a lesson, even when my legs ached.',
+      'The Golden Lasso', 'still on the island meadow practising golden lasso throws at soft targets, same everyday clothes', 'on the same island meadow',
+      'My lasso throws tangled around a bush, a bench and once around my own ankle. I untangled, breathed, and practised until the golden rope flew exactly where I wished.',
+      'Training complete, I earned the red, blue and gold suit with bracelets and lasso, a warrior of kindness.'),
+    O('wonder-truth-heart', 'Truth heart power', 'A truthful heart unlocks strength and lasso light.',
+      'The Truth Light', 'telling the truth bravely at school and helping a friend, soft golden light around the hands, everyday clothes', 'at school',
+      'When I told the truth even though it was hard, warm golden light glowed around my hands. My teacher smiled and said a truthful heart is the strongest power of all, and mine had just woken up.',
+      'Strong and Gentle', 'in the backyard practising lifting heavy stones gently and lasso throws, same everyday clothes', 'in the backyard at home',
+      'My new strength cracked a garden stone by accident, and I felt terrible. I practised gentle hands every day, because true strength protects, it never breaks things carelessly.',
+      'Truth, strength and gentleness together earned me my wonder suit with gold bracelets and lasso.'),
+    O('wonder-gift', 'Gift of the goddesses', 'A kind gift of strength, flight and lasso.',
+      'The Golden Gift', 'in a temple garden receiving a glowing golden bracelet gift, amazed expression, everyday clothes', 'in the temple garden',
+      'In the temple garden, a glowing golden bracelet floated down to me, a gift for a kind and brave heart. When I wore it, strength and leaping power flowed through me like warm sunshine.',
+      'Learning to Leap', 'in the same temple garden practising careful leaps over soft grass, same everyday clothes', 'in the same temple garden',
+      'My first great leap landed me in the flower bed, and I apologised to the flowers. I practised smaller, steadier leaps until I could soar and land as softly as a bird.',
+      'Gift, practice and kindness together gave me my red, blue and gold wonder suit, ready to help.'),
+  ],
+  flash: [
+    O('flash-lightning', 'Lightning strike gives speed', 'A friendly lightning strike during a storm gives super speed.',
+      'The Lightning Strike', 'in the backyard during a storm, a friendly golden lightning bolt striking a metal rod nearby, sparks of speed light around the feet, everyday clothes, amazed', 'in the backyard during the storm',
+      'During the storm, I ran to bring in our drying clothes when a golden lightning bolt struck the metal rod beside me. Friendly sparks danced around my feet, and suddenly the raindrops looked slow, like they were falling through honey.',
+      'Too Fast to Control', 'in the same backyard practising stopping after short super-speed runs, same everyday clothes, wobbling', 'in the same backyard',
+      'Super speed was wonderful and terrifying. My first run ended with me sliding into the cushions we had piled up, laughing and dizzy. I practised short runs and safe stops until I could start and stop exactly where I wished.',
+      'When my speed was safe and controlled, I sewed the bright red suit with gold boots and lightning symbol, built for speed.'),
+    O('flash-lab', 'Lab experiment accident', 'A science lab accident with lightning chemicals gives speed.',
+      'The Lab Accident', 'in a school science lab, colourful safe chemicals sparkling as lightning flashes outside the window, speed light around the feet, everyday clothes', 'in the school science lab',
+      'In the science lab, I was helping tidy the shelves when lightning flashed outside and the colourful experiment bottles sparkled all at once. A warm tingle ran through my legs, and the ticking clock suddenly sounded very, very slow.',
+      'Speed Practice', 'in the school playground practising super-speed laps and safe stops, same everyday clothes', 'in the school playground',
+      'On the playground I ran so fast that my cap flew off and I could not stop at the line. I practised braking steps and turning carefully, because a fast hero must also be a safe hero.',
+      'With speed under control, I made my red lightning suit, so everyone would see help arriving in a flash.'),
+    O('flash-speed-force', 'The Speed Force chooses him', 'The Speed Force chooses a kind, quick heart.',
+      'Chosen by the Speed Force', 'on a running track at sunrise, golden speed light swirling kindly around the feet, amazed expression, everyday clothes', 'on the running track',
+      'I was practising running at sunrise, thinking about the people stuck across the flooded road, when golden light began swirling around my feet. A kind voice in the wind said the Speed Force chooses hearts that run to help.',
+      'Running to Help', 'on the same running track practising super-speed runs carrying a rescue bag, same everyday clothes', 'on the same running track',
+      'Carrying a rescue bag at super speed was harder than running alone. I dropped it twice and had to run back, slower and steadier. Soon I could carry, turn and stop without spilling anything.',
+      'The Speed Force light shaped my bright red suit with gold lightning symbol, ready for the fastest rescues.'),
+  ],
+  aquaman: [
+    O('aquaman-sea-born', 'Born of the sea', 'Sea-born powers grow: swimming, waves, sea friends.',
+      'The Sea Knows Me', 'at the seashore with feet in gentle waves, fish gathering kindly nearby, everyday clothes', 'at the seashore',
+      'I was born with the sea in my heart. At the shore, fish gathered near my feet and the waves felt like old friends. One morning I swam faster than the boats, laughing with surprise.',
+      'Calming the Waves', 'still at the seashore practising calming small waves with raised hands, same everyday clothes', 'at the same seashore',
+      'Calming waves is like calming an excited puppy, gentle and patient. My first try made a splash that soaked my own shirt. I breathed with the tide and tried again, and the waves settled.',
+      'When sea power and kindness worked together, I made my green and gold sea suit with wave symbol.'),
+    O('aquaman-rescue', 'Rescue at sea first', 'Save a swimmer first, sea power follows.',
+      'The Swimmer in Trouble', 'helping a swimmer at the beach with a float ring, lifeguard nearby, brave kind expression, everyday clothes', 'at the beach',
+      'Before I had any power, I threw the float ring to a swimmer in trouble and called the lifeguard, staying calm until help arrived. That evening, the sea sparkled around my feet as if it was saying thank you.',
+      'Swimming Stronger', 'in the shallow sea practising fast swimming and wave calming, same everyday clothes', 'in the shallow sea',
+      'My fast swimming splashed everywhere and my wave calming only made bigger splashes. I practised with the tide, slow and steady, until I could swim like a dolphin and calm the water.',
+      'Sea power earned by rescue and practice, I made my green and gold suit, guardian of the shore.'),
+    O('aquaman-pearl', 'The glowing pearl', 'A glowing sea pearl shares ocean power.',
+      'The Glowing Pearl', 'finding a glowing pearl in a shell at the seashore, soft sea light around the hands, everyday clothes', 'at the seashore',
+      'Inside a shell at the shore I found a pearl glowing with soft sea light. When I held it and wished to protect the coast, warm waves of power flowed through me, and I could hear the sea breathing.',
+      'Pearl Practice', 'at the same seashore practising swimming fast and guiding small waves, same everyday clothes', 'at the same seashore',
+      'The pearl power made me swim in circles at first, dizzy and laughing. I practised straight lines, gentle turns and calm waves until the sea and I moved together like friends.',
+      'With pearl power mastered, I made my green and gold sea suit, ready to calm any wave.'),
+  ],
+  lantern: [
+    O('lantern-ring', 'The ring chooses a brave heart', 'A glowing green ring chooses courage and kindness.',
+      'The Ring Chooses Me', 'in a park at dusk, a glowing green ring floating down to the hand, amazed expression, everyday clothes', 'in the park at dusk',
+      'At dusk in the park, a glowing green ring floated down from the sky and hovered over my hand. A kind voice said the ring chooses brave hearts that help others, and it had chosen me.',
+      'Light Shapes Practice', 'in the backyard practising making green light shapes, a small bridge of light, same everyday clothes', 'in the backyard at home',
+      'My first light bridge wobbled and faded halfway, and I stepped back safely onto the grass. I practised imagining clearly, because the ring shapes whatever a brave, calm mind can picture.',
+      'When my light shapes were strong and steady, the ring gave me the green and black lantern suit.'),
+    O('lantern-willpower', 'Willpower light', 'Never giving up turns willpower into green light.',
+      'Never Giving Up', 'practising a difficult puzzle at home, soft green light glowing around the hands, determined, everyday clothes', 'at home',
+      'I worked on the hardest puzzle for seven days without giving up. On the seventh evening, soft green light glowed around my hands. My willpower itself had become light, ready to shape and protect.',
+      'Shaping the Light', 'in the backyard practising green light shields and lifting shapes, same everyday clothes', 'in the backyard at home',
+      'Shaping light took practice. My shield bubble popped, my light hand dropped the cushion, and I laughed at both. Then I focused, believed, and the shapes held strong and kind.',
+      'Willpower, practice and kindness earned me the green lantern suit and ring, ready to protect.'),
+    O('lantern-star', 'Fallen star lantern', 'A fallen star lantern shares its green light.',
+      'The Fallen Lantern', 'finding a small glowing green lantern in a field at night, soft light around the hands, everyday clothes', 'in the field at night',
+      'In the field at night I found a small lantern glowing green, fallen from the stars. When I lifted it and wished to help, its light flowed into a ring on my finger and hummed happily.',
+      'Lantern Lessons', 'in the same field practising green light bridges and shields, same everyday clothes', 'in the same field',
+      'My light bridge faded when I doubted myself, and I learned the lantern lesson: believe, and the light believes with you. I pictured the bridge clearly and walked across glowing green light.',
+      'Lantern lessons learned, I earned the green and black suit, a light-bearer for everyone in trouble.'),
+  ],
+};
+
+export const heroPowerOrigins = (hero: Superhero): PowerOrigin[] =>
+  POWER_ORIGINS[hero.id] || [];
+
+/** Resolve a chosen/saved origin id for this hero; legacy generic
+ * ids (research/kind-heart/forest-fruit) fall back to the hero's
+ * first character-specific origin. */
+export const resolvePowerOrigin = (
+  hero: Superhero,
+  originId: string | undefined | null,
+): PowerOrigin => {
+  const origins = heroPowerOrigins(hero);
+  return origins.find((o) => o.id === originId) || origins[0];
+};
 
 export interface HeroChapter {
   heading: string;
   age: number;
   power: number; // percent
   suitStatus: string;
-  /** Photo placement that fits the picture on the page. */
+  /** Strict outfit state: normal dress ch.1–5, suit ch.6–10. */
+  outfit: 'normal' | 'suit';
+  location: string;
   placement: 'left' | 'right' | 'centre';
   scene: string;
   paragraphs: (name: string, heroName: string, gender: HeroGender) => [string, string, string];
@@ -62,182 +430,213 @@ const pron = (gender: HeroGender) =>
     ? { subj: 'she', obj: 'her', poss: 'her' }
     : { subj: 'he', obj: 'him', poss: 'his' };
 
-const pathChapters = (path: PowerPath): HeroChapter[] => {
-  if (path === 'kind-heart') {
-    return [
-      {
-        heading: 'A Kind Heart Sleeps', age: 9, power: 25, suitStatus: 'Power stirring', placement: 'centre',
-        scene: 'sleeping peacefully at home at night, soft golden light beginning to glow gently around the hands, kind dream light',
-        paragraphs: (name) => [
-          `That night I could not stop thinking about the people who were stuck. I am only ${name}, I told myself, but my heart would not let me forget them. Before sleeping, I shared my food, helped our neighbour carry her bags, and whispered a small prayer for everyone to be safe.`,
-          'I did not know that a kind heart can be heard. As I slept, a warm golden light came quietly into my room, soft as morning sunshine. It did not frighten me at all. In my dream, a gentle voice said that helping hands are the first superpower, and mine had already begun to glow.',
-          'When I opened my eyes, the light was still there, dancing around my fingers. My heart was beating fast, half with wonder and half with happiness. I looked at my glowing hands and smiled, because now I had a chance to go back and help for real.',
-        ],
-      },
-      {
-        heading: 'My First Try Fails', age: 10, power: 45, suitStatus: 'Power learning', placement: 'left',
-        scene: 'trying to use new glowing power to lift a fallen tree branch, light flickering, looking determined but struggling, safe and gentle',
-        paragraphs: (name) => [
-          'In the morning I ran to practise behind our house. I pointed my glowing hands at a fallen branch and pushed with all my strength. The light flickered, the branch wobbled, and then everything went dim again. My first try had failed, and my eyes filled with tears.',
-          `I sat down and took a slow breath, the way Amma taught me. ${name}, I said to myself, a power is like a bicycle. Nobody rides perfectly the first time. I remembered the people waiting for help, and that memory made my heart glow a little stronger.`,
-          'So I tried again, slower and kinder, not pushing but guiding the light. This time the branch rose gently into the air and settled safely to the side. I laughed out loud. My power was learning, and so was I, one small brave try at a time.',
-        ],
-      },
-    ];
-  }
-  if (path === 'forest-fruit') {
-    return [
-      {
-        heading: 'Into the Forest', age: 9, power: 25, suitStatus: 'Searching', placement: 'centre',
-        scene: 'walking carefully into a green forest path with a small torch, looking for a way to help, tall trees and soft sunlight',
-        paragraphs: (name) => [
-          'Grandmother used to tell me about the old forest behind our town, where a tree with glowing fruit grows only for children who come with a true wish to help. I packed my small torch, tied my shoes tight, and told myself, I am going to find a way, whatever it takes.',
-          'The forest was quiet and green, and every leaf seemed to be listening. I followed the sound of a small stream and the sparkle of fireflies, even when the path disappeared. My legs were tired, but each time I wanted to turn back, I remembered the people who were stuck.',
-          `At last, between two great trees, I saw it. A small tree stood in a circle of soft light, and its fruit glowed like tiny lamps. My heart thumped with wonder. ${name}, I whispered, this is it. This is the help I came searching for.`,
-        ],
-      },
-      {
-        heading: 'The Glowing Fruit', age: 10, power: 55, suitStatus: 'Power awakening', placement: 'left',
-        scene: 'holding a glowing golden fruit in both hands in the forest, warm light spreading gently, amazed happy expression',
-        paragraphs: (name) => [
-          'I picked one glowing fruit with both hands and said thank you to the tree, the way Grandmother taught me. It was warm and sweet, and as I ate it, a gentle light spread through me like sunshine after rain. My whole body tingled with new strength.',
-          'But when I tried to lift a big stone at once, the light flickered and the stone thumped back down. My first try had failed. I sat under the tree and breathed slowly, understanding that even a gift of power must be learned with patience.',
-          `Then I tried again, gently, guiding instead of forcing. The stone rose smoothly and I set it down safely. I laughed with joy. The forest had trusted me, and now I, ${name}, would use this power only to help and protect.`,
-        ],
-      },
-    ];
-  }
+const fullHeroArc = (hero: Superhero, originId?: string | null): HeroChapter[] => {
+  const origin = resolvePowerOrigin(hero, originId);
   return [
     {
-      heading: 'I Started Researching', age: 10, power: 30, suitStatus: 'Researching', placement: 'centre',
-      scene: 'in a library and at a study table with open books, notebook sketches of a hero suit, small experiments, curious and focused',
-      paragraphs: (name) => [
-        'From that day, I became a researcher. I borrowed books from the library, asked my teacher a hundred questions, and filled a notebook with drawings and ideas. Some pages were full of mistakes, and I crossed them out happily, because every mistake taught me something new.',
-        'I opened my old toy car to see how its motor worked, and I built tiny circuits that lit up like fireflies. My family laughed at my messy table, but they also brought me batteries, wires and hot milk. Slowly, piece by piece, my plan stopped being only a dream.',
-        `At night I would look at my notebook and whisper, one day this will be real. I did not know everything yet, and that was all right. ${name} the researcher was learning, and learning was my first true power, growing stronger every single day.`,
+      heading: 'My Voice', age: 9, power: 10, suitStatus: 'No suit yet', outfit: 'normal', location: 'at home', placement: 'left',
+      scene: 'standing at home in everyday clothes, smiling at the camera, school bag nearby, bright morning',
+      paragraphs: (name, heroName) => [
+        `My name is ${name}, and this is my story, in my own voice. I am not the strongest or the fastest, and there are many things I do not know yet. But I know one thing very well: when someone is in trouble, my heart cannot sit quietly.`,
+        'I love asking questions. Why does the rain flood our road? How do machines work? What makes a hero a real hero? Grown-ups sometimes smile at my questions, but I keep them all safe in my notebook, because questions are where every big change begins.',
+        `One day, I told myself, I will become like ${heroName}, not just in dress, but in courage. I did not know how, and I did not know when. I only knew that a small promise had started growing inside me, like a seed waiting for rain.`,
       ],
     },
     {
-      heading: 'My First Try Fails', age: 11, power: 50, suitStatus: 'Building parts', placement: 'left',
-      scene: 'in a small workshop building hero suit parts, arm piece and boots on the table, a small robot beside, sparks of light, determined expression',
+      heading: 'The Problem', age: 9, power: 10, suitStatus: 'No suit yet', outfit: 'normal', location: 'at the edge of the flooded road', placement: 'right',
+      scene: 'standing at the edge of a flooded road in everyday clothes, people stuck on the other side calling for help, heavy rain clouds, worried expression',
       paragraphs: (name) => [
-        'First I built a little robot, and it rolled across the floor beeping proudly. Then I started on the suit itself, part by part: boots that could jump, gloves that could lift, and a chest plate with a power core inside. Every part took many tries, and many evenings.',
-        'One evening I tested the gloves on a heavy box. The light flickered, the box wobbled, and then it thumped back down. My first real try had failed, and I cried a little. But then I wiped my eyes, opened my notebook, and wrote down exactly what went wrong.',
-        `That failure became my best teacher. I fixed the wires, charged the core slowly, and tried again the next day. This time the box rose gently and stayed. I cheered so loudly that everyone came running. ${name} was not giving up, not ever.`,
+        'Then the big rain came. By morning, our whole road was under brown, rushing water, and the little bridge was covered completely. People were stuck on the other side, holding their bags and children, calling out for help. Even I could not cross.',
+        'I stood at the edge of the water with my shoes getting wet, and my heart felt heavy. An old grandfather was shivering. A small girl was crying. Everyone was looking around, hoping somebody strong would come, but nobody came.',
+        `That was the moment everything changed for me. I am only ${name}, I thought, but waiting is also a choice, and it was not helping anyone. The problem was standing right in front of me, and somehow, I had to find a way to solve it.`,
+      ],
+    },
+    {
+      heading: 'The Question', age: 9, power: 15, suitStatus: 'Thinking', outfit: 'normal', location: 'at home by the window', placement: 'centre',
+      scene: 'sitting by a window at home thinking deeply with a notebook, rain outside, writing a rescue plan, thoughtful expression, everyday clothes',
+      paragraphs: (name) => [
+        'All day, one question kept turning in my mind: how can I solve this? I wrote it on the first page of a fresh notebook and underlined it three times. Under it, I wrote everything I knew, and everything I still needed to learn.',
+        'I thought about boats, ropes, bridges and flying. I thought about strength, and about kindness, and about how heroes in stories always begin as ordinary people who refuse to give up. Slowly, my scribbles began to look like a real plan.',
+        `That night I made a promise to myself. ${name}, I said, you will not only wish for a hero. You will learn, you will practise, and you will become the help that others are waiting for. Then I slept with the notebook under my pillow.`,
+      ],
+    },
+    {
+      heading: origin.beginHeading, age: 10, power: 35, suitStatus: 'Power begins', outfit: 'normal', location: origin.beginLocation, placement: 'centre',
+      scene: origin.beginScene,
+      paragraphs: (name) => [
+        origin.begin,
+        'I was still wearing my everyday clothes, and I had no suit and no hero name yet. Whatever was beginning, it was beginning inside an ordinary child who had made a promise. I held on to that promise with both hands.',
+        `That night I wrote everything in my notebook, every small detail, so I would never forget. ${name}, I whispered, this is only the beginning. Now I must learn, practise, and earn the right to help.`,
+      ],
+    },
+    {
+      heading: origin.practiceHeading, age: 11, power: 60, suitStatus: 'Learning', outfit: 'normal', location: origin.practiceLocation, placement: 'left',
+      scene: origin.practiceScene,
+      paragraphs: (name) => [
+        origin.practice,
+        'Every day I practised in my same everyday clothes, because the suit did not exist yet and I had not earned it. Some days were wonderful, some days were full of mistakes, and every single day taught me something.',
+        `Slowly, my power grew steadier and my heart grew calmer. ${name} the learner was becoming ${name} the helper, one brave, patient try at a time, and I knew the suit would come when I was truly ready.`,
+      ],
+    },
+    {
+      heading: 'The Suit Is Ready', age: 12, power: 100, suitStatus: 'Suit ready', outfit: 'suit', location: 'at home', placement: 'right',
+      scene: `wearing the complete hero suit for the very first time at home, standing proudly in golden window light, amazed happy expression`,
+      paragraphs: (name, heroName) => [
+        `And then, one bright morning, it was ready. ${origin.suitHow} For the very first time, I wore the complete suit, and it fit like it had been waiting for me all along.`,
+        'I watched the power level rise in my heart: ten percent, fifty percent, and then, with a soft happy hum, one hundred percent. My hands were shaking, not with fear, but with joy. All that learning had led to this one shining moment.',
+        `I looked in the mirror and smiled. I was still ${name}, the same child with the same questions. But now, wearing this suit for the first time, I was truly ${heroName}, ready to answer when people called for help.`,
+      ],
+    },
+    {
+      heading: 'My First Test', age: 12, power: 100, suitStatus: 'Suit on', outfit: 'suit', location: 'in the neighbourhood', placement: 'centre',
+      scene: 'wearing the complete hero suit, helping neighbours with a small rescue, lifting a fallen branch off the path, brave kind expression',
+      paragraphs: (name) => [
+        'My first test in the suit was small, and that was perfect. A fallen branch blocked our lane, and neighbours were stuck on both sides. I took a breath, remembered all my practice, and lifted the branch gently out of the way.',
+        'People clapped, and I felt shy and proud at the same time. The suit felt right, not because it looked grand, but because every part of it had been earned by learning, failing, and trying again.',
+        `Walking home in my suit, I whispered, thank you, suit, for waiting until I was ready. ${name} had passed the first test. Now I only had to be ready for the day the real trouble returned.`,
+      ],
+    },
+    {
+      heading: 'The Trouble Returns', age: 13, power: 100, suitStatus: 'Suit on', outfit: 'suit', location: 'at the flooded road', placement: 'left',
+      scene: 'wearing the complete hero suit, arriving at a flooded road where people are stuck, ready to rescue, brave and kind expression',
+      paragraphs: (_name, _heroName, gender) => {
+        const p = pron(gender);
+        return [
+          'The rain came again, just like that first day, and the road flooded once more. But this time, when people looked around for help, they saw a small hero arriving through the rain in a shining suit. This time, help had come, and help was me.',
+          'I remembered standing helpless at this same water when I was nine, in my everyday clothes, with only a promise. Now my suit hummed with power, and my heart was calm. I called out so everyone could hear: do not be afraid, hold on tight, I am coming for each and every one of you.',
+          `One by one, I began carrying people across the rushing water, children first, then the grandfather, then everyone else. ${p.subj === 'she' ? 'She' : 'He'} worked carefully, never rushing, never letting go. In my mind I kept saying, this is why I learned, this is why I never gave up.`,
+        ];
+      },
+    },
+    {
+      heading: 'Everyone Safe', age: 13, power: 100, suitStatus: 'Rescue done', outfit: 'suit', location: 'at the flooded road at sunset', placement: 'centre',
+      scene: 'wearing the complete hero suit at sunset with happy rescued people waving behind, town safe, warm golden light',
+      paragraphs: (name, heroName) => [
+        'By evening, the water had gone down and everyone was safe. People were hugging, laughing and drying their clothes in the last sunshine. The small girl who once cried at the bridge now waved at me with the biggest smile in the world.',
+        'They called me a hero, and I felt shy and proud at the same time. But I knew the truth of my story. My power did not begin with a suit. It began with a problem, a question, and a promise made by an ordinary child.',
+        `So if you ever stand in front of a big problem, remember ${name}. Ask your questions. Learn with all your heart. Help with kind hands. One day, just like ${heroName}, you may become the answer somebody is waiting for.`,
+      ],
+    },
+    {
+      heading: 'A New Beginning', age: 13, power: 100, suitStatus: 'Hero at heart', outfit: 'suit', location: 'above the town at sunrise', placement: 'centre',
+      scene: 'wearing the complete hero suit, flying gently above the town at sunrise, waving, happy people below, hopeful new day',
+      paragraphs: (name, heroName) => [
+        'The next morning, the sun rose over our town and everything sparkled. The road was dry, the bridge was safe, and children were laughing on their way to school. I flew slowly above them in my suit, waving, with my heart full of quiet happiness.',
+        'People asked me what my secret was, and I told them the truth. There is no secret. Ask questions, learn every day, help with kind hands, and never, ever give up on the people who need you.',
+        `I am ${name}, and I will keep watching over my town, just like ${heroName}. And whenever a new problem comes, I will be ready, because a real hero is not just strong. A real hero has a kind heart.`,
       ],
     },
   ];
 };
 
-export const heroChapters = (path: PowerPath): HeroChapter[] => [
-  {
-    heading: 'My Voice', age: 9, power: 10, suitStatus: 'No suit yet', placement: 'left',
-    scene: 'standing at home in everyday clothes, smiling at the camera, school bag nearby, bright morning',
-    paragraphs: (name, heroName) => [
-      `My name is ${name}, and this is my story, in my own voice. I am not the strongest or the fastest, and there are many things I do not know yet. But I know one thing very well: when someone is in trouble, my heart cannot sit quietly.`,
-      'I love asking questions. Why does the rain flood our road? How do machines work? What makes a hero a real hero? Grown-ups sometimes smile at my questions, but I keep them all safe in my notebook, because questions are where every big change begins.',
-      `One day, I told myself, I will become like ${heroName}, not just in dress, but in courage. I did not know how, and I did not know when. I only knew that a small promise had started growing inside me, like a seed waiting for rain.`,
-    ],
-  },
-  {
-    heading: 'The Problem', age: 9, power: 10, suitStatus: 'No suit yet', placement: 'right',
-    scene: 'standing at the edge of a flooded road in everyday clothes, people stuck on the other side calling for help, heavy rain clouds, worried expression',
-    paragraphs: (name) => [
-      'Then the big rain came. By morning, our whole road was under brown, rushing water, and the little bridge was covered completely. People were stuck on the other side, holding their bags and children, calling out for help. Even I could not cross.',
-      'I stood at the edge of the water with my shoes getting wet, and my heart felt heavy. An old grandfather was shivering. A small girl was crying. Everyone was looking around, hoping somebody strong would come, but nobody came.',
-      `That was the moment everything changed for me. I am only ${name}, I thought, but waiting is also a choice, and it was not helping anyone. The problem was standing right in front of me, and somehow, I had to find a way to solve it.`,
-    ],
-  },
-  {
-    heading: 'The Question', age: 9, power: 15, suitStatus: 'Thinking', placement: 'centre',
-    scene: 'sitting by a window thinking deeply with a notebook, rain outside, writing a rescue plan, thoughtful expression',
-    paragraphs: (name) => [
-      'All day, one question kept turning in my mind: how can I solve this? I wrote it on the first page of a fresh notebook and underlined it three times. Under it, I wrote everything I knew, and everything I still needed to learn.',
-      'I thought about boats, ropes, bridges and flying. I thought about strength, and about kindness, and about how heroes in stories always begin as ordinary people who refuse to give up. Slowly, my scribbles began to look like a real plan.',
-      `That night I made a promise to myself. ${name}, I said, you will not only wish for a hero. You will learn, you will practise, and you will become the help that others are waiting for. Then I slept with the notebook under my pillow.`,
-    ],
-  },
-  ...pathChapters(path),
-  {
-    heading: 'The Breakthrough', age: 12, power: 80, suitStatus: 'Almost ready', placement: 'centre',
-    scene: 'workshop moment of breakthrough, suit parts glowing and fitting together in golden light, amazed happy expression, plain chest with no logo',
-    paragraphs: (name) => [
-      'Then came the evening I will never forget. After so many tries, so many mistakes and so many small victories, every part finally worked together. The gloves lifted, the boots jumped, and the power core glowed steady and strong, like a small friendly sun.',
-      'I stood in the middle of my workshop with my mouth open. The suit was not a drawing any more, and it was not only a dream. It was real, and it had grown from my own questions, my own learning and my own never-giving-up heart.',
-      `I laughed and cried at the same time, the way you do when something impossible becomes possible. ${name}, I whispered, you did it. Now only one thing remained: to make the suit completely ready, and to wait for the day people would need me.`,
-    ],
-  },
-  {
-    heading: 'The Suit Is Ready', age: 13, power: 100, suitStatus: 'Suit ready', placement: 'right',
-    scene: 'standing beside a complete hero suit on a stand in a workshop, suit pieces glowing with golden light, reaching out happily, suit ready to wear, plain chest with no logo',
-    paragraphs: (name, heroName) => [
-      'And then, one bright morning, it was ready. The suit stood complete before me, every part in its place, shining in the light from the window. I walked around it slowly, hardly believing that my notebook dreams had become real.',
-      'I watched the power level rise as the core charged: ten percent, fifty percent, and then, with a soft happy hum, one hundred percent. My hands were shaking, not with fear, but with joy. All those years of learning had led to this one shining moment.',
-      `I placed my palm gently on the plain chest of the suit and whispered, thank you for waiting for me. I was still ${name}, the same child with the same questions. But now, like ${heroName}, I was ready to answer when people called for help.`,
-    ],
-  },
-  {
-    heading: 'The Trouble Returns', age: 13, power: 100, suitStatus: 'Suit on', placement: 'left',
-    scene: 'wearing the complete hero suit, arriving at a flooded road where people are stuck, ready to rescue, brave and kind expression, plain chest with no logo',
-    paragraphs: (_name, _heroName, gender) => {
-      const p = pron(gender);
-      return [
-        'The rain came again, just like that first day, and the road flooded once more. But this time, when people looked around for help, they saw a small hero arriving through the rain. This time, help had come, and help was me.',
-        `I remembered standing helpless at this same water when I was nine. Now my suit hummed with power, and my heart was calm. I called out so everyone could hear: do not be afraid, hold on tight, I am coming for each and every one of you.`,
-        `One by one, I carried people across the rushing water, children first, then the grandfather, then everyone else. ${p.subj === 'she' ? 'She' : 'He'} worked carefully, never rushing, never letting go. In my mind I kept saying, this is why I learned, this is why I never gave up.`,
-      ];
-    },
-  },
-  {
-    heading: 'Everyone Safe', age: 13, power: 100, suitStatus: 'Rescue done', placement: 'centre',
-    scene: 'hero suit portrait at sunset with happy rescued people waving behind, city safe, warm golden light, plain chest with no logo',
-    paragraphs: (name, heroName) => [
-      'By evening, the water had gone down and everyone was safe. People were hugging, laughing and drying their clothes in the last sunshine. The small girl who once cried at the bridge now waved at me with the biggest smile in the world.',
-      'They called me a hero, and I felt shy and proud at the same time. But I knew the truth of my story. My power did not begin with a suit. It began with a problem, a question, and a promise made by an ordinary child.',
-      `So if you ever stand in front of a big problem, remember ${name}. Ask your questions. Learn with all your heart. Help with kind hands. One day, just like ${heroName}, you may become the answer somebody is waiting for. The end, and also, the beginning.`,
-    ],
-  },
-  {
-    heading: 'A New Beginning', age: 13, power: 100, suitStatus: 'Hero at heart', placement: 'centre',
-    scene: 'hero suit portrait flying gently above the town at sunrise, waving, happy people below, hopeful new day, plain chest with no logo',
-    paragraphs: (name, heroName) => [
-      'The next morning, the sun rose over our town and everything sparkled. The road was dry, the bridge was safe, and children were laughing on their way to school. I flew slowly above them, waving, with my heart full of quiet happiness.',
-      'People asked me what my secret was, and I told them the truth. There is no secret. Ask questions, learn every day, help with kind hands, and never, ever give up on the people who need you.',
-      `I am ${name}, and I will keep watching over my town, just like ${heroName}. And whenever a new problem comes, I will be ready, because a real hero is not just strong. A real hero has a kind heart.`,
-    ],
-  },
-];
+/** Chapter picks from the 10-chapter arc for each story size.
+ * Outfit state scales proportionally: normal dress first ~half,
+ * suit created just past halfway, same suit after. 10 chapters is
+ * exactly ch.1-5 normal, ch.6 suit-ready, ch.7-10 suit. */
+const ARC_PICKS: Record<number, number[]> = {
+  3: [1, 5, 8],          // problem -> suit ready -> everyone safe
+  4: [1, 3, 5, 8],       // problem -> origin -> suit -> safe
+  5: [0, 1, 3, 5, 8],
+  6: [0, 1, 3, 5, 7, 8],
+  8: [0, 1, 3, 4, 5, 7, 8, 9],
+  10: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+};
 
-export const heroBookTitle = (name: string, heroName: string) =>
-  `${name.trim() || 'Little Hero'} the ${heroName}`;
+/** Story chapters for the selected total book pages (default 14 =
+ * 10 chapters, unchanged). 6-page book = 2 chapters: problem in
+ * normal dress, then suit-ready + rescue combined. */
+export const heroChapters = (
+  hero: Superhero,
+  originId?: string | null,
+  totalPages: number = DEFAULT_BOOK_PAGES,
+): HeroChapter[] => {
+  const arc = fullHeroArc(hero, originId);
+  const count = storyChapterCount(totalPages);
+  if (count === 2) {
+    const suit = arc[5];
+    const safe = arc[8];
+    return [
+      arc[1],
+      {
+        ...suit,
+        heading: 'The Suit Is Ready — Everyone Safe',
+        suitStatus: 'Suit ready — rescue done',
+        location: safe.location,
+        scene: 'wearing the complete hero suit for the very first time, happy rescued people waving behind at sunset, town safe, warm golden light',
+        paragraphs: (name, heroName, gender) => [
+          suit.paragraphs(name, heroName, gender)[0],
+          safe.paragraphs(name, heroName, gender)[0],
+          safe.paragraphs(name, heroName, gender)[2],
+        ],
+      },
+    ];
+  }
+  return (ARC_PICKS[count] || ARC_PICKS[10]).map((i) => arc[i]);
+};
+
+/** Strip a leading "The" so titles never read "Ram the The Flash". */
+export const heroNameWithoutThe = (heroName: string): string =>
+  heroName.trim().replace(/^the\s+/i, '');
+
+/** Cover second line, e.g. "The Flash", "The Iron Girl". */
+export const heroTitleLine = (heroName: string): string =>
+  `The ${heroNameWithoutThe(heroName)}`;
+
+const dedupeRepeatedWords = (text: string): string =>
+  text.split(/\s+/).filter((w, i, arr) => i === 0 || w.toLowerCase() !== arr[i - 1].toLowerCase()).join(' ');
+
+/** "<Name> the <Hero>" exactly once — never "Ram the the Flash". */
+export const heroBookTitle = (name: string, heroName: string): string =>
+  dedupeRepeatedWords(`${name.trim() || 'Little Hero'} the ${heroNameWithoutThe(heroName)}`);
 
 export const heroBookFileName = (name: string) =>
   `${name.trim() || 'Little Hero'} story book.pdf`;
+
+const CONTINUITY =
+  'STRICT CONTINUITY: same child, same face, same hair as the reference photo on every page. ' +
+  'The picture must show exactly the moment described, nothing before or after it. ' +
+  'The dress must never change while travelling, walking to a place, arriving, or entering/leaving any place (forest, home, school): ' +
+  'the dress before entering and after entering is identical. Location may change gradually along a journey; the dress must not. ' +
+  'Time of day and weather stay consistent within the scene.';
 
 export const heroStagePrompt = (
   hero: Superhero,
   chapter: HeroChapter,
   gender: HeroGender,
   index: number,
+  totalChapters: number = 10,
 ): string => {
   const heroName = heroDisplayName(hero, gender);
-  const wearing = index >= 7;
-  const suitReady = index === 6;
-  const dress = wearing
-    ? `wearing ${hero.costume}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}, plain clean chest with absolutely no logo, no emblem, no letter, no symbol`
-    : suitReady
-      ? `in everyday clothes beside the finished suit (${hero.costume}) standing ready on a stand, plain clean chest with absolutely no logo, no emblem, no letter, no symbol`
-      : 'in everyday modest clothes';
+  const dress = chapter.outfit === 'suit'
+    ? `wearing the exact same superhero suit as every suit page: ${hero.costume}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. ` +
+      (chapter.suitStatus.startsWith('Suit ready')
+        ? 'This chapter is the FIRST time the suit is worn; it has just become ready.'
+        : 'The suit is already earned and must look identical to the previous suit page — same colours, same design, same symbol, never missing.')
+    : `wearing normal everyday clothes only: ${normalOutfit(gender)} — the exact same outfit, word for word, as every normal-dress page. ` +
+      'NO superhero suit, NO cape, NO mask, NO emblem, NO hero symbol anywhere: the suit does not exist yet in this chapter.';
   return [
-    `Colourful cartoon storybook illustration, page ${index + 1}: the same child from the reference photo, age about ${chapter.age}, face clearly recognisable and fully visible, ${dress}.`,
-    `Scene: ${chapter.scene}. Character in the centre of the frame, fully visible, big colourful scene filling the whole picture, clear open sky in the top quarter of the picture with nothing in it.`,
-    `This is a ${heroName}-inspired original costume in matching colours only. No watermark, no text, no letters, no logos anywhere in the image. Decent, modest, child-safe, warm storybook light.`,
+    `Colourful cartoon storybook illustration, chapter ${index + 1} of ${totalChapters}: the same child from the reference photo, age about ${chapter.age}, face clearly recognisable and fully visible, ${dress}`,
+    `Scene (${chapter.location}): ${chapter.scene}. Character in the centre of the frame, fully visible, big colourful scene filling the whole picture, clear open sky in the top quarter of the picture with nothing in it.`,
+    CONTINUITY,
+    `This is a ${heroName} storybook. No watermark, no text, no letters, no speech bubbles, no random boxes or banners inside the illustration. Decent, modest, child-safe, warm storybook light.`,
   ].join(' ');
 };
 
-/** Safe retry prompt if a provider blocks the hero name/costume. */
-export const heroSafePrompt = (chapter: HeroChapter, gender: HeroGender): string =>
-  `Colourful cartoon storybook illustration of the same ${gender === 'girl' ? 'girl' : 'boy'} from the reference photo, age about ${chapter.age}, face fully visible, modest original colourful hero costume with a plain clean chest, no logo, no emblem, no letter. Scene: ${chapter.scene}. Character centred and fully visible, big colourful scene filling the picture, clear open sky in the top quarter, no watermark, no text, child-safe warm light.`;
+/** Safe retry prompt if a provider blocks the hero name/costume.
+ * MUST keep the chapter outfit state — never dress a normal-dress
+ * chapter in the suit. */
+export const heroSafePrompt = (
+  hero: Superhero,
+  chapter: HeroChapter,
+  gender: HeroGender,
+  index: number,
+  totalChapters: number = 10,
+): string => {
+  const dress = chapter.outfit === 'suit'
+    ? `wearing the exact same modest colourful hero suit as every suit page: ${hero.costume}`
+    : `wearing normal everyday clothes only: ${normalOutfit(gender)}. NO superhero suit, NO cape, NO mask, NO emblem — the suit does not exist yet in this chapter`;
+  return `Colourful cartoon storybook illustration, chapter ${index + 1} of ${totalChapters}, of the same ${gender === 'girl' ? 'girl' : 'boy'} from the reference photo, age about ${chapter.age}, face fully visible, ${dress}. Scene (${chapter.location}): ${chapter.scene}. Character centred and fully visible, big colourful scene filling the picture, clear open sky in the top quarter. ${CONTINUITY} No watermark, no text, no speech bubbles, child-safe warm light.`;
+};
 
 /** Infer boy/girl from the picture description text, if it says so. */
 export function inferGenderFromText(text: string): HeroGender | null {
