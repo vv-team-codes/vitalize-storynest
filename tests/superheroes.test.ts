@@ -258,6 +258,24 @@ describe('superhero storybook', () => {
     expect(hero).toContain('type your own idea');
   });
 
+  it('website UI text is English only; name example follows detected boy/girl', () => {
+    // User, 16 Dec 2026: "Full website full English-la dhaan irukanum"
+    // — no Tamil/Tanglish anywhere in the UI.
+    const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
+    const dream = readFileSync('src/pages/DreamJobStoryBookPage.tsx', 'utf8');
+    const film = readFileSync('src/components/film/FilmStudioPanel.tsx', 'utf8');
+    expect(hero).not.toContain('eppadi venumo');
+    expect(hero).toContain('Or type your own idea, exactly how you imagine it…');
+    expect(film).toContain('<option value="ta">Tamil</option>');
+    expect(film).not.toMatch(/[஀-௿]/);
+    // Helper line grammar + 1-chapter special case.
+    expect(hero).toContain('one of the ${heroName} options will be picked');
+    expect(hero).toContain('One story page: the suit is ready and everyone is safe.');
+    // Child name example: girl -> Diya, boy -> Ram, both flows.
+    expect(hero).toContain("placeholder={gender === 'girl' ? 'e.g. Diya' : 'e.g. Ram'}");
+    expect(dream).toContain("placeholder={gender === 'girl' ? 'e.g. Diya' : 'e.g. Ram'}");
+  });
+
   it('filename and gender inference', () => {
     expect(heroBookFileName('Diya')).toBe('Diya story book.pdf');
     expect(inferGenderFromText('a young girl smiling')).toBe('girl');

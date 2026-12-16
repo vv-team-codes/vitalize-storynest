@@ -533,7 +533,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
               style={{ flex: '1 1 260px' }}
               value={customIdea}
               maxLength={CUSTOM_IDEA_MAX}
-              placeholder="Or type your own idea — eppadi venumo apdiye…"
+              placeholder="Or type your own idea, exactly how you imagine it…"
               aria-label="Your own power idea"
               aria-invalid={powerPath === CUSTOM_POWER_ID && !sanitizeCustomPowerIdea(customIdea)}
               onChange={(e) => { setCustomIdea(e.target.value); setPowerPath(CUSTOM_POWER_ID); setResolvedPowerPath(''); setPickedOriginLabel(''); }}
@@ -546,11 +546,13 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
                 ? `Your idea will drive the story: “${sanitizeCustomPowerIdea(customIdea)}”`
                 : 'Type your own kind, safe power idea in the box above.')
               : powerPath === RANDOM_POWER_ID
-                ? (pickedOriginLabel ? `Random idea picked: ${pickedOriginLabel}` : `Random idea — one ${heroName} option will be picked when you generate.`)
+                ? (pickedOriginLabel ? `Random idea picked: ${pickedOriginLabel}` : `Random idea — one of the ${heroName} options will be picked when you generate.`)
                 : selectedOrigin
                   ? selectedOrigin.hint
                   : `Options are only for ${heroName} — pick one, Random idea, or type your own.`}
-            {' '}Normal dress first, suit first appears in chapter {chapters.findIndex((c) => c.outfit === 'suit') + 1} of {storyPages}.
+            {' '}{storyPages === 1
+              ? 'One story page: the suit is ready and everyone is safe.'
+              : `Normal dress first, suit first appears in chapter ${chapters.findIndex((c) => c.outfit === 'suit') + 1} of ${storyPages}.`}
           </span>
         </div>
 
@@ -567,7 +569,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
               className="input"
               value={childName}
               maxLength={30}
-              placeholder="e.g. Diya"
+              placeholder={gender === 'girl' ? 'e.g. Diya' : 'e.g. Ram'}
               onChange={(e) => setChildName(e.target.value)}
             />
           </div>

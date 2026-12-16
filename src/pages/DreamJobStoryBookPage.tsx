@@ -414,7 +414,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
               className="input"
               value={childName}
               maxLength={30}
-              placeholder="e.g. Rithvik"
+              placeholder={gender === 'girl' ? 'e.g. Diya' : 'e.g. Ram'}
               onChange={(e) => setChildName(e.target.value)}
             />
           </div>

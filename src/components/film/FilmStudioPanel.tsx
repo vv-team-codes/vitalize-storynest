@@ -69,7 +69,7 @@ export const FilmStudioPanel: React.FC<Props> = (p) => {
           Dialogue & caption language
           <select className="select" value={p.settings.language} onChange={(e) => set({ language: e.target.value as 'en' | 'ta' })} disabled={p.busy}>
             <option value="en">English</option>
-            <option value="ta">தமிழ் (Tamil)</option>
+            <option value="ta">Tamil</option>
           </select>
         </label>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem' }}>
