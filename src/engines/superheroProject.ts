@@ -25,12 +25,15 @@ export function buildSuperheroProject(args: {
   /** Own generated front/back cover images (new books). */
   coverImage?: string | null;
   backCoverImage?: string | null;
-  storyboardSheets?: string[];
-  customChapters?: ({ heading: string; text: string } | null)[];
-  customBackBlurb?: string;
   storyPages?: number;
   createdAt: string;
   updatedAt: string;
+  engineVersion?: string;
+  characterProfile?: unknown;
+  storyBible?: unknown;
+  storyboardSheets?: string[];
+  customChapters?: ({ heading: string; text: string } | null)[];
+  customBackBlurb?: string;
 }): EkiddyProject {
   const name = args.childName.trim() || 'Little Hero';
   const heroName = heroDisplayName(args.hero, args.gender);
@@ -61,6 +64,9 @@ export function buildSuperheroProject(args: {
       storyPages: args.storyPages ?? 10,
       coverImageDataUrl: args.coverImage || undefined,
       backCoverImageDataUrl: args.backCoverImage || undefined,
+      engineVersion: args.engineVersion,
+      characterProfile: args.characterProfile,
+      storyBible: args.storyBible,
       storyboardSheets: args.storyboardSheets?.length ? args.storyboardSheets : undefined,
       customChapters: args.customChapters?.every(Boolean) ? (args.customChapters as { heading: string; text: string }[]) : undefined,
       customBackBlurb: args.customBackBlurb || undefined,

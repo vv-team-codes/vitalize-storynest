@@ -1,11 +1,9 @@
-// Face-crop and character-crop references: the uploaded photo can
-// be small or include a second person and watermark in frame, while
-// finished story pages include whole backgrounds that must NEVER bleed
-// into later pages. Every storybook picture therefore sends:
-//  1) the full uploaded photo,
-//  2) a tight close-up crop of the child's face from that photo, and
-//  3) tightly cropped face/chest references from prior pages (never
-//     full wide scenes that clone backgrounds or duplicate the hero).
+// Face-crop reference + picture QC (master prompt, 16 Dec 2026).
+// The uploaded photo can be tiny with a second child and a
+// watermark in frame. The crop now uses real face detection
+// (FaceDetector, where the browser provides it) and crops around
+// the LARGEST detected face; the old blind upper-centre square is
+// only the fallback when no detector/face is available.
 
 export const SMALL_PHOTO_WARNING =
   'This photo is small, so the face may not match as well. A bigger, clear photo of the child\'s face gives the best face match in the book.';
@@ -14,11 +12,27 @@ export const SMALL_PHOTO_WARNING =
 export const isSmallPhotoSize = (width: number, height: number): boolean =>
   width > 0 && height > 0 && (width < 600 || height < 600);
 
-interface DetectedFaceBox {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+export interface FaceBox { x: number; y: number; width: number; height: number }
+
+/** Square crop box around a detected face, with margin, clamped
+ * to the image. Pure and unit-tested. */
+export function cropBoxForFace(face: FaceBox, imageWidth: number, imageHeight: number): FaceBox {
+  const side = Math.min(
+    Math.max(face.width, face.height) * 2.2,
+    imageWidth,
+    imageHeight,
+  );
+  const cx = face.x + face.width / 2;
+  const cy = face.y + face.height / 2;
+  const x = Math.max(0, Math.min(imageWidth - side, Math.round(cx - side / 2)));
+  const y = Math.max(0, Math.min(imageHeight - side, Math.round(cy - side / 2)));
+  return { x, y, width: Math.round(side), height: Math.round(side) };
+}
+
+/** Largest face wins (the main child, not a smaller face behind). */
+export function largestFace(faces: FaceBox[]): FaceBox | null {
+  if (!faces.length) return null;
+  return [...faces].sort((a, b) => b.width * b.height - a.width * a.height)[0];
 }
 
 const loadImage = (src: string): Promise<HTMLImageElement> =>
@@ -39,80 +53,105 @@ export async function photoSize(photo: string): Promise<{ width: number; height:
   }
 }
 
-/** Detect the main child's face box via browser FaceDetector when supported. */
-async function detectPrimaryFace(img: HTMLImageElement): Promise<{ supported: boolean; box: DetectedFaceBox | null }> {
-  const Detector = typeof window !== 'undefined' ? (window as unknown as { FaceDetector?: new (opts?: { fastMode?: boolean; maxDetectedFaces?: number }) => { detect: (image: HTMLImageElement) => Promise<Array<{ boundingBox: DetectedFaceBox }>> } }).FaceDetector : undefined;
-  if (typeof Detector !== 'function') return { supported: false, box: null };
+interface DetectedFace { boundingBox: { x: number; y: number; width: number; height: number } }
+
+/** Detect faces with the browser FaceDetector when available.
+ * Returns null when no detector exists on this device (QC then
+ * reports "unverified", never a false pass). */
+export async function detectFaces(imageDataUrl: string): Promise<FaceBox[] | null> {
+  const Detector = (window as unknown as { FaceDetector?: new (opts?: object) => { detect: (img: HTMLImageElement) => Promise<DetectedFace[]> } }).FaceDetector;
+  if (!Detector) return null;
   try {
-    const detector = new Detector({ fastMode: false, maxDetectedFaces: 4 });
+    const img = await loadImage(imageDataUrl);
+    const detector = new Detector({ fastMode: false, maxDetectedFaces: 5 });
     const faces = await detector.detect(img);
-    if (!faces.length) return { supported: true, box: null };
-    const w = img.naturalWidth;
-    const h = img.naturalHeight;
-    let best: DetectedFaceBox | null = null;
-    let bestScore = -1;
-    for (const f of faces) {
-      const b = f.boundingBox;
-      if (!b || b.width <= 0 || b.height <= 0) continue;
-      const cx = (b.x + b.width / 2) / w;
-      const area = (b.width * b.height) / (w * h);
-      const centerBias = 1 - Math.min(0.6, Math.abs(cx - 0.5));
-      const score = area * centerBias;
-      if (score > bestScore) {
-        bestScore = score;
-        best = { x: b.x, y: b.y, width: b.width, height: b.height };
-      }
-    }
-    return { supported: true, box: best };
+    return faces.map((f) => ({
+      x: f.boundingBox.x,
+      y: f.boundingBox.y,
+      width: f.boundingBox.width,
+      height: f.boundingBox.height,
+    }));
   } catch {
-    return { supported: false, box: null };
+    return null;
   }
 }
 
-function cropSquare(img: HTMLImageElement, sx: number, sy: number, side: number, outSize = 512): string | null {
-  const w = img.naturalWidth;
-  const h = img.naturalHeight;
-  const clampedSide = Math.max(1, Math.min(side, w, h));
-  const clampedX = Math.max(0, Math.min(w - clampedSide, Math.round(sx)));
-  const clampedY = Math.max(0, Math.min(h - clampedSide, Math.round(sy)));
-  const canvas = document.createElement('canvas');
-  canvas.width = outSize;
-  canvas.height = outSize;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, clampedX, clampedY, clampedSide, clampedSide, 0, 0, outSize, outSize);
-  return canvas.toDataURL('image/jpeg', 0.92);
-}
-
-/** Close-up face crop from the customer's uploaded photo: tight
- * square around the face + hair, excluding bystanders and watermarks. */
+/** Close-up face crop at 512px: real detected face when possible,
+ * upper-centre fallback otherwise. */
 export async function faceCropDataUrl(photo: string): Promise<string | null> {
   try {
     const img = await loadImage(photo);
     const w = img.naturalWidth;
     const h = img.naturalHeight;
     if (!w || !h) return null;
-    const detected = await detectPrimaryFace(img);
-    if (detected.box) {
-      const b = detected.box;
-      const side = Math.round(Math.max(b.width, b.height) * 1.65);
-      const sx = b.x + b.width / 2 - side / 2;
-      const sy = b.y + b.height * 0.42 - side / 2;
-      return cropSquare(img, sx, sy, side, 512);
+    let box: FaceBox;
+    const faces = await detectFaces(photo);
+    const face = faces ? largestFace(faces) : null;
+    if (face) {
+      box = cropBoxForFace(face, w, h);
+    } else {
+      const side = Math.min(w, Math.round(h * 0.78));
+      box = {
+        x: Math.max(0, Math.round((w - side) / 2)),
+        y: Math.max(0, Math.min(h - side, Math.round(h * 0.02))),
+        width: side,
+        height: side,
+      };
     }
-    const side = Math.max(1, Math.round(Math.min(w * 0.56, h * 0.52)));
-    const sx = (w - side) / 2;
-    const sy = h * 0.03;
-    return cropSquare(img, sx, sy, side, 512);
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, box.x, box.y, box.width, box.height, 0, 0, 512, 512);
+    return canvas.toDataURL('image/jpeg', 0.9);
   } catch {
     return null;
   }
 }
 
-/** Cropped character-only reference from an already generated book page
- * so face/suit details transfer WITHOUT copying full-scene backgrounds. */
+export interface PictureQc {
+  /** Faces found, or null when no detector on this device. */
+  facesFound: number | null;
+  /** True when the picture is (near-)blank / one flat colour. */
+  blank: boolean;
+}
+
+/** QC one generated picture: a face must be present and the
+ * picture must not be blank. This checks presence, not identity —
+ * identity resemblance is never guaranteed. */
+export async function qcPicture(imageDataUrl: string): Promise<PictureQc> {
+  let blank = false;
+  try {
+    const img = await loadImage(imageDataUrl);
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(img, 0, 0, 32, 32);
+      const data = ctx.getImageData(0, 0, 32, 32).data;
+      let sum = 0;
+      let sumSq = 0;
+      const n = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        sum += lum;
+        sumSq += lum * lum;
+      }
+      const mean = sum / n;
+      const variance = sumSq / n - mean * mean;
+      blank = variance < 25; // flat colour / empty frame
+    }
+  } catch {
+    blank = true;
+  }
+  const faces = await detectFaces(imageDataUrl);
+  return { facesFound: faces ? faces.length : null, blank };
+}
+
+/** Tight face/chest crop from a finished page (earlier grid books):
+ * never a wide scene that could clone backgrounds into later pages. */
 export async function characterCropDataUrl(
   pageDataUrl: string,
   mode: 'face' | 'suit',
@@ -122,24 +161,30 @@ export async function characterCropDataUrl(
     const w = img.naturalWidth;
     const h = img.naturalHeight;
     if (!w || !h) return null;
-    const detected = await detectPrimaryFace(img);
-    if (detected.box) {
-      const b = detected.box;
-      // Ignore tiny distant faces that would grab mostly scenery.
-      if (b.width / w < 0.06) return null;
-      if (mode === 'face') {
-        const side = Math.round(Math.max(b.width, b.height) * 1.55);
-        return cropSquare(img, b.x + b.width / 2 - side / 2, b.y + b.height * 0.44 - side / 2, side, 512);
-      }
-      // Suit mode: capture face + chest/emblem without wide street/room walls.
-      const side = Math.round(Math.max(b.width, b.height) * 2.9);
-      return cropSquare(img, b.x + b.width / 2 - side / 2, b.y - b.height * 0.3, side, 512);
+    const faces = await detectFaces(pageDataUrl);
+    const face = faces ? largestFace(faces) : null;
+    let box: FaceBox;
+    if (face) {
+      if (face.width / w < 0.06) return null;
+      const side = Math.round(Math.max(face.width, face.height) * (mode === 'face' ? 1.55 : 2.9));
+      box = {
+        x: Math.max(0, Math.min(w - side, Math.round(face.x + face.width / 2 - side / 2))),
+        y: Math.max(0, Math.min(h - side, Math.round(mode === 'face' ? face.y + face.height * 0.44 - side / 2 : face.y - face.height * 0.3))),
+        width: Math.min(side, w),
+        height: Math.min(side, h),
+      };
+    } else {
+      if (mode === 'face') return null;
+      const side = Math.max(1, Math.round(Math.min(w, h) * 0.54));
+      box = { x: Math.round((w - side) / 2), y: Math.round(h * 0.14), width: side, height: side };
     }
-    // Without FaceDetector, do not guess a face crop from arbitrary wide scenes;
-    // for suit pages (The Suit Is Ready uses a centred indoor portrait), use a tight upper-torso crop.
-    if (mode === 'face') return null;
-    const side = Math.max(1, Math.round(Math.min(w, h) * 0.54));
-    return cropSquare(img, (w - side) / 2, h * 0.14, side, 512);
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, box.x, box.y, box.width, box.height, 0, 0, 512, 512);
+    return canvas.toDataURL('image/jpeg', 0.9);
   } catch {
     return null;
   }

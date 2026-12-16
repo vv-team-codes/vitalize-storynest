@@ -68,6 +68,12 @@ const PER_IP_MIN_GAP_MS = 3000;
 // Dream Job Story Book default (15 Dec 2026): photo-input/editing
 // model on the SAME OPENROUTER_API_KEY balance as video generation.
 // Overridable in Vercel without a code change.
+// Storybook strict mode (master prompt, 16 Dec 2026): a storybook
+// picture is made ONLY by this model. No silent downgrade to the
+// lite model, no env override, no other provider jumping the
+// queue — if it fails, the endpoint fails honestly and says which
+// model was tried. ~$0.067/image at 1K (verified 16 Dec 2026).
+const STORYBOOK_MODEL = 'google/gemini-3.1-flash-image';
 const REFERENCE_MODELS = [
   // Stronger face-identity model FIRST (16 Dec 2026, Thor book:
   // the lite model changed the child's face on every page).
@@ -126,6 +132,10 @@ function newJobId() {
 
 // Finished pictures, keyed by job id. Pruned to MAX_JOBS.
 const jobs = new Map(); // id -> { image }
+// Idempotency: a repeated request_id returns the SAME finished
+// picture instead of paying for a second generation (double-tap /
+// retry safety). Best-effort in-memory, like jobs.
+const requestResults = new Map(); // request_id -> response body
 function storeJob(image) {
   const id = newJobId();
   jobs.set(id, { image: image });
@@ -157,7 +167,13 @@ async function handleSubmit(req, res, key) {
     : [];
   const allRefs = reference ? [reference].concat(extraRefs) : [];
   const ar = typeof body.aspect_ratio === 'string' ? body.aspect_ratio : '16:9';
-  const want2K = body.resolution === '2K';
+  const want2K = body.resolution === '2K' && !storybook;
+  const storybook = body.storybook === true;
+  const requestId = typeof body.request_id === 'string' && ID_RE.test(body.request_id) ? body.request_id : '';
+  if (requestId && requestResults.has(requestId)) {
+    return send(res, 200, requestResults.get(requestId));
+  }
+  if (storybook && !reference) return send(res, 400, { error: 'reference-required' });
 
   resetIfNewDay();
   if (globalCount >= GLOBAL_DAY_LIMIT) return send(res, 429, { error: 'limit' });
@@ -179,7 +195,21 @@ async function handleSubmit(req, res, key) {
   const attempts = [];
   const size = ar === '9:16' || ar === '3:4' ? '1024x1536' : (ar === '1:1' ? '1024x1024' : '1536x1024');
   const orHeaders = { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' };
-  if (reference) {
+  if (storybook) {
+    // One model only, tried twice on transient failure. The model
+    // name is returned to the client (model_used) — never silent.
+    if (key) {
+      const payload = {
+        model: STORYBOOK_MODEL,
+        prompt: prompt + NO_TEXT_SUFFIX,
+        aspect_ratio: ar,
+        resolution: '1K',
+        input_references: allRefs.map(function (r) { return { type: 'image_url', image_url: { url: r } }; }),
+      };
+      attempts.push({ url: PROVIDER_URL, key: key, headers: orHeaders, payload: payload, usesReference: true });
+      attempts.push({ url: PROVIDER_URL, key: key, headers: orHeaders, payload: payload, usesReference: true });
+    }
+  } else if (reference) {
     if (process.env.OPENAI_API_KEY) {
       attempts.push({
         url: 'https://api.openai.com/v1/images/edits',
@@ -222,13 +252,13 @@ async function handleSubmit(req, res, key) {
   // Reference models sometimes fail on a busy moment (rate limit,
   // timeout, overload). Give them one more pass before falling back to
   // the text-only model, which can't keep the child's face.
-  if (reference) {
+  if (reference && !storybook) {
     const firstPass = attempts.slice();
     for (let r = 0; r < firstPass.length; r++) attempts.push(firstPass[r]);
   }
   // Dream Job books set require_reference: never fall back to a
   // text-only picture that loses the child's face — fail honestly.
-  if (key && !body.require_reference) attempts.push({
+  if (key && !body.require_reference && !storybook) attempts.push({
     url: PROVIDER_URL,
     key: key,
     headers: orHeaders,
@@ -281,14 +311,26 @@ async function handleSubmit(req, res, key) {
       // instances don't share memory, so a later status call can land
       // on an instance that never saw this job. `ref` says whether a
       // model that could see the reference photo made it.
-      return send(res, 200, { job_id: id, image: image, ref: !!att.usesReference, tried: tried });
+      const responseBody = { job_id: id, image: image, ref: !!att.usesReference, tried: tried, model_used: att.payload.model || null };
+      if (requestId) {
+        requestResults.set(requestId, responseBody);
+        while (requestResults.size > MAX_JOBS) {
+          requestResults.delete(requestResults.keys().next().value);
+        }
+      }
+      return send(res, 200, responseBody);
     } catch (e) {
       console.error('image service submit error', e && e.name ? e.name : 'unknown');
       tried.push(e && e.name === 'AbortError' ? 'timeout' : 'error');
     }
   }
-  if (sawLimit) return send(res, 429, { error: 'limit', tried: tried });
-  return send(res, 502, { error: 'unavailable', tried: tried });
+  if (sawLimit) return send(res, 429, { error: 'limit', tried: tried, model_used: null });
+  return send(res, 502, {
+    error: storybook ? 'model-unavailable' : 'unavailable',
+    tried: tried,
+    model_used: null,
+    model_tried: storybook ? STORYBOOK_MODEL : null,
+  });
 }
 
 async function handleStatus(req, res) {

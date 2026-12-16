@@ -10,6 +10,7 @@ import {
   storybookCostEstimate,
   type StorybookCostEstimate,
 } from './storybookImages';
+import { buildShortImagePrompt } from './storybookEngine';
 
 export { FACE_LOCK, NO_BOX_RULE, STORYBOOK_SELF_CHECK };
 export type { StorybookCostEstimate };
@@ -198,7 +199,6 @@ export function dreamStagePrompt(
   childName: string = 'the child',
 ): string {
   void childName;
-  const stage = DREAM_STAGES[stageIndex];
   const person = gender === 'boy' ? 'boy' : 'girl';
   const scenes = [
     `an Indian school ${person} in a school uniform with a navy backpack, standing in a bright school corridor, dreaming of becoming a ${job.title}`,
@@ -212,15 +212,10 @@ export function dreamStagePrompt(
     `a proud young Indian ${job.title} wearing ${job.outfit}, standing ${job.place}, smiling at the camera`,
     `a kind Indian ${job.title} wearing ${job.outfit}, visiting a school and inspiring young children, children smiling and listening`,
   ];
-  return (
-    `Animated storybook illustration: colourful cartoon style for the scene, body and background, but the child's face kept true to the photo — only slightly stylised, instantly recognisable as the exact same child at the same age as in the photo (never older, never younger, no growing up between pages), story page ${stageIndex + 1} of ${DREAM_STORY_PAGES} (${stage.stage}). ` +
-    `SCENE TO SHOW — TEXT-IMAGE MATCH: this exact story beat must be visibly happening in the picture: ${scenes[stageIndex]}. Same place, same action, same people, same outfit state — nothing from an earlier or later stage, and never a different scene. ` +
-    `OUTFIT STATE: wearing ${DREAM_OUTFIT_STATES[stageIndex]}. The dress never changes while travelling, arriving, or entering/leaving a place. ` +
-    `Only a ${job.title}'s own outfit and props may appear where the outfit state allows them — no other job's uniform, tools or emblem. ` +
-    `The same child as the reference photo at the same age as in the photo on every page: same face, same hair, same skin tone. Modest, decent, professional. ` +
-    `${FACE_LOCK} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} ` +
-    `Big colourful scene filling the whole picture, character centred and fully visible, clear open sky or plain wall in the top quarter of the picture with nothing in it, warm light, portrait orientation, no text, no letters, no watermark.`
-  );
+  return buildShortImagePrompt({
+    scene: `${scenes[stageIndex]}. This exact moment only — nothing before or after it.`,
+    outfit: `${DREAM_OUTFIT_STATES[stageIndex]}. The dress never changes while travelling, arriving, or entering/leaving a place. Only a ${job.title}'s own outfit and props where the outfit state allows them.`,
+  });
 }
 
 /** Safe retry prompt for a stage (keeps outfit state + text match). */
@@ -237,32 +232,19 @@ export function dreamStageSafePrompt(
  * Dream job achieved, same child same age, title space clear. */
 export function dreamCoverPrompt(job: DreamJob, gender: DreamGender): string {
   void gender;
-  return (
-    `Animated storybook illustration: colourful cartoon style for the scene, body and background, but the child's face kept true to the photo — only slightly stylised, instantly recognisable as the exact same child at the same age as in the photo (never older, never younger, no growing up between pages). FRONT COVER illustration (its own picture, not any story-stage scene): ` +
-    `the same child as the reference photo, proudly wearing ${job.outfit} as a young ${job.title}, ` +
-    `in mid-action helping ${job.help} ${job.place}, seen slightly from below, bright morning sky behind, brave kind smile toward the viewer. ` +
-    `Only a ${job.title}'s own outfit and props — no other job's uniform, tools or emblem. ` +
-    `TITLE SPACE: the top third of the picture is clear open sky with nothing in it — no head, face, hands or objects in the top third; the whole character stays in the lower two-thirds so the book title can sit in the sky above. ` +
-    `Same face, same hair, same skin tone, same age as the reference photo. Modest, decent, professional. ` +
-    `${FACE_LOCK} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} ` +
-    `Big colourful scene filling the picture, warm light, portrait orientation, no text, no watermark.`
-  );
+  return buildShortImagePrompt({
+    scene: `front cover picture, different from every story page: proudly wearing the dream-job outfit as a young ${job.title}, in mid-action helping ${job.help} ${job.place}, bright morning sky behind, brave kind smile`,
+    outfit: `${job.outfit} — the exact same outfit as the final story pages. Only a ${job.title}'s own outfit and props.`,
+    titleSpace: true,
+  });
 }
 
-/** Back cover: its OWN generated image, a different scene and
- * composition from the front cover and every stage picture. */
 export function dreamBackCoverPrompt(job: DreamJob, gender: DreamGender): string {
   void gender;
-  return (
-    `Animated storybook illustration: colourful cartoon style for the scene, body and background, but the child's face kept true to the photo — only slightly stylised, instantly recognisable as the exact same child at the same age as in the photo (never older, never younger, no growing up between pages). BACK COVER illustration (its own picture, not the front cover and not any story-stage scene): ` +
-    `the same child as the reference photo, a kind young ${job.title} wearing the exact same outfit as the final stages (${job.outfit}), ` +
-    `quiet wide composition, completely different from the front cover: early evening in a school garden, the ${job.title} standing small at the right side planting a young tree with happy school children, deep blue-pink sunset sky and warm lamps filling most of the picture, seen from a distance — no close-up, no mid-action pose, no from-below framing. ` +
-    `Only a ${job.title}'s own outfit and props — no other job's uniform, tools or emblem. ` +
-    `The lower part of the scene stays simple and uncluttered so back-cover words can sit below the illustration. ` +
-    `Same face, same hair, same skin tone, same age as the reference photo. Modest, decent, professional. ` +
-    `${FACE_LOCK} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} ` +
-    `Big colourful scene filling the picture, warm light, portrait orientation, no text, no watermark.`
-  );
+  return buildShortImagePrompt({
+    scene: `back cover picture, different from the front cover and every story page: quiet wide early-evening school garden, the ${job.title} standing small at the right planting a young tree with happy school children, deep blue-pink sunset sky and warm lamps, seen from a distance; lower part simple and uncluttered`,
+    outfit: `${job.outfit} — the exact same outfit as the final story pages. Only a ${job.title}'s own outfit and props.`,
+  });
 }
 
 /** LEGACY FALLBACK ONLY: books saved before covers got their own
@@ -664,19 +646,13 @@ export function dreamChapterPrompt(
   if (chapter.legacyIndex !== undefined) {
     return dreamStagePrompt(job, chapter.legacyIndex, gender, childName);
   }
-  void childName;
-  return (
-    `Animated storybook illustration: colourful cartoon style for the scene, body and background, but the child's face kept true to the photo — only slightly stylised, instantly recognisable as the exact same child at the same age as in the photo (never older, never younger, no growing up between pages), story page ${index + 1} of ${total} (${chapter.stage}). ` +
-    `SCENE TO SHOW — TEXT-IMAGE MATCH: this exact story beat must be visibly happening in the picture: ${chapter.scene(gender)}. Same place, same action, same people, same outfit state — nothing from an earlier or later stage, and never a different scene. ` +
-    `OUTFIT STATE: wearing ${chapter.outfitState}. ${chapter.outfit === 'normal'
-      ? 'The job uniform/outfit does not exist yet in this page — never show it early.'
-      : 'This is the earned job outfit — the exact same outfit, colours and props on every uniform page.'} ` +
-    `The dress never changes while travelling, arriving, or entering/leaving a place. ` +
-    `Only a ${job.title}'s own outfit and props may appear where the outfit state allows them — no other job's uniform, tools or emblem. ` +
-    `The same child as the reference photo at the same age as in the photo on every page: same face, same hair, same skin tone. Modest, decent, professional. ` +
-    `${FACE_LOCK} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} ` +
-    `Big colourful scene filling the whole picture, character centred and fully visible, clear open sky or plain wall in the top quarter of the picture with nothing in it, warm light, portrait orientation, no text, no letters, no watermark.`
-  );
+  void index; void total; void childName;
+  return buildShortImagePrompt({
+    scene: `${chapter.scene(gender)}. This exact moment only — nothing before or after it.`,
+    outfit: `${chapter.outfitState}. ${chapter.outfit === 'normal'
+      ? 'The job uniform/outfit does not exist yet — never show it early.'
+      : 'The earned job outfit — exact same outfit, colours and props on every uniform page.'} The dress never changes while travelling, arriving, or entering/leaving a place. Only a ${job.title}'s own outfit and props where the outfit state allows them.`,
+  });
 }
 
 /** Safe retry prompt for a chapter (keeps outfit state + text match). */

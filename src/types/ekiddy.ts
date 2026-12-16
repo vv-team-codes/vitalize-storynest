@@ -147,6 +147,12 @@ export interface EkiddyProject {
     pathId?: string;
     /** User-typed path idea when pathId is 'custom'. */
     pathIdea?: string;
+    /** Storybook engine version that made the saved pictures. */
+    engineVersion?: string;
+    /** Persistent character profile (photo stays primary reference). */
+    characterProfile?: unknown;
+    /** Story Bible the pictures were generated from. */
+    storyBible?: unknown;
   };
   superhero?: {
     heroId: string;
@@ -164,14 +170,17 @@ export interface EkiddyProject {
     /** Own generated cover pictures (absent in legacy books). */
     coverImageDataUrl?: string;
     backCoverImageDataUrl?: string;
-    /** Generated storyboard sheet previews (2K grid). */
-    storyboardSheets?: string[];
-    /** Vision-matched story headings/paragraphs per page. */
-    customChapters?: { heading: string; text: string }[];
-    /** Vision-matched back cover blurb. */
-    customBackBlurb?: string;
     /** Legacy: typed total book pages in old saved books. */
     totalPages?: number;
+    /** Storybook engine version that made the saved pictures. */
+    engineVersion?: string;
+    characterProfile?: unknown;
+    storyBible?: unknown;
+    /** Storyboard sheet previews from earlier grid books (kept). */
+    storyboardSheets?: string[];
+    /** Vision-matched story headings/paragraphs (earlier books). */
+    customChapters?: { heading: string; text: string }[];
+    customBackBlurb?: string;
   };
   type: ProjectType;
   title: string;

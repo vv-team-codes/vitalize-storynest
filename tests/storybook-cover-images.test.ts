@@ -26,7 +26,7 @@ import {
   dreamStagePrompt,
   dreamStoryParagraph,
 } from '../src/data/dreamJobs';
-import { STORYBOOK_SELF_CHECK } from '../src/data/storybookImages';
+import { FACE_FIRST } from '../src/data/storybookEngine';
 import { buildSuperheroPdf } from '../src/engines/superheroPdf';
 import { buildDreamJobPdf } from '../src/engines/dreamJobPdf';
 import { buildSuperheroProject } from '../src/engines/superheroProject';
@@ -95,21 +95,21 @@ describe('hero prompts: text-image match, outfit, self-check, own covers', () =>
         chapters.forEach((chapter, i) => {
           for (const gender of ['boy', 'girl'] as const) {
             const prompt = heroStagePrompt(hero, chapter, gender, i, story, 'Ram');
-            expect(prompt).toContain('TEXT-IMAGE MATCH');
+            expect(prompt).toContain('Scene, happening now:');
             expect(prompt).not.toContain(heroShortParagraph(chapter, 'Ram', heroDisplayName(hero, gender), gender)); // page text never embedded (burned-in text, Thor book)
             expect(prompt).toContain(chapter.scene);
-            expect(prompt).toContain('same age as in the photo');
-            expect(prompt).toContain(STORYBOOK_SELF_CHECK);
+            expect(prompt).toContain('same age as the photo');
+            expect(prompt).toContain(FACE_FIRST);
             if (chapter.outfit === 'normal') {
-              expect(prompt).toContain('NO superhero suit');
+              expect(prompt).toContain('No superhero suit');
               expect(prompt).not.toContain(heroCostume(hero, gender));
             } else {
               expect(prompt).toContain(heroCostume(hero, gender));
-              expect(prompt).toContain("no other hero's suit, glove, emblem, cape or tools");
+              expect(prompt).toContain("only this character's own prop");
             }
             const safe = heroSafePrompt(hero, chapter, gender, i, story, 'Ram');
-            expect(safe).toContain('TEXT-IMAGE MATCH');
-            expect(safe).toContain(STORYBOOK_SELF_CHECK);
+            expect(safe).toContain('Scene, happening now:');
+            expect(safe).toContain(FACE_FIRST);
           }
         });
       }
@@ -120,18 +120,18 @@ describe('hero prompts: text-image match, outfit, self-check, own covers', () =>
     for (const hero of SUPERHEROES) {
       const cover = heroCoverPrompt(hero, 'girl');
       const back = heroBackCoverPrompt(hero, 'girl');
-      expect(cover).toContain('FRONT COVER');
+      expect(cover).toContain('front cover picture');
       expect(cover).toContain(heroCostume(hero, 'girl'));
       expect(cover).toContain('top third');
-      expect(cover).toContain('clear open sky');
-      expect(cover).toContain(STORYBOOK_SELF_CHECK);
-      expect(back).toContain('BACK COVER');
+      expect(cover).toContain('clear sky in the top third');
+      expect(cover).toContain(FACE_FIRST);
+      expect(back).toContain('back cover picture');
       expect(back).toContain(heroCostume(hero, 'girl'));
-      expect(back).toContain('completely different from the front cover');
-      expect(back).toContain(STORYBOOK_SELF_CHECK);
+      expect(back).toContain('different from the front cover');
+      expect(back).toContain(FACE_FIRST);
       expect(cover).not.toBe(back);
-      expect(heroCoverSafePrompt(hero, 'boy', 'cover')).toContain(STORYBOOK_SELF_CHECK);
-      expect(heroCoverSafePrompt(hero, 'boy', 'back')).toContain('different composition from the front cover');
+      expect(heroCoverSafePrompt(hero, 'boy', 'cover')).toContain(FACE_FIRST);
+      expect(heroCoverSafePrompt(hero, 'boy', 'back')).toContain('different from the front cover');
     }
   });
 });
@@ -141,20 +141,20 @@ describe('occupation prompts: text-image match, outfit state, own covers', () =>
     for (const job of DREAM_JOBS) {
       DREAM_STAGES.forEach((stage, i) => {
         const prompt = dreamStagePrompt(job, i, 'girl', 'Diya');
-        expect(prompt).toContain('TEXT-IMAGE MATCH');
+        expect(prompt).toContain('Scene, happening now:');
         expect(prompt).not.toContain(dreamStoryParagraph(job, i, 'Diya', 'girl')); // scene only, no page text (burned-in text)
-        expect(prompt).toContain('same age as in the photo');
-        expect(prompt).toContain(STORYBOOK_SELF_CHECK);
+        expect(prompt).toContain('same age as the photo');
+        expect(prompt).toContain(FACE_FIRST);
         if (i < 8) expect(prompt).toMatch(/no job uniform|not yet the final job outfit/);
         if (i >= 8) expect(prompt).toContain(job.outfit);
       });
       const cover = dreamCoverPrompt(job, 'boy');
       const back = dreamBackCoverPrompt(job, 'boy');
-      expect(cover).toContain('FRONT COVER');
+      expect(cover).toContain('front cover picture');
       expect(cover).toContain(job.outfit);
       expect(cover).toContain('top third');
-      expect(back).toContain('BACK COVER');
-      expect(back).toContain('completely different from the front cover');
+      expect(back).toContain('back cover picture');
+      expect(back).toContain('different from the front cover');
       expect(cover).not.toBe(back);
     }
   });

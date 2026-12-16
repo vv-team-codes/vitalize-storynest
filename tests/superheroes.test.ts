@@ -109,12 +109,11 @@ describe('superhero storybook', () => {
     const chapters = heroChapters(hero, 'flash-lightning');
     chapters.forEach((chapter, i) => {
       const prompt = heroStagePrompt(hero, chapter, 'boy', i);
-      expect(prompt).toContain('STRICT CONTINUITY');
-      expect(prompt).not.toContain('clear open sky');
-      expect(prompt).toContain('SINGLE HERO ONLY');
+      expect(prompt).toContain('never a generic cartoon face');
+      expect(prompt).toContain('Weather/time/light must match the scene');
       if (i < 5) {
         expect(prompt).toContain(normalOutfit('boy'));
-        expect(prompt).toContain('NO superhero suit');
+        expect(prompt).toContain('No superhero suit');
         expect(prompt).toContain('suit does not exist yet');
         expect(prompt).not.toContain(hero.costume);
       } else {
@@ -126,7 +125,7 @@ describe('superhero storybook', () => {
       // Safe retry prompt keeps the same outfit state.
       const safe = heroSafePrompt(hero, chapter, 'boy', i);
       if (i < 5) {
-        expect(safe).toContain('NO superhero suit');
+        expect(safe).toContain('No superhero suit');
         expect(safe).not.toContain(hero.costume);
       } else {
         expect(safe).toContain(hero.costume);
@@ -212,8 +211,8 @@ describe('superhero storybook', () => {
       expect(chapters).toHaveLength(story);
       chapters.forEach((chapter, i) => {
         const prompt = heroStagePrompt(byId('spider'), chapter, 'boy', i, chapters.length);
-        expect(prompt).toContain(`chapter ${i + 1} of ${story}`);
-        if (chapter.outfit === 'normal') expect(prompt).toContain('NO superhero suit');
+        expect(prompt).not.toContain(`chapter ${i + 1} of ${story}`); // no heading inside image prompt (text burn)
+        if (chapter.outfit === 'normal') expect(prompt).toContain('No superhero suit');
       });
     }
   });

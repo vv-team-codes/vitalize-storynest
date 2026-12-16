@@ -106,8 +106,8 @@ describe('occupation chapters: typed pages, arc, outfit continuity', () => {
           chapters.forEach((chapter, i) => {
             const prompt = dreamChapterPrompt(job, chapter, i, pages, 'girl', 'Diya');
             expect(prompt.length).toBeLessThanOrEqual(6000);
-            expect(prompt).toContain('TEXT-IMAGE MATCH');
-            expect(prompt).toContain('FACE LOCK');
+            expect(prompt).toContain('Scene, happening now:');
+            expect(prompt).toContain('never a generic cartoon face');
           });
           const step = chapters.find((c) => c.beat === 'path-step')!;
           expect(step.paragraph('Diya', 'girl').length).toBeGreaterThan(40);

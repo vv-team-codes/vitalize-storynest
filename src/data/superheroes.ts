@@ -27,6 +27,7 @@ import {
   storybookCostEstimate,
   type StorybookCostEstimate,
 } from './storybookImages';
+import { buildShortImagePrompt } from './storybookEngine';
 
 export { FACE_LOCK, IMAGE_PRICE_USD_ESTIMATE, NO_BOX_RULE, STORYBOOK_SELF_CHECK, bookImageCount };
 export type { StorybookCostEstimate };
@@ -106,6 +107,30 @@ export const heroPower = (hero: Superhero, gender: HeroGender): string =>
 export const heroAction = (hero: Superhero, gender: HeroGender): string =>
   (gender === 'girl' ? hero.girlAction : hero.boyAction) || hero.action;
 
+/** The hero's own prop, named in every suit/cover prompt (Thor
+ * book: the hammer was never mentioned, so it never appeared). */
+export const HERO_PROPS: Record<string, string> = {
+  iron: 'glowing palm lights on the armoured gloves',
+  spider: 'a thin web line from one wrist',
+  captain: 'a round red, white and blue shield',
+  thor: 'a short-handled war hammer with soft lightning around it',
+  hulk: 'no weapon; strong helping hands',
+  panther: 'silver claw necklace and claw-tipped gloves',
+  widow: 'small wrist gadgets',
+  witch: 'soft red magic light around the hands',
+  storm: 'gentle wind and rain clouds parting around the hands',
+  superman: 'no weapon; gentle rescue hands',
+  batman: 'a small rescue grapple tool on the belt',
+  wonder: 'a golden lasso at the belt',
+  flash: 'soft gold lightning trails at the feet',
+  aquaman: 'a golden trident held safely upright',
+  lantern: 'a glowing green ring making a soft light shape',
+};
+export const heroProp = (hero: Superhero, gender: HeroGender = 'boy'): string =>
+  hero.id === 'captain' && gender === 'girl'
+    ? 'glowing energy light around the hands'
+    : HERO_PROPS[hero.id] || 'no weapon; kind helping hands';
+
 export const SUPERHEROES: Superhero[] = [
   { id: 'iron', universe: 'Marvel', boyName: 'Iron Man', girlName: 'Iron Girl', costume: 'a red and gold armoured suit with a glowing round light on the chest, glowing palm lights and gold boots', power: 'armour flight and helping hands of light', action: 'fly' },
   { id: 'spider', universe: 'Marvel', boyName: 'Spider-Man', girlName: 'Spider Girl', costume: 'a red and blue suit with a small spider symbol on the chest and white eye lenses on the hood pushed back so the face is fully visible', power: 'climbing, swinging and super-quick rescue jumps', action: 'swing' },
@@ -127,119 +152,11 @@ export const SUPERHEROES: Superhero[] = [
 export const heroDisplayName = (hero: Superhero, gender: HeroGender) =>
   gender === 'girl' ? hero.girlName : hero.boyName;
 
-interface HeroVisualBeats {
-  rescueBeat: string;
-  rescueScene: string;
-  coverScene: string;
-  girl?: { rescueBeat?: string; rescueScene?: string; coverScene?: string };
-}
-
-const HERO_BEATS: Record<string, HeroVisualBeats> = {
-  iron: {
-    rescueBeat: 'Using my glowing armour lights and careful flight, I began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter action shot in rain: hovering above the rushing floodwater with glowing palm lights, safely lifting and carrying a stranded child during a daring rescue toward dry ground',
-    coverScene: 'hovering triumphantly above sunlit town rooftops in bright morning light, glowing palm lights and golden energy shimmer, heroic smile toward the viewer',
-  },
-  spider: {
-    rescueBeat: 'Using strong spider webs spun into a rescue line, I began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter action shot in heavy rain: braced beside the flood pulling a taut white spider-web rescue rope across the surging water to bring stranded children and elders safely to dry ground',
-    coverScene: 'dynamic mid-swing crouch on a sunlit city rooftop edge with one hand shooting a crisp white web forward, bright morning skyline and warm sky behind',
-  },
-  captain: {
-    rescueBeat: 'Holding my round star shield steady against the rushing current, I began carrying people across the flooded water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter rescue action shot in rain: holding the round star shield to break the rushing flood current while carrying a child safely toward dry ground',
-    coverScene: 'standing heroically on a sunny bridge parapet holding the round red-white-and-blue star shield raised against bright morning clouds, proud smile',
-    girl: {
-      rescueBeat: 'Shining with golden star-flight energy, I lifted off and began carrying people safely over the rushing water, children first, then the grandfather, then everyone else.',
-      rescueScene: 'dynamic three-quarter action shot in rain: glowing softly with golden star-flight energy while hovering over the floodwater to rescue a stranded child safely',
-      coverScene: 'rising gracefully in golden morning starlight above sunlit city rooftops, brave radiant smile toward the viewer',
-    },
-  },
-  thor: {
-    rescueBeat: 'Parting the storm wind with gentle thunder light, I lifted off and began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter rescue action shot in clearing storm light: silver armour and red cape billowing as gentle golden thunder-light clears the rain while carrying a stranded child safely over the floodwater',
-    coverScene: 'standing boldly on a sunlit hilltop overlooking town rooftops as warm golden sunlight breaks through morning clouds, red cape flowing',
-  },
-  hulk: {
-    rescueBeat: 'Lifting fallen branches clear of the path with gentle giant strength, I began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter rescue action shot in rain: wading firmly in the floodwater holding up a heavy fallen log with one arm while gently carrying a stranded child to safety',
-    coverScene: 'standing tall on a sunlit stone terrace above the town in a confident, friendly strong-hero stance, bright morning skyline behind',
-  },
-  panther: {
-    rescueBeat: 'Leaping swiftly across the flooded road with agile panther steps, I began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter action shot in rain: leaping cleanly between safe dry stones across the surging floodwater, carefully carrying a stranded child in a heroic rescue',
-    coverScene: 'poised gracefully in an agile crouch atop a sunlit stone balcony overlooking bright rooftops and palm trees, confident warm smile',
-  },
-  widow: {
-    rescueBeat: 'Securing a clever rescue line across the flooded street, I began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter action shot in rain: anchoring a taut rescue rope and guiding a stranded child safely across the rushing floodwater with calm focus',
-    coverScene: 'perched smoothly on a sunlit balcony rail above city rooftops with a coiled rescue line at her belt, bright morning sky behind',
-  },
-  witch: {
-    rescueBeat: 'Weaving a warm red shield of magic light over the flood, I began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter action shot in rain: hands glowing with soft crimson magic light creating a protective bubble around stranded people while guiding a rescue across the floodwater',
-    coverScene: 'standing on a sunny terrace with warm glowing red magic sparks swirling gently around both raised hands, bright morning skyline behind',
-  },
-  storm: {
-    rescueBeat: 'Whispering to the wind to push back the storm rain, I flew low and began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter rescue action shot: white cape flowing as swirling wind clears the dark rain clouds above while guiding a stranded child safely across the floodwater',
-    coverScene: 'floating effortlessly in bright morning sunlight above swirling soft clouds and distant town rooftops, silver cape billowing',
-  },
-  superman: {
-    rescueBeat: 'Soaring smoothly above the rushing flood with gentle strength, I began carrying people across the water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter rescue action shot in rain: flying low above the flooded street in a flowing red cape, gently carrying a stranded child safely toward dry ground',
-    coverScene: 'hovering heroically above a sunny town skyline at sunrise with red cape billowing in the breeze, warm confident smile',
-  },
-  batman: {
-    rescueBeat: 'Firing my rescue rope line across the dark water, I glided across and began carrying people safely out of the flood, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter action shot in rain: dark cape flaring while pulling a taut grappling rescue line to carry a stranded child safely across the rushing floodwater',
-    coverScene: 'standing watchfully on a sunlit stone rooftop overlooking the morning town with cape billowing gently, determined kind smile',
-  },
-  wonder: {
-    rescueBeat: 'Throwing my glowing golden lasso to guide everyone safely, I began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter action shot in rain: using a glowing golden lasso rope and strong steady arms to rescue stranded neighbours and carry a child across the floodwater',
-    coverScene: 'standing proudly on a sunny marble terrace above town rooftops with golden bracelets catching morning sunlight and golden lasso coiled at side',
-  },
-  flash: {
-    rescueBeat: 'Dashing faster than the rain in bright golden speed streaks, I began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter rescue action shot in rain: skimming across the floodwater surrounded by friendly golden speed sparks while carrying a stranded child swiftly to dry ground',
-    coverScene: 'mid-stride in a dynamic sprint along a sunny boulevard with warm golden lightning sparks trailing behind, joyful heroic smile',
-  },
-  aquaman: {
-    rescueBeat: 'Using my ocean power to part and calm the rushing waves, I began carrying people across the flooded road, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter action shot in rain: wading heroically through surging floodwater, raising one hand with glowing aqua wave energy to calm the current while carrying a child safely in a daring rescue',
-    coverScene: 'standing boldly on a sunlit seaside pier with sparkling aqua ocean waves rising gracefully behind under a bright morning sky, warm heroic smile',
-  },
-  lantern: {
-    rescueBeat: 'Shaping a glowing green bridge of light from my ring, I began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-    rescueScene: 'dynamic three-quarter rescue action shot in rain: holding up a glowing green ring projecting a solid bridge of emerald light across the flood while guiding a stranded child to safety',
-    coverScene: 'floating above a bright morning skyline raising one hand with a glowing emerald ring creating bright green starlight sparkles',
-  },
-};
-
-const heroBeat = (hero: Superhero, gender: HeroGender) => {
-  const base = HERO_BEATS[hero.id];
-  if (!base) {
-    return {
-      rescueBeat: 'Using my new hero powers, I began carrying people across the rushing water, children first, then the grandfather, then everyone else.',
-      rescueScene: 'dynamic three-quarter action shot in rain: actively performing a brave rescue across the floodwater while carrying a stranded child safely to dry ground',
-      coverScene: `dynamic cover action shot above sunlit town rooftops ready to ${heroAction(hero, gender)}, bright morning sky behind`,
-    };
-  }
-  const g = gender === 'girl' ? base.girl : undefined;
-  return {
-    rescueBeat: g?.rescueBeat || base.rescueBeat,
-    rescueScene: g?.rescueScene || base.rescueScene,
-    coverScene: g?.coverScene || base.coverScene,
-  };
-};
-
-/** One locked everyday outfit per book, repeated word-for-word in
- * every chapter 1–5 image prompt so the dress can never change. */
-export const normalOutfit = (gender: HeroGender): string =>
-  gender === 'girl'
-    ? 'a teal t-shirt, navy-blue leggings and white sneakers, hair in one neat ponytail'
-    : 'a teal t-shirt, navy-blue shorts and white sneakers';
+/** Normal dress = the everyday clothes from the original photo,
+ * unchanged on every normal-dress page. Never invent an outfit or
+ * hairstyle (the old teal outfit + ponytail fought the photo). */
+export const normalOutfit = (_gender: HeroGender): string =>
+  'the same everyday clothes as in reference 1 (original photo), unchanged';
 
 export interface PowerOrigin {
   id: string;
@@ -649,12 +566,11 @@ const pron = (gender: HeroGender) =>
     ? { subj: 'she', obj: 'her', poss: 'her' }
     : { subj: 'he', obj: 'him', poss: 'his' };
 
-const fullHeroArc = (hero: Superhero, originId?: PowerSelection, gender: HeroGender = 'boy'): HeroChapter[] => {
+const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] => {
   const origin = resolvePowerOrigin(hero, originId);
-  const beat = heroBeat(hero, gender);
   return [
     {
-      heading: 'My Voice', age: 9, power: 0, suitStatus: 'No suit yet', outfit: 'normal', location: 'at home', placement: 'left',
+      heading: 'My Voice', age: 9, power: 10, suitStatus: 'No suit yet', outfit: 'normal', location: 'at home', placement: 'left',
       scene: 'standing at home in everyday clothes, smiling at the camera, school bag nearby, bright morning',
       paragraphs: (name, heroName) => [
         `My name is ${name}, and this is my story, in my own voice. I am not the strongest or the fastest, and there are many things I do not know yet. But I know one thing very well: when someone is in trouble, my heart cannot sit quietly.`,
@@ -663,17 +579,17 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection, gender: HeroGen
       ],
     },
     {
-      heading: 'The Problem', age: 9, power: 0, suitStatus: 'No suit yet', outfit: 'normal', location: 'at the edge of the flooded road', placement: 'centre',
-      scene: 'crouching or standing in everyday clothes at the edge of a flooded town road during heavy rain, worried neighbours stranded across the water in the distance, dark storm clouds',
+      heading: 'The Problem', age: 9, power: 10, suitStatus: 'No suit yet', outfit: 'normal', location: 'at the edge of the flooded road', placement: 'right',
+      scene: 'standing at the edge of a flooded road in everyday clothes, people stuck on the other side calling for help, heavy rain clouds, worried expression',
       paragraphs: (name) => [
-        'Heavy rain flooded our town. By morning, our whole road was under brown, rushing water, and the little bridge was covered completely. People were stuck on the other side, holding their bags and children, calling out for help. Even I could not cross.',
+        'Then the big rain came. By morning, our whole road was under brown, rushing water, and the little bridge was covered completely. People were stuck on the other side, holding their bags and children, calling out for help. Even I could not cross.',
         'I stood at the edge of the water with my shoes getting wet, and my heart felt heavy. An old grandfather was shivering. A small girl was crying. Everyone was looking around, hoping somebody strong would come, but nobody came.',
-        `That was the moment everything changed for me. I am only ${name}, I thought, with no special powers yet, but waiting is not helping anyone. The problem was standing right in front of me, and somehow, I had to find a way to solve it.`,
+        `That was the moment everything changed for me. I am only ${name}, I thought, but waiting is also a choice, and it was not helping anyone. The problem was standing right in front of me, and somehow, I had to find a way to solve it.`,
       ],
     },
     {
       heading: 'The Question', age: 9, power: 15, suitStatus: 'Thinking', outfit: 'normal', location: 'at home by the window', placement: 'centre',
-      scene: 'close-up indoor shot sitting by a rain-streaked window at home thinking deeply with an open notebook and pencil, writing a rescue plan, thoughtful expression, everyday clothes',
+      scene: 'sitting by a window at home thinking deeply with a notebook, rain outside, writing a rescue plan, thoughtful expression, everyday clothes',
       paragraphs: (name) => [
         'All day, one question kept turning in my mind: how can I solve this? I wrote it on the first page of a fresh notebook and underlined it three times. Under it, I wrote everything I knew, and everything I still needed to learn.',
         'I thought about boats, ropes and bridges. I thought about strength, and about kindness, and about how heroes in stories always begin as ordinary people who refuse to give up. Slowly, my scribbles began to look like a real plan.',
@@ -681,11 +597,11 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection, gender: HeroGen
       ],
     },
     {
-      heading: origin.beginHeading, age: 10, power: 35, suitStatus: 'Power begins', outfit: 'normal', location: origin.beginLocation, placement: 'right',
+      heading: origin.beginHeading, age: 10, power: 35, suitStatus: 'Power begins', outfit: 'normal', location: origin.beginLocation, placement: 'centre',
       scene: origin.beginScene,
       paragraphs: (name) => [
         origin.begin,
-        'I was still wearing my everyday clothes, and I had no suit and no hero name yet. Whatever was beginning, it was beginning inside an ordinary child who had made a promise to help everyone back in town.',
+        'I was still wearing my everyday clothes, and I had no suit and no hero name yet. Whatever was beginning, it was beginning inside an ordinary child who had made a promise. I held on to that promise with both hands.',
         `That night I wrote everything in my notebook, every small detail, so I would never forget. ${name}, I whispered, this is only the beginning. Now I must learn, practise, and earn the right to help.`,
       ],
     },
@@ -699,17 +615,17 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection, gender: HeroGen
       ],
     },
     {
-      heading: 'The Suit Is Ready', age: 12, power: 90, suitStatus: 'Suit ready', outfit: 'suit', location: 'inside a sunlit bedroom at home', placement: 'centre',
-      scene: 'medium indoor portrait inside a warm sunlit bedroom at home, standing proudly at the centre in front of a wooden desk and mirror, wearing the complete hero suit for the very first time, amazed happy smile, craft sketches and materials on the desk',
+      heading: 'The Suit Is Ready', age: 12, power: 90, suitStatus: 'Suit ready', outfit: 'suit', location: 'at home', placement: 'right',
+      scene: `wearing the complete hero suit for the very first time at home, standing proudly in golden window light, amazed happy expression`,
       paragraphs: (name, heroName) => [
         `And then, one bright morning, it was ready. ${origin.suitHow} For the very first time, I wore the complete suit, and it fit like it had been waiting for me all along.`,
-        'With every day of learning, the power inside my heart grew steadier and stronger — almost at full strength, and guided by kindness. My hands were shaking, not with fear, but with joy. All that practice had led to this shining moment.',
+        'I watched the power level rise in my heart: ten percent, fifty percent, and then, with a soft happy hum, ninety percent — almost full, and growing with every kind deed. My hands were shaking, not with fear, but with joy. All that learning had led to this one shining moment.',
         `I looked in the mirror and smiled. I was still ${name}, the same child with the same questions. But now, wearing this suit for the first time, I was truly ${heroName}, ready to answer when people called for help.`,
       ],
     },
     {
       heading: 'My First Test', age: 12, power: 95, suitStatus: 'Suit on', outfit: 'suit', location: 'in the neighbourhood', placement: 'centre',
-      scene: 'medium side-angle shot in a leafy sunny lane wearing the complete hero suit, lifting a fallen tree branch off the path while grateful neighbours clap nearby, brave kind smile',
+      scene: 'wearing the complete hero suit, helping neighbours with a small rescue, lifting a fallen branch off the path, brave kind expression',
       paragraphs: (name) => [
         'My first test in the suit was small, and that was perfect. A fallen branch blocked our lane, and neighbours were stuck on both sides. I took a breath, remembered all my practice, and lifted the branch gently out of the way.',
         'People clapped, and I felt shy and proud at the same time. The suit felt right, not because it looked grand, but because every part of it had been earned by learning, failing, and trying again.',
@@ -717,20 +633,20 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection, gender: HeroGen
       ],
     },
     {
-      heading: 'The Trouble Returns', age: 13, power: 100, suitStatus: 'Suit on', outfit: 'suit', location: 'across the flooded road', placement: 'left',
-      scene: `wearing the complete hero suit, ${beat.rescueScene}`,
+      heading: 'The Trouble Returns', age: 13, power: 100, suitStatus: 'Suit on', outfit: 'suit', location: 'at the flooded road', placement: 'left',
+      scene: 'wearing the complete hero suit, arriving at a flooded road where people are stuck, ready to rescue, brave and kind expression',
       paragraphs: (_name, _heroName, gender) => {
         const p = pron(gender);
         return [
           'The rain came again, just like that first day, and the road flooded once more. But this time, when people looked around for help, they saw a small hero arriving through the rain in a shining suit. This time, help had come, and help was me.',
           'I remembered standing helpless at this same water at the very start, in my everyday clothes, with only a promise. Now my suit hummed with power, and my heart was calm. I called out so everyone could hear: do not be afraid, hold on tight, I am coming for each and every one of you.',
-          `${beat.rescueBeat} ${p.subj === 'she' ? 'She' : 'He'} worked carefully, never rushing, never letting go. In my mind I kept saying, this is why I learned, this is why I never gave up.`,
+          `One by one, I began carrying people across the rushing water, children first, then the grandfather, then everyone else. ${p.subj === 'she' ? 'She' : 'He'} worked carefully, never rushing, never letting go. In my mind I kept saying, this is why I learned, this is why I never gave up.`,
         ];
       },
     },
     {
-      heading: 'Everyone Safe', age: 14, power: 100, suitStatus: 'Rescue done', outfit: 'suit', location: 'on the dry sunlit town street at sunset', placement: 'centre',
-      scene: 'wide warm golden-hour celebration on a completely DRY sunlit town street after the rain has cleared — NO floodwater, NO puddles, NO rain, NO floating tires; rescued neighbours, parents and smiling children standing happily right beside the hero in the suit on dry pavement, cheering',
+      heading: 'Everyone Safe', age: 14, power: 100, suitStatus: 'Rescue done', outfit: 'suit', location: 'at the flooded road at sunset', placement: 'centre',
+      scene: 'wearing the complete hero suit at sunset with happy rescued people waving behind, town safe, warm golden light',
       paragraphs: (name, heroName) => [
         'By evening, the water had gone down and everyone was safe. People were hugging, laughing and drying their clothes in the last sunshine. The small girl who once cried at the bridge now waved at me with the biggest smile in the world.',
         'They called me a hero, and I felt shy and proud at the same time. But I knew the truth of my story. My power did not begin with a suit. It began with a problem, a question, and a promise made by an ordinary child.',
@@ -739,7 +655,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection, gender: HeroGen
     },
     {
       heading: 'A New Beginning', age: 14, power: 100, suitStatus: 'Hero at heart', outfit: 'suit', location: 'on the hill above the town at sunrise', placement: 'centre',
-      scene: 'wide sunrise panorama standing on a sunny green hill overlooking the dry, peaceful town below, waving warmly in the complete hero suit, hopeful golden morning light',
+      scene: 'wearing the complete hero suit, standing on a sunny hill above the town at sunrise, waving, happy people below, hopeful new day',
       paragraphs: (name, heroName) => [
         'The next morning, the sun rose over our town and everything sparkled. The road was dry, the bridge was safe, and children were laughing on their way to school. I stood on the hill above them in my suit, waving, with my heart full of quiet happiness.',
         'People asked me what my secret was, and I told them the truth. There is no secret. Ask questions, learn every day, help with kind hands, and never, ever give up on the people who need you.',
@@ -774,7 +690,8 @@ export const heroChapters = (
   storyPages: number = DEFAULT_STORY_PAGES,
   gender: HeroGender = 'boy',
 ): HeroChapter[] => {
-  const arc = fullHeroArc(hero, originId, gender);
+  void gender; // arc text adapts via paragraphs(name, heroName, gender)
+  const arc = fullHeroArc(hero, originId);
   const count = storyChapterCount(storyPages);
   if (count >= 11) {
     const extraPool: HeroChapter[] = [
@@ -904,27 +821,74 @@ export const heroShortParagraph = (
     })
     .join(' ');
 
-const CONTINUITY =
-  'STRICT CONTINUITY: same child, same face, same hair, same age as the reference photo on every page — the child never grows older between pages. ' +
-  'The picture must show exactly the moment described, nothing before or after it. ' +
-  'The dress must never change while travelling, walking to a place, arriving, or entering/leaving any place (forest, home, school): ' +
-  'the dress before entering and after entering is identical. Location may change gradually along a journey; the dress must not. ' +
-  'Time of day and weather stay consistent within the scene.';
-
-const heroDress = (hero: Superhero, chapter: HeroChapter, gender: HeroGender): string =>
+const heroOutfitState = (hero: Superhero, chapter: HeroChapter, gender: HeroGender): string =>
   chapter.outfit === 'suit'
-    ? `wearing the exact same superhero suit as every suit page: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. ` +
+    ? `the exact same superhero suit on every suit page: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. ` +
       (chapter.suitStatus.startsWith('Suit ready')
-        ? 'This chapter is the FIRST time the suit is worn; it has just become ready.'
-        : 'The suit is already earned and must look identical to the previous suit page — same colours, same design, same symbol, never missing.') +
-      ` Only ${heroDisplayName(hero, gender)}'s own suit and props may appear — no other hero's suit, glove, emblem, cape or tools.`
-    : `wearing normal everyday clothes only: ${normalOutfit(gender)} — the exact same outfit, word for word, as every normal-dress page. ` +
-      'NO superhero suit, NO cape, NO mask, NO emblem, NO hero symbol, NO hero props anywhere: the suit does not exist yet in this chapter.';
+        ? 'This is the FIRST time the suit is worn; it has just become ready.'
+        : 'The suit is already earned and identical to the previous suit page — same colours, design and symbol, never missing.')
+    : `${normalOutfit(gender)} — the exact same outfit on every normal-dress page. ` +
+      'No superhero suit, cape, mask, emblem, hero symbol or hero prop anywhere: the suit does not exist yet. ' +
+      'The dress never changes while travelling, arriving, or entering/leaving a place.';
+
+/** Short face-first chapter prompt (~900 chars, master prompt
+ * 16 Dec 2026). No chapter heading/page text inside the prompt,
+ * no cartoon-style order fighting the real face, no clear-sky
+ * order inside a rain scene, hero prop named on suit pages. */
+export const heroStagePrompt = (
+  hero: Superhero,
+  chapter: HeroChapter,
+  gender: HeroGender,
+  index: number,
+  totalChapters: number = 10,
+  childName: string = 'the child',
+): string => {
+  void index; void totalChapters; void childName;
+  return buildShortImagePrompt({
+    scene: `${chapter.scene} (${chapter.location}). This exact moment only — nothing before or after it.`,
+    outfit: heroOutfitState(hero, chapter, gender),
+    prop: chapter.outfit === 'suit' ? heroProp(hero, gender) : undefined,
+  });
+};
+
+/** Safe retry prompt if a provider blocks the hero name/costume.
+ * Same short prompt without the hero name; outfit state kept. */
+export const heroSafePrompt = (
+  hero: Superhero,
+  chapter: HeroChapter,
+  gender: HeroGender,
+  index: number,
+  totalChapters: number = 10,
+  childName: string = 'the child',
+): string => heroStagePrompt(hero, chapter, gender, index, totalChapters, childName);
+
+/** Front cover: generated FIRST and used as the approved character
+ * reference for every later page. Own picture, hero in the earned
+ * suit, title space clear at the top. */
+export const heroCoverPrompt = (hero: Superhero, gender: HeroGender): string =>
+  buildShortImagePrompt({
+    scene: `front cover picture, different from every chapter: the hero in mid-action ready to ${heroAction(hero, gender)}, town rooftops and bright morning sky behind, brave kind smile`,
+    outfit: `the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}`,
+    prop: heroProp(hero, gender),
+    titleSpace: true,
+  });
+
+/** Back cover: own generated image, different scene/composition. */
+export const heroBackCoverPrompt = (hero: Superhero, gender: HeroGender): string =>
+  buildShortImagePrompt({
+    scene: 'back cover picture, different from the front cover and every chapter: quiet wide early-evening scene, the hero standing small at the right of a calm town square waving goodbye to happy neighbours and children, warm lamps and deep blue-pink sunset sky, seen from a distance; lower part simple and uncluttered',
+    outfit: `the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}`,
+    prop: heroProp(hero, gender),
+  });
+
+/** Safe retry for cover/back if a provider blocks the hero name. */
+export const heroCoverSafePrompt = (hero: Superhero, gender: HeroGender, kind: 'cover' | 'back'): string =>
+  kind === 'cover' ? heroCoverPrompt(hero, gender) : heroBackCoverPrompt(hero, gender);
 
 const ILLUSTRATION_STYLE =
   'Vibrant semi-realistic 3D children\'s storybook illustration with rich cinematic lighting, natural fabric and environment textures, and soft depth of field — NOT a flat 2D cartoon: keep the child\'s exact real facial likeness, proportions, eyes, eyebrows, nose, mouth, skin tone and hairstyle from reference images 1 and 2 at the exact same age as in the photo (never older, never younger)';
 
-const SINGLE_HERO_RULE =
+export const SINGLE_HERO_RULE =
   'SINGLE HERO ONLY: draw this child hero EXACTLY ONCE in this picture — never draw two versions or any duplicate of the child.';
 
 /** Extract physical traits (skin, face, hair, build) from vision notes,
@@ -944,119 +908,10 @@ export function extractCharacterTraits(notesText?: string): string {
   return kept.join('; ').slice(0, 260).trim();
 }
 
-const chapterFraming = (chapter: HeroChapter): string => {
-  if (chapter.heading === 'The Suit Is Ready' || chapter.heading === 'The Problem') {
-    return 'Character clearly visible in the foreground/centre, rich detailed setting filling the entire frame edge to edge.';
-  }
-  if (chapter.placement === 'left') {
-    return 'Dynamic three-quarter framing with the hero positioned toward the left-centre moving into the scene, rich environment filling the frame edge to edge.';
-  }
-  if (chapter.placement === 'right') {
-    return 'Medium-close storytelling angle with the hero toward the right-centre interacting with the scene, full cohesive background edge to edge.';
-  }
-  return 'Expressive medium storytelling shot filling the whole frame edge to edge with natural light and depth.';
-};
-
-export const heroStagePrompt = (
-  hero: Superhero,
-  chapter: HeroChapter,
-  gender: HeroGender,
-  index: number,
-  totalChapters: number = 10,
-  childName: string = 'the child',
-  characterTraits: string = '',
-): string => {
-  const heroName = heroDisplayName(hero, gender);
-  const traits = extractCharacterTraits(characterTraits);
-  void childName;
-  return [
-    `${ILLUSTRATION_STYLE}, chapter ${index + 1} of ${totalChapters} ("${chapter.heading}"): the same ${gender} from the reference photo, face clearly recognisable and fully visible${traits ? ` (${traits})` : ''}, ${heroDress(hero, chapter, gender)}`,
-    `SCENE TO SHOW — TEXT-IMAGE MATCH: this exact story beat must be visibly happening in the picture (${chapter.location}): ${chapter.scene}. Same place, same action, same people, same outfit state as this beat — nothing from an earlier or later chapter, and never a different scene.`,
-    chapterFraming(chapter),
-    SINGLE_HERO_RULE,
-    FACE_LOCK,
-    CONTINUITY,
-    NO_BOX_RULE,
-    STORYBOOK_SELF_CHECK,
-    `This is a ${heroName} storybook. No watermark, no text, no letters, no words, no speech bubbles, no random boxes or flat sky bars inside the illustration. Decent, modest, child-safe, warm storybook light.`,
-  ].join(' ');
-};
-
-/** Safe retry prompt if a provider blocks the hero name/costume.
- * MUST keep the chapter outfit state — never dress a normal-dress
- * chapter in the suit. */
-export const heroSafePrompt = (
-  hero: Superhero,
-  chapter: HeroChapter,
-  gender: HeroGender,
-  index: number,
-  totalChapters: number = 10,
-  childName: string = 'the child',
-  characterTraits: string = '',
-): string => {
-  const traits = extractCharacterTraits(characterTraits);
-  void childName;
-  return `${ILLUSTRATION_STYLE}, chapter ${index + 1} of ${totalChapters}, of the same ${gender} from the reference photo, face fully visible${traits ? ` (${traits})` : ''}, ${heroDress(hero, chapter, gender)} SCENE TO SHOW — TEXT-IMAGE MATCH: this exact story beat must be visibly happening (${chapter.location}): ${chapter.scene}. Nothing before or after it. ${chapterFraming(chapter)} ${SINGLE_HERO_RULE} ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no letters, no speech bubbles, child-safe warm light.`;
-};
-
-/** Front cover: its OWN generated image (never a chapter picture).
- * Hero in the earned suit, dynamic hero-correct action, title space
- * clear at the top so the title never touches head/face/neck. */
-export const heroCoverPrompt = (
-  hero: Superhero,
-  gender: HeroGender,
-  characterTraits: string = '',
-): string => {
-  const heroName = heroDisplayName(hero, gender);
-  const beat = heroBeat(hero, gender);
-  const traits = extractCharacterTraits(characterTraits);
-  return [
-    `${ILLUSTRATION_STYLE}. FRONT COVER illustration (its own picture, completely distinct from every chapter scene): the same ${gender} from the reference photo, face clearly recognisable and fully visible${traits ? ` (${traits})` : ''}, wearing the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
-    `Dynamic cover composition, completely different from every chapter picture (NO flooded street, NO stranded crowd): ${beat.coverScene}, looking toward the viewer with a brave kind smile.`,
-    'TITLE SPACE: the top third of the picture is clear open sky with nothing in it — no head, face, hands or objects in the top third; the whole character stays in the lower two-thirds so the book title can sit cleanly above.',
-    SINGLE_HERO_RULE,
-    FACE_LOCK,
-    CONTINUITY,
-    NO_BOX_RULE,
-    STORYBOOK_SELF_CHECK,
-    `This is a ${heroName} storybook cover. No watermark, no text, no letters, no speech bubbles inside the illustration. Decent, modest, child-safe, warm storybook light.`,
-  ].join(' ');
-};
-
-/** Back cover: its OWN generated image, deliberately a different
- * scene and composition from the front cover and every chapter. */
-export const heroBackCoverPrompt = (
-  hero: Superhero,
-  gender: HeroGender,
-  characterTraits: string = '',
-): string => {
-  const heroName = heroDisplayName(hero, gender);
-  const traits = extractCharacterTraits(characterTraits);
-  return [
-    `${ILLUSTRATION_STYLE}. BACK COVER illustration (its own picture, not the front cover and not any chapter scene): the same ${gender} from the reference photo, face clearly recognisable and fully visible${traits ? ` (${traits})` : ''}, wearing the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
-    'Quiet wide sunset composition on a dry sunlit town square, completely different from the front cover: the hero standing comfortably well inside the right-centre frame waving goodbye to happy neighbours and children, warm golden lamps and a deep blue-pink sunset sky filling the upper scene — no close-up, no edge-cropped character, no flooded road.',
-    'The lower part of the scene stays simple and uncluttered so back-cover words can sit below the illustration.',
-    SINGLE_HERO_RULE,
-    FACE_LOCK,
-    CONTINUITY,
-    NO_BOX_RULE,
-    STORYBOOK_SELF_CHECK,
-    `This is a ${heroName} storybook back cover. No watermark, no text, no letters, no speech bubbles inside the illustration. Decent, modest, child-safe, warm storybook light.`,
-  ].join(' ');
-};
-
-/** Safe retry for cover/back if a provider blocks the hero name. */
-export const heroCoverSafePrompt = (
-  hero: Superhero,
-  gender: HeroGender,
-  kind: 'cover' | 'back',
-  characterTraits: string = '',
-): string => {
-  const traits = extractCharacterTraits(characterTraits);
-  return kind === 'cover'
-    ? `${ILLUSTRATION_STYLE}. Front cover illustration of the same ${gender} from the reference photo, face fully visible${traits ? ` (${traits})` : ''}, wearing the exact same modest colourful hero suit as the suit pages: ${heroCostume(hero, gender)}. Dynamic mid-action pose, sunny town rooftops and bright morning sky behind, character in the lower two-thirds, top third clear open sky with nothing in it for the title. Different composition from every chapter picture. ${SINGLE_HERO_RULE} ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`
-    : `${ILLUSTRATION_STYLE}. Back cover illustration of the same ${gender} from the reference photo, face fully visible${traits ? ` (${traits})` : ''}, wearing the exact same modest colourful hero suit as the suit pages: ${heroCostume(hero, gender)}. Quiet wide evening scene on a dry town square, hero standing inside the right-centre waving to happy neighbours, sunset sky and warm lamps, completely different composition from the front cover and every chapter. ${SINGLE_HERO_RULE} ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`;
-};
+const heroBeat = (hero: Superhero, gender: HeroGender) => ({
+  rescueScene: `brave rescue action in the rain, using ${heroProp(hero, gender)} to carry neighbours safely across the floodwater`,
+  coverScene: `dynamic cover action above sunlit town rooftops, ready to help, bright morning sky behind`,
+});
 
 export interface StoryboardPromptSlot {
   kind: 'cover' | 'chapter' | 'back';

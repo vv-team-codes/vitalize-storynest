@@ -90,7 +90,7 @@ describe('storybook prompts fit the image endpoint cap', () => {
       }
     }
     // Sanity: we really exercised the long strict-continuity prompts.
-    expect(longest, longestLabel).toBeGreaterThan(2000);
+    expect(longest, longestLabel).toBeLessThan(1500); // short face-first prompts (master prompt)
   });
 
   it('every occupations stage, cover, back-cover and safe-retry prompt is under the cap', () => {
@@ -110,6 +110,6 @@ describe('storybook prompts fit the image endpoint cap', () => {
         });
       }
     }
-    expect(longest).toBeGreaterThan(2000);
+    expect(longest).toBeLessThan(1500);
   });
 });

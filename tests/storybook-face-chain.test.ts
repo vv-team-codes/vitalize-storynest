@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { FACE_LOCK, storybookExtraReferences } from '../src/data/storybookImages';
+import { storybookExtraReferences } from '../src/data/storybookImages';
+import { FACE_FIRST } from '../src/data/storybookEngine';
 
 // Face consistency = REFERENCE CHAIN (16 Dec 2026). The earlier
 // prompt-only "face lock" did not hold the face and the user paid
@@ -53,18 +54,18 @@ describe('storybook face reference chain', () => {
     expect(storybookExtraReferences(current, current.length, () => 'stage')).toEqual([page(1), page(3)]);
   });
 
-  it('FACE_LOCK prompt names the reference chain roles', () => {
-    expect(FACE_LOCK).toMatch(/reference image 1 is the original uploaded photo/);
-    expect(FACE_LOCK).toMatch(/reference image 2 is a close-up crop/);
-    expect(FACE_LOCK).toMatch(/face and age never change from the first page to the last/);
-    expect(FACE_LOCK).not.toMatch(/ignore that face/);
+  it('FACE_FIRST prompt names the reference chain roles', () => {
+    expect(FACE_FIRST).toMatch(/reference 1 \(original photo\)/);
+    expect(FACE_FIRST).toMatch(/2 \(face close-up\)/);
+    expect(FACE_FIRST).toMatch(/reference 3 \(approved cover\)/);
+    expect(FACE_FIRST).not.toMatch(/ignore that face/);
   });
 
   it('both storybook pages pass the chain for chapters, covers and safe retries', () => {
     for (const file of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
       const src = readFileSync(file, 'utf8');
       // Chapters/stages and covers both build extra references via the chain helper.
-      expect(src.match(/storybookExtraReferences\(/g)?.length).toBeGreaterThanOrEqual(2);
+      expect(src.match(/orderedExtraReferences\(/g)?.length).toBeGreaterThanOrEqual(2);
       expect(src).toMatch(/referenceImage: photo/);
       expect(src).toMatch(/extraReferences: extra\.length \? extra : undefined/);
       // No prompt-only / nearest-page-only reference logic left behind.

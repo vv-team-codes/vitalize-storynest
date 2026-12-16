@@ -14,7 +14,8 @@ import {
   DREAM_JOBS, DREAM_STAGES, dreamBackCoverPrompt, dreamChapterPrompt,
   dreamChapters, dreamCoverPrompt, dreamPathOptions, dreamStagePrompt,
 } from '../src/data/dreamJobs';
-import { FACE_LOCK, IMAGE_PRICE_USD_ESTIMATE, withFaceCropReference } from '../src/data/storybookImages';
+import { IMAGE_PRICE_USD_ESTIMATE } from '../src/data/storybookImages';
+import { FACE_FIRST, orderedExtraReferences } from '../src/data/storybookEngine';
 import { isSmallPhotoSize } from '../src/engines/faceCrop';
 
 const AGE_DRIFT = /age about \d|age progression|grown to age|natural ageing|\d+-year-old|older than earlier|younger than later/i;
@@ -30,8 +31,8 @@ describe('face accuracy: no age progression anywhere', () => {
               for (const p of [heroStagePrompt(hero, chapter, gender, i, story, 'Thor'),
                                heroSafePrompt(hero, chapter, gender, i, story, 'Thor')]) {
                 expect(p).not.toMatch(AGE_DRIFT);
-                expect(p).toContain('same age as in the photo');
-                expect(p).toContain('SCENE TO SHOW');
+                expect(p).toContain('same age as the photo');
+                expect(p).toContain('Scene, happening now:');
                 expect(p).toContain(chapter.scene);
                 expect(p).not.toContain(heroShortParagraph(chapter, 'Thor', heroDisplayName(hero, gender), gender));
                 expect(p.length).toBeLessThan(6000);
@@ -44,7 +45,7 @@ describe('face accuracy: no age progression anywhere', () => {
         for (const p of [heroCoverPrompt(hero, gender), heroBackCoverPrompt(hero, gender),
                          heroCoverSafePrompt(hero, gender, 'cover'), heroCoverSafePrompt(hero, gender, 'back')]) {
           expect(p).not.toMatch(AGE_DRIFT);
-          expect(p).toContain(FACE_LOCK);
+          expect(p).toContain(FACE_FIRST);
         }
       }
     }
@@ -56,7 +57,7 @@ describe('face accuracy: no age progression anywhere', () => {
         DREAM_STAGES.forEach((_, i) => {
           const p = dreamStagePrompt(job, i, gender, 'Diya');
           expect(p).not.toMatch(AGE_DRIFT);
-          expect(p).toContain('SCENE TO SHOW');
+          expect(p).toContain('Scene, happening now:');
           expect(p).not.toContain('the text printed on this page says');
         });
         for (const opt of dreamPathOptions(job)) {
@@ -72,26 +73,27 @@ describe('face accuracy: no age progression anywhere', () => {
         }
         for (const p of [dreamCoverPrompt(job, gender), dreamBackCoverPrompt(job, gender)]) {
           expect(p).not.toMatch(AGE_DRIFT);
-          expect(p).toContain(FACE_LOCK);
+          expect(p).toContain(FACE_FIRST);
         }
       }
     }
   });
 
-  it('FACE_LOCK describes only references actually sent', () => {
-    expect(FACE_LOCK).toContain('reference image 1 is the original uploaded photo');
-    expect(FACE_LOCK).toContain('reference image 2 is a close-up crop');
-    expect(FACE_LOCK).not.toContain('reference image 2 is the FIRST finished page');
-    expect(FACE_LOCK).toContain('never older, never younger');
+  it('FACE_FIRST describes only references actually sent, face first', () => {
+    expect(FACE_FIRST).toContain('reference 1 (original photo)');
+    expect(FACE_FIRST).toContain('2 (face close-up)');
+    expect(FACE_FIRST).toContain('reference 3 (approved cover)');
+    expect(FACE_FIRST).toContain('never older or younger');
+    expect(FACE_FIRST.length).toBeLessThan(700);
   });
 
   it('face crop reference goes first, capped at 3 extra', () => {
-    expect(withFaceCropReference('crop', ['anchor', 'outfit'], 'photo')).toEqual(['crop', 'anchor', 'outfit']);
-    expect(withFaceCropReference(null, ['anchor'], 'photo')).toEqual(['anchor']);
-    expect(withFaceCropReference('photo', ['anchor', 'a', 'b', 'c'], 'photo')).toHaveLength(3);
+    expect(orderedExtraReferences({ photo: 'photo', faceCrop: 'crop', coverAnchor: 'cover', sameOutfitPage: 'outfit' })).toEqual(['crop', 'cover', 'outfit']);
+    expect(orderedExtraReferences({ photo: 'photo', coverAnchor: 'cover' })).toEqual(['cover']);
+    expect(orderedExtraReferences({ photo: 'photo', faceCrop: 'photo', coverAnchor: 'cover' })).toEqual(['cover']);
     for (const page of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
       const src = readFileSync(page, 'utf8');
-      expect(src.match(/withFaceCropReference\(await faceCropDataUrl\(photo\)/g)).toHaveLength(2); // stage + cover
+      expect(src.match(/orderedExtraReferences\(/g)).toHaveLength(2); // stage + cover
     }
     expect(isSmallPhotoSize(390, 280)).toBe(true);
     expect(isSmallPhotoSize(1200, 900)).toBe(false);

@@ -14,18 +14,18 @@ const IMAGE_SERVICE_URL = `${API_BASE}/api/generate-image-openrouter`;
 // Pictures the service already returned with the submit call, so the
 // status poll doesn't depend on hitting the same server instance.
 const finishedImages = new Map<string, string>();
+const finishedModels = new Map<string, string>();
 
 /** The finished picture for a job, if the service already returned it. */
 export function peekFinishedImage(jobId: string): string | undefined {
   return finishedImages.get(jobId);
 }
 
-export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-plan' | 'cancelled';
+export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-plan' | 'cancelled' | 'model-unavailable';
 
 export interface RealImageRequest {
   prompt: string;
   aspectRatio?: '16:9' | '4:3' | '3:2' | '1:1' | '9:16' | '3:4';
-  resolution?: '1K' | '2K';
   /** Dream Job books: fail honestly instead of a text-only picture that loses the child's face. */
   requireReference?: boolean;
   seed?: number;
@@ -35,8 +35,13 @@ export interface RealImageRequest {
    * likeness. Services that don't support it simply ignore it.
    */
   referenceImage?: string;
-  /** Up to 3 more references (face crop, identity anchor, same-outfit page) to keep face and outfit consistent. */
+  /** Up to 3 more references (face crop, approved cover, same-outfit page) to keep face and outfit consistent. */
   extraReferences?: string[];
+  /** Storybook strict mode: one named model only, no silent downgrade. */
+  storybook?: boolean;
+  resolution?: '1K' | '2K';
+  /** Idempotency key: a repeat returns the same picture, never a second paid generation. */
+  requestId?: string;
 }
 
 export async function submitRealImage(
@@ -49,9 +54,11 @@ export async function submitRealImage(
       body: JSON.stringify({
         prompt: req.prompt,
         aspect_ratio: req.aspectRatio || '16:9',
-        ...(req.resolution ? { resolution: req.resolution } : {}),
         ...(req.seed !== undefined ? { seed: req.seed } : {}),
         ...(req.requireReference ? { require_reference: true } : {}),
+        ...(req.storybook ? { storybook: true } : {}),
+        ...(req.resolution ? { resolution: req.resolution } : {}),
+        ...(req.requestId ? { request_id: req.requestId } : {}),
         ...(req.referenceImage && req.referenceImage.startsWith('data:image/') && req.referenceImage.length < 1400000
           ? { reference_image: req.referenceImage }
           : {}),
@@ -68,10 +75,12 @@ export async function submitRealImage(
     if (res.status === 503) return { error: 'not-configured' };
     if (res.status === 402) return { error: 'paid-plan' };
     if (res.status === 429) return { error: 'limit' };
+    if (data && data.error === 'model-unavailable') return { error: 'model-unavailable' };
     if (!res.ok || !data || typeof data.job_id !== 'string') return { error: 'unavailable' };
     if (typeof data.image === 'string' && data.image.startsWith('data:image/')) {
       finishedImages.set(data.job_id, data.image);
     }
+    if (typeof data.model_used === 'string') finishedModels.set(data.job_id, data.model_used);
     return { jobId: data.job_id };
   } catch {
     return { error: 'unavailable' };
@@ -82,13 +91,17 @@ export interface RealImagePollResult {
   status: 'completed' | 'failed' | 'pending';
   progress?: number;
   image?: string;
+  /** Model that actually made the picture (surfaced, never silent). */
+  modelUsed?: string;
 }
 
 async function pollOnce(jobId: string): Promise<RealImagePollResult | { error: RealImageError }> {
   const ready = finishedImages.get(jobId);
   if (ready) {
     finishedImages.delete(jobId);
-    return { status: 'completed', progress: 100, image: ready };
+    const modelUsed = finishedModels.get(jobId);
+    finishedModels.delete(jobId);
+    return { status: 'completed', progress: 100, image: ready, modelUsed };
   }
   try {
     const res = await fetch(
@@ -119,13 +132,13 @@ export async function waitForRealImage(
   onProgress: (pct: number) => void,
   isCancelled: () => boolean,
   timeoutMs = 180000
-): Promise<{ image: string } | { error: RealImageError | 'failed' }> {
+): Promise<{ image: string; modelUsed?: string } | { error: RealImageError | 'failed' }> {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     if (isCancelled()) return { error: 'cancelled' };
     const r = await pollOnce(jobId);
     if ('error' in r) return { error: r.error };
-    if (r.status === 'completed' && r.image) return { image: r.image };
+    if (r.status === 'completed' && r.image) return { image: r.image, modelUsed: r.modelUsed };
     if (r.status === 'failed') return { error: 'failed' };
     onProgress(r.progress ?? 0);
     await new Promise((resolve) => window.setTimeout(resolve, 2000));
@@ -141,6 +154,8 @@ export function realImageErrorText(error: RealImageError | 'failed'): string {
       return "Real pictures need a higher service plan — the book's illustrations still work.";
     case 'limit':
       return "Real pictures are out of credits for now — the book's illustrations still work.";
+    case 'model-unavailable':
+      return 'The storybook picture model is unavailable right now. No weaker model was used instead — please try again in a little while.';
     case 'cancelled':
       return 'Real picture generation was cancelled.';
     case 'failed':

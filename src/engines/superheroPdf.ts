@@ -58,8 +58,6 @@ export async function buildSuperheroPdf(
   const child = name.trim() || 'Little Hero';
   const title = heroBookTitle(name, heroName);
   const totalPages = chapters.length + 2;
-  const backBlurb = storyOverrides?.backBlurb?.trim()
-    || `When trouble blocks the road and ${child} is too small to help, a promise is made. Year by year, learning and kind hands build the way to becoming ${heroName} — until the day everyone needs saving. A heart-warming superhero adventure about learning, patience and kindness.`;
   const pages: string[] = [
     coverPage(
       imageNames, coverIndex, images[coverIndex],
@@ -83,7 +81,7 @@ export async function buildSuperheroPdf(
     backCoverPage(
       imageNames, backIndex, images[backIndex],
       [heroBackHeading(hero, gender), `${child.toUpperCase()}?`],
-      backBlurb,
+      storyOverrides?.backBlurb?.trim() || `When trouble blocks the road and ${child} is too small to help, a promise is made. Year by year, learning and kind hands build the way to becoming ${heroName} — until the day everyone needs saving. A heart-warming superhero adventure about learning, patience and kindness.`,
       ['Because a real hero is not just strong.', 'A real hero has a kind heart.'],
     ),
   ];

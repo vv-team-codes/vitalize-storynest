@@ -29,6 +29,9 @@ export function buildDreamJobProject(args: {
   pathIdea?: string;
   createdAt: string;
   updatedAt: string;
+  engineVersion?: string;
+  characterProfile?: unknown;
+  storyBible?: unknown;
 }): EkiddyProject {
   const name = args.childName.trim() || 'Little Dreamer';
   const storyPages = args.storyPages ?? args.images.length;
@@ -61,6 +64,9 @@ export function buildDreamJobProject(args: {
       storyPages: args.storyPages,
       pathId: args.pathId,
       pathIdea: args.pathIdea,
+      engineVersion: args.engineVersion,
+      characterProfile: args.characterProfile,
+      storyBible: args.storyBible,
     },
     pages: args.images.flatMap((image, i) =>
       image

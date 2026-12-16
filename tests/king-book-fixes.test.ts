@@ -25,7 +25,7 @@ import {
   dreamStagePrompt,
   dreamStageSafePrompt,
 } from '../src/data/dreamJobs';
-import { FACE_LOCK, NO_BOX_RULE } from '../src/data/storybookImages';
+import { FACE_FIRST } from '../src/data/storybookEngine';
 import { FACE_RULE, buildClipPrompt, buildStillPrompt, PROMPT_LIMIT } from '../src/engines/film/promptAssembler';
 import { continuityLock, createProfile } from '../src/engines/film/characterProfile';
 import { buildPagePrompt } from '../src/engines/likenessPrompt';
@@ -87,7 +87,7 @@ describe('King book fixes', () => {
     expect(heroCoverSubtitle(byId('captain'), 'boy')).not.toMatch(/fly/);
   });
 
-  it('FACE_LOCK + NO_BOX_RULE in every hero and occupations prompt', () => {
+  it('short FACE_FIRST + no-box rule in every hero and occupations prompt', () => {
     for (const hero of SUPERHEROES) {
       for (const gender of ['boy', 'girl'] as const) {
         const prompts = [
@@ -101,10 +101,10 @@ describe('King book fixes', () => {
           ]),
         ];
         for (const p of prompts) {
-          expect(p).toContain(FACE_LOCK);
-          expect(p).toContain(NO_BOX_RULE);
-          expect(p).toContain('reference image 2 is a close-up crop');
-          expect(p).toContain('side profile');
+          expect(p).toContain(FACE_FIRST);
+          expect(p).toContain('blank box');
+          expect(p).toContain('2 (face close-up)');
+          expect(p).toContain('never a generic cartoon face');
         }
       }
     }
@@ -119,8 +119,8 @@ describe('King book fixes', () => {
           ]),
         ];
         for (const p of prompts) {
-          expect(p).toContain(FACE_LOCK);
-          expect(p).toContain(NO_BOX_RULE);
+          expect(p).toContain(FACE_FIRST);
+          expect(p).toContain('blank box');
         }
       }
     }
@@ -130,7 +130,7 @@ describe('King book fixes', () => {
     for (const page of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
       const src = readFileSync(page, 'utf8');
       const refs = src.match(/referenceImage: photo/g) || [];
-      expect(refs.length).toBeGreaterThanOrEqual(2); // stage + cover
+      expect(refs.length).toBeGreaterThanOrEqual(1); // shared makePicture
       expect(src).not.toMatch(/referenceImage: extra/);
     }
   });
