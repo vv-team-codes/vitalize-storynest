@@ -525,15 +525,16 @@ const HeroBookPage: React.FC<{
     display: 'flex',
     flexDirection: 'column',
   };
-  const passport = (src: string | null, widthPct: string) => (
+  const passport = (src: string | null, widthPct: string, fillHeight = false) => (
     <div style={{
       width: widthPct, flex: 'none', background: '#fff', padding: '2.2%',
       border: '1px solid #e3d9c2', boxShadow: '0 2px 10px rgba(20,38,77,0.12)',
+      ...(fillHeight ? { height: '100%', display: 'flex' } : {}),
     }}>
       {src ? (
-        <img src={src} alt="" style={{ width: '100%', aspectRatio: '35 / 45', objectFit: 'contain', display: 'block', background: '#fbf6ea' }} />
+        <img src={src} alt="" style={{ width: '100%', ...(fillHeight ? { height: '100%' } : { aspectRatio: '35 / 45' }), objectFit: 'contain', display: 'block', background: '#fbf6ea' }} />
       ) : (
-        <div style={{ width: '100%', aspectRatio: '35 / 45', display: 'grid', placeItems: 'center', color: '#44506a', background: '#fbf6ea', textAlign: 'center', padding: '8%' }}>
+        <div style={{ width: '100%', ...(fillHeight ? { height: '100%' } : { aspectRatio: '35 / 45' }), display: 'grid', placeItems: 'center', color: '#44506a', background: '#fbf6ea', textAlign: 'center', padding: '8%' }}>
           This page is still being made…
         </div>
       )}
@@ -542,8 +543,8 @@ const HeroBookPage: React.FC<{
 
   if (page === 0) {
     return (
-      <div style={{ ...frame, background: '#14264d', color: '#fff', textAlign: 'center', alignItems: 'center', padding: '7% 8%' }}>
-        {passport(images[PAGES - 1], '46%')}
+      <div style={{ ...frame, background: '#14264d', color: '#fff', textAlign: 'center', alignItems: 'center', padding: '7% 8%', justifyContent: 'space-evenly' }}>
+        {passport(images[PAGES - 1], '58%')}
         <div style={{ color: '#c9932b', fontWeight: 700, fontSize: 'clamp(0.55rem, 1.6vw, 0.72rem)', letterSpacing: '0.18em', marginTop: '6%' }}>
           A SUPERHERO ADVENTURE
         </div>
@@ -576,9 +577,9 @@ const HeroBookPage: React.FC<{
   const chapter = chapters[i];
   const paragraphs = chapter.paragraphs(name || 'Little Hero', heroName, gender);
   const textBlock = (
-    <div style={{ flex: '1 1 auto', minWidth: 0 }}>
+    <div style={{ flex: '1 1 auto', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly' }}>
       {paragraphs.map((para, k) => (
-        <p key={k} style={{ color: '#44506a', fontSize: 'clamp(0.72rem, 2.1vw, 0.88rem)', lineHeight: 1.55, margin: k === 0 ? 0 : '0.7rem 0 0', textAlign: 'justify' }}>
+        <p key={k} style={{ color: '#44506a', fontSize: 'clamp(0.85rem, 2.7vw, 1.05rem)', lineHeight: 1.75, margin: 0, textAlign: 'justify' }}>
           {para}
         </p>
       ))}
@@ -597,16 +598,17 @@ const HeroBookPage: React.FC<{
         <div style={{ width: `${chapter.power}%`, height: '100%', background: '#c9932b' }} />
       </div>
       {chapter.placement === 'centre' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4%' }}>
-          {passport(images[i], '42%')}
+        <div style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3%' }}>
+          {passport(images[i], '50%')}
           {textBlock}
         </div>
       ) : (
         <div style={{
-          display: 'flex', gap: '5%', alignItems: 'flex-start',
+          flex: '1 1 auto', minHeight: 0,
+          display: 'flex', gap: '5%', alignItems: 'stretch',
           flexDirection: chapter.placement === 'right' ? 'row-reverse' : 'row',
         }}>
-          {passport(images[i], '38%')}
+          {passport(images[i], '43%', true)}
           {textBlock}
         </div>
       )}

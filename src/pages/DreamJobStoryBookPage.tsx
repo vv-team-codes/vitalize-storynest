@@ -544,7 +544,7 @@ const BookPage: React.FC<{
             </div>
           )}
         </div>
-        <div style={{ padding: '6% 8%' }}>
+        <div style={{ padding: '6% 8%', flex: '1 1 auto', display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', alignItems: 'center' }}>
           <div style={{ color: '#c9932b', fontWeight: 700, fontSize: 'clamp(0.55rem, 1.6vw, 0.72rem)', letterSpacing: '0.18em' }}>
             A PERSONALISED DREAM STORYBOOK
           </div>
@@ -589,14 +589,14 @@ const BookPage: React.FC<{
         <img
           src={images[i] as string}
           alt={`${stage.stage}, age ${stage.age}`}
-          style={{ width: '100%', maxHeight: '52%', objectFit: 'contain', display: 'block', margin: '0 auto' }}
+          style={{ width: '100%', height: '60%', flex: 'none', objectFit: 'contain', display: 'block', margin: '0 auto' }}
         />
       ) : (
-        <div style={{ height: '52%', display: 'grid', placeItems: 'center', color: '#44506a' }}>
+        <div style={{ height: '60%', flex: 'none', display: 'grid', placeItems: 'center', color: '#44506a' }}>
           This page is still being made…
         </div>
       )}
-      <p style={{ color: '#44506a', textAlign: 'center', fontSize: 'clamp(0.78rem, 2.3vw, 0.95rem)', lineHeight: 1.55, margin: '0.9rem 0 0' }}>
+      <p style={{ color: '#44506a', textAlign: 'center', fontSize: 'clamp(0.9rem, 2.8vw, 1.08rem)', lineHeight: 1.75, margin: 0, flex: '1 1 auto', display: 'flex', alignItems: 'center' }}>
         {dreamStoryParagraph(job, i, name, gender)}
       </p>
       <div style={{ marginTop: 'auto', textAlign: 'center', color: '#8a94ab', fontSize: '0.7rem' }}>

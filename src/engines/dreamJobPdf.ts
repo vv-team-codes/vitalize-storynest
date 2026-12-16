@@ -200,18 +200,43 @@ export async function buildDreamJobPdf(
     p.text(`PAGE ${i + 1}  -  ${kickerStage}  -  AGE ${stage.age}`, margin, PAGE_H - 18 * MM, 'F2', 10, GOLD);
     p.text(stage.heading, margin, PAGE_H - 28 * MM, 'F2', 24, NAVY);
     const top = PAGE_H - 36 * MM;
-    const boxH = 150 * MM;
     const boxW = PAGE_W - 2 * margin;
     const img = images[i];
-    const scale = Math.min(boxW / img.width, boxH / img.height);
-    const dw = img.width * scale;
-    const dh = img.height * scale;
+    const story = dreamStoryParagraph(job, i, name, gender);
+    // Fill the page (user report 15 Dec 2026: mostly-blank pages):
+    // tall photo, then story text auto-sized/spaced to end just
+    // above the footer instead of stopping mid-page.
+    let dw = 0;
+    let dh = 0;
+    let size = 12;
+    let lines: string[] = [];
+    let lineH = 5.8 * MM;
+    for (const tryBoxH of [172, 164, 156, 148]) {
+      const scale = Math.min(boxW / img.width, (tryBoxH * MM) / img.height);
+      const tryDw = img.width * scale;
+      const tryDh = img.height * scale;
+      const avail = top - tryDh - 12 * MM - 26 * MM;
+      let fitted = false;
+      for (const trySize of [14, 13.5, 13, 12.5, 12]) {
+        const tryLines = wrapText(story, trySize, boxW);
+        const tryLineH = trySize * 1.6;
+        if (tryLines.length * tryLineH <= avail) {
+          dw = tryDw; dh = tryDh; size = trySize; lines = tryLines;
+          const extra = avail - tryLines.length * tryLineH;
+          lineH = tryLineH + Math.min(extra / Math.max(tryLines.length, 1), tryLineH * 0.45);
+          fitted = true;
+          break;
+        }
+      }
+      if (fitted) break;
+      dw = tryDw; dh = tryDh;
+    }
+    if (!lines.length) lines = wrapText(story, size, boxW);
     p.image(i, (PAGE_W - dw) / 2, top - dh, dw, dh);
     let y = top - dh - 12 * MM;
-    const story = dreamStoryParagraph(job, i, name, gender);
-    for (const line of wrapText(story, 12, boxW)) {
-      p.centred(line, y, 'F1', 12, GREY);
-      y -= 5.8 * MM;
+    for (const line of lines) {
+      p.centred(line, y, 'F1', size, GREY);
+      y -= lineH;
     }
     p.centred(`${dreamBookTitle(job)}  -  Page ${i + 1} of 9`, 14 * MM, 'F1', 9, FOOT);
     pages.push(p.build());
