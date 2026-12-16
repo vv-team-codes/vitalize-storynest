@@ -225,3 +225,61 @@ const CHAPTER_WORDS: Record<string, string> = {
 export function chapterWordFor(language: string): string {
   return CHAPTER_WORDS[language] || CHAPTER_WORDS.English;
 }
+
+export interface StoryboardStoryInput {
+  panels: string[];
+  childName: string;
+  heroName: string;
+  gender: 'boy' | 'girl';
+  chaptersMeta: { heading: string; suitStatus: string; hint: string }[];
+}
+
+export interface StoryboardStoryResult {
+  pages: { heading: string; text: string }[];
+  backBlurb?: string;
+}
+
+/** Generate continuous story headings and paragraphs directly from the
+ * sliced storyboard panels via Vision, falling back to null if unavailable. */
+export async function fetchStoryboardStory(input: StoryboardStoryInput): Promise<StoryboardStoryResult | null> {
+  if (!input.panels.length || input.panels.length < 3 || input.panels.length > 15) return null;
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 55000);
+    let res: Response;
+    try {
+      res = await fetch(STORY_BRAIN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'storyboard_story',
+          panels: input.panels,
+          childName: input.childName,
+          heroName: input.heroName,
+          gender: input.gender,
+          chaptersMeta: input.chaptersMeta,
+        }),
+        signal: controller.signal,
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data !== 'object' || !Array.isArray(data.pages) || data.pages.length !== input.panels.length) {
+      return null;
+    }
+    const pages: { heading: string; text: string }[] = [];
+    for (const raw of data.pages as Record<string, unknown>[]) {
+      const heading = cleanStr(raw?.heading, 60);
+      const text = cleanStr(raw?.text, 550);
+      if (!heading || !text) return null;
+      if (REFUSAL_RE.test(heading) || REFUSAL_RE.test(text) || REFUSAL_START_RE.test(text)) return null;
+      pages.push({ heading, text });
+    }
+    const backBlurb = cleanStr((data as Record<string, unknown>).backBlurb, 450) || undefined;
+    return { pages, ...(backBlurb ? { backBlurb } : {}) };
+  } catch {
+    return null;
+  }
+}

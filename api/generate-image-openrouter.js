@@ -157,6 +157,7 @@ async function handleSubmit(req, res, key) {
     : [];
   const allRefs = reference ? [reference].concat(extraRefs) : [];
   const ar = typeof body.aspect_ratio === 'string' ? body.aspect_ratio : '16:9';
+  const want2K = body.resolution === '2K';
 
   resetIfNewDay();
   if (globalCount >= GLOBAL_DAY_LIMIT) return send(res, 429, { error: 'limit' });
@@ -190,7 +191,7 @@ async function handleSubmit(req, res, key) {
           prompt: prompt + NO_TEXT_SUFFIX,
           images: allRefs.map(function (r) { return { image_url: r }; }),
           size: size,
-          quality: OPENAI_IMAGE_QUALITY,
+          quality: want2K ? 'high' : OPENAI_IMAGE_QUALITY,
           output_format: 'jpeg',
         },
       });
@@ -206,6 +207,7 @@ async function handleSubmit(req, res, key) {
         };
         const extraNames = Object.keys(m.extra);
         for (let e = 0; e < extraNames.length; e++) payload[extraNames[e]] = m.extra[extraNames[e]];
+        if (want2K && r === 0) payload.resolution = '2K';
         attempts.push({ url: PROVIDER_URL, key: key, headers: orHeaders, payload: payload, usesReference: true });
       }
     }

@@ -1058,6 +1058,97 @@ export const heroCoverSafePrompt = (
     : `${ILLUSTRATION_STYLE}. Back cover illustration of the same ${gender} from the reference photo, face fully visible${traits ? ` (${traits})` : ''}, wearing the exact same modest colourful hero suit as the suit pages: ${heroCostume(hero, gender)}. Quiet wide evening scene on a dry town square, hero standing inside the right-centre waving to happy neighbours, sunset sky and warm lamps, completely different composition from the front cover and every chapter. ${SINGLE_HERO_RULE} ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`;
 };
 
+export interface StoryboardPromptSlot {
+  kind: 'cover' | 'chapter' | 'back';
+  chapterIndex?: number;
+}
+
+function buildStoryboardSheetPrompt(
+  hero: Superhero,
+  gender: HeroGender,
+  chapters: HeroChapter[],
+  cols: number,
+  rows: number,
+  slots: StoryboardPromptSlot[],
+  characterTraits: string,
+  safeMode: boolean,
+): string {
+  const heroName = heroDisplayName(hero, gender);
+  const beat = heroBeat(hero, gender);
+  const traits = extractCharacterTraits(characterTraits);
+  const suit = `${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}`;
+  const everyday = normalOutfit(gender);
+
+  const slotPosition = (idx: number): string => {
+    const r = Math.floor(idx / cols) + 1;
+    const c = (idx % cols) + 1;
+    if (rows === 2 && cols === 3) {
+      const rLabel = r === 1 ? 'Top' : 'Bottom';
+      const cLabel = c === 1 ? 'left' : c === 2 ? 'middle' : 'right';
+      return `${rLabel}-${cLabel}`;
+    }
+    if (rows === 2 && cols === 2) {
+      return `${r === 1 ? 'Top' : 'Bottom'}-${c === 1 ? 'left' : 'right'}`;
+    }
+    return `Row ${r} Col ${c}`;
+  };
+
+  const panelLines = slots.map((slot, idx) => {
+    const pos = slotPosition(idx);
+    if (slot.kind === 'cover') {
+      return `Panel ${idx + 1} (${pos} — FRONT COVER): [HERO SUIT: ${suit}] ${beat.coverScene}, top third clear open sky above the hero's head, hero looking proudly at viewer.`;
+    }
+    if (slot.kind === 'back') {
+      return `Panel ${idx + 1} (${pos} — BACK COVER): [HERO SUIT: ${suit}] quiet wide evening scene on a dry sunlit town square, hero waving goodbye to happy neighbours, sunset sky, completely different from all earlier panels.`;
+    }
+    const chIdx = slot.chapterIndex ?? 0;
+    const ch = chapters[chIdx] || chapters[0];
+    const outfitTag = ch.outfit === 'suit'
+      ? `[HERO SUIT: ${suit}]`
+      : `[EVERYDAY CLOTHES ONLY: ${everyday} — NO superhero suit, NO cape, NO mask, NO emblem]`;
+    return `Panel ${idx + 1} (${pos} — "${ch.heading}"): ${outfitTag} (${ch.location}) ${ch.scene}.`;
+  });
+
+  const gridDesc = cols === 1 && rows === 1
+    ? 'ONE single full-bleed illustration filling the entire frame edge to edge'
+    : `ONE clean edge-to-edge ${cols}-column by ${rows}-row (${slots.length}-panel) visual storyboard grid: ${cols} equal rectangular artwork panels side by side across each row, ${rows} rows stacked cleanly top to bottom, NO white card margins, NO rounded borders, NO headers, NO numbers, NO speech bubbles, NO text anywhere`;
+
+  return [
+    `${ILLUSTRATION_STYLE}. ${gridDesc}.`,
+    `SAME CHILD ACROSS ALL PANELS: every single panel stars the exact same ${gender} from reference image 1 and reference image 2${traits ? ` (${traits})` : ''} at the exact same age (never older, never younger) — identical face, eyes, eyebrows, nose, mouth, skin tone and hairstyle in every panel, drawn ONCE per panel (never duplicated inside a panel).`,
+    safeMode
+      ? 'Original modest hero suit design (no real brand logos).'
+      : `This is a ${heroName} storybook; only ${heroName}'s own suit and props appear.`,
+    'PANEL SEQUENCE (exact row-major order, each panel a distinct camera angle and setting — never repeat the same background across panels):',
+    ...panelLines,
+    FACE_LOCK,
+    NO_BOX_RULE,
+    'NO TEXT, NO LETTERS, NO NUMBERS, NO CAPTIONS, NO CARD HEADERS inside any panel. Pure clean artwork per cell.',
+  ].join(' ');
+}
+
+/** Build a multi-panel master storyboard prompt (or 1x1 when count is 1). */
+export const heroStoryboardSheetPrompt = (
+  hero: Superhero,
+  gender: HeroGender,
+  chapters: HeroChapter[],
+  cols: number,
+  rows: number,
+  slots: StoryboardPromptSlot[],
+  characterTraits: string = '',
+): string => buildStoryboardSheetPrompt(hero, gender, chapters, cols, rows, slots, characterTraits, false);
+
+/** Safe retry version of the storyboard grid prompt. */
+export const heroStoryboardSheetSafePrompt = (
+  hero: Superhero,
+  gender: HeroGender,
+  chapters: HeroChapter[],
+  cols: number,
+  rows: number,
+  slots: StoryboardPromptSlot[],
+  characterTraits: string = '',
+): string => buildStoryboardSheetPrompt(hero, gender, chapters, cols, rows, slots, characterTraits, true);
+
 /** Infer boy/girl from the picture description text, if it says so. */
 export function inferGenderFromText(text: string): HeroGender | null {
   const t = ` ${text.toLowerCase()} `;

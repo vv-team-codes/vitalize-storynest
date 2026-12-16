@@ -26,6 +26,11 @@ import {
   assemblePdf, backCoverPage, coverPage, storyPage, toJpeg, type JpegImage,
 } from './dreamJobPdf';
 
+export interface SuperheroPdfStoryOverrides {
+  chapters?: ({ heading: string; text: string } | null)[];
+  backBlurb?: string;
+}
+
 export async function buildSuperheroPdf(
   hero: Superhero,
   name: string,
@@ -35,6 +40,7 @@ export async function buildSuperheroPdf(
   storyPages: number = 10,
   powerIdea?: string,
   covers?: StorybookCoverImages,
+  storyOverrides?: SuperheroPdfStoryOverrides,
 ): Promise<Blob> {
   const chapters = heroChapters(hero, path === 'custom' ? customPowerOrigin(powerIdea || '') : path, storyPages, gender);
   if (stageImages.length !== chapters.length) {
@@ -52,6 +58,8 @@ export async function buildSuperheroPdf(
   const child = name.trim() || 'Little Hero';
   const title = heroBookTitle(name, heroName);
   const totalPages = chapters.length + 2;
+  const backBlurb = storyOverrides?.backBlurb?.trim()
+    || `When trouble blocks the road and ${child} is too small to help, a promise is made. Year by year, learning and kind hands build the way to becoming ${heroName} — until the day everyone needs saving. A heart-warming superhero adventure about learning, patience and kindness.`;
   const pages: string[] = [
     coverPage(
       imageNames, coverIndex, images[coverIndex],
@@ -60,21 +68,22 @@ export async function buildSuperheroPdf(
       heroCoverSubtitle(hero, gender),
       `A storybook starring ${child}`,
     ),
-    ...chapters.map((chapter, i) =>
-      storyPage(
+    ...chapters.map((chapter, i) => {
+      const custom = storyOverrides?.chapters?.[i];
+      return storyPage(
         imageNames, i, images[i],
         {
           kicker: `CHAPTER ${i + 1}  -  POWER ${chapter.power}%  -  ${chapter.suitStatus.toUpperCase()}`,
-          heading: chapter.heading,
-          paragraph: heroShortParagraph(chapter, child, heroName, gender),
+          heading: custom?.heading?.trim() || chapter.heading,
+          paragraph: custom?.text?.trim() || heroShortParagraph(chapter, child, heroName, gender),
         },
         `${title}  -  Story page ${i + 1} of ${chapters.length}  -  Book page ${i + 2} of ${totalPages}`,
-      ),
-    ),
+      );
+    }),
     backCoverPage(
       imageNames, backIndex, images[backIndex],
       [heroBackHeading(hero, gender), `${child.toUpperCase()}?`],
-      `When trouble blocks the road and ${child} is too small to help, a promise is made. Year by year, learning and kind hands build the way to becoming ${heroName} — until the day everyone needs saving. A heart-warming superhero adventure about learning, patience and kindness.`,
+      backBlurb,
       ['Because a real hero is not just strong.', 'A real hero has a kind heart.'],
     ),
   ];

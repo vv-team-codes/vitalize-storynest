@@ -25,6 +25,9 @@ export function buildSuperheroProject(args: {
   /** Own generated front/back cover images (new books). */
   coverImage?: string | null;
   backCoverImage?: string | null;
+  storyboardSheets?: string[];
+  customChapters?: ({ heading: string; text: string } | null)[];
+  customBackBlurb?: string;
   storyPages?: number;
   createdAt: string;
   updatedAt: string;
@@ -58,6 +61,9 @@ export function buildSuperheroProject(args: {
       storyPages: args.storyPages ?? 10,
       coverImageDataUrl: args.coverImage || undefined,
       backCoverImageDataUrl: args.backCoverImage || undefined,
+      storyboardSheets: args.storyboardSheets?.length ? args.storyboardSheets : undefined,
+      customChapters: args.customChapters?.every(Boolean) ? (args.customChapters as { heading: string; text: string }[]) : undefined,
+      customBackBlurb: args.customBackBlurb || undefined,
     },
     pages: args.images.flatMap((image, i) =>
       image
@@ -65,8 +71,8 @@ export function buildSuperheroProject(args: {
             {
               id: `${args.id}-page-${i + 1}`,
               pageNumber: i + 1,
-              title: `Age ${chapters[i].age} — ${chapters[i].heading}`,
-              text: chapters[i].paragraphs(name, heroName, args.gender).join('\n\n'),
+              title: args.customChapters?.[i]?.heading || chapters[i].heading,
+              text: args.customChapters?.[i]?.text || chapters[i].paragraphs(name, heroName, args.gender).join('\n\n'),
               illustrationPrompt: heroStagePrompt(args.hero, chapters[i], args.gender, i, chapters.length, name),
               illustrationSvgDataUrl: image,
               seed: i + 1,

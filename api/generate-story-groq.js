@@ -324,6 +324,32 @@ function validateDescription(data) {
   return out;
 }
 
+const STORYBOARD_SYSTEM_PROMPT = [
+  'You write continuous, heartfelt children\'s superhero storybook pages from an ordered sequence of illustrated story panels.',
+  'Reply with JSON ONLY, no other text.',
+  'The JSON must have exactly these keys:',
+  'pages (array with ONE entry per panel image in exact panel order: { heading (2-5 words title), text (2-4 short sentences, 35-65 words, first-person "I" voice of the child, matching what is visibly happening in THAT exact panel while flowing smoothly as one continuous story from panel 1 to the last) }),',
+  'backBlurb (2-3 sentences summarizing the whole adventure for the back cover).',
+  'Rules: never include page numbers inside text; stay warm, modest, child-safe and encouraging; never invent scenes that contradict what is drawn in the panel.',
+].join(' ');
+
+function validateStoryboardStory(data, expectedCount) {
+  if (!data || typeof data !== 'object' || !Array.isArray(data.pages)) return null;
+  if (data.pages.length !== expectedCount) return null;
+  const pages = [];
+  for (let i = 0; i < expectedCount; i++) {
+    const p = data.pages[i];
+    if (!p || typeof p !== 'object') return null;
+    const heading = cleanStr(p.heading, 60);
+    const text = cleanStr(p.text, 550);
+    if (!heading || !text) return null;
+    if (REFUSAL_RE.test(heading) || REFUSAL_RE.test(text) || REFUSAL_START_RE.test(text)) return null;
+    pages.push({ heading: heading, text: text });
+  }
+  const backBlurb = cleanStr(data.backBlurb, 450);
+  return backBlurb ? { pages: pages, backBlurb: backBlurb } : { pages: pages };
+}
+
 // One chat-completions call to one provider. Never throws: every
 // failure comes back as { attempted: true, ok: false } so the caller
 // can fall through to the next provider. Providers with no key
@@ -441,6 +467,55 @@ async function handleStoryWithFallback(req, res, userPrompt, pageCount, prefer) 
   return send(res, 502, { error: 'unavailable' });
 }
 
+async function handleStoryboardStoryWithFallback(req, res, payload) {
+  const deadline = Date.now() + OVERALL_DEADLINE_MS;
+  const hints = payload.chaptersMeta.map(function (c, i) {
+    return 'Panel ' + (i + 1) + ' (' + c.heading + ', ' + c.suitStatus + '): ' + c.hint;
+  }).join('\n');
+  const content = [
+    {
+      type: 'text',
+      text: [
+        'Write a continuous ' + payload.panels.length + '-page first-person superhero story starring ' + payload.childName + ' becoming ' + payload.heroName + ' (' + payload.gender + ').',
+        'Look closely at each attached panel image in order (Panel 1 to Panel ' + payload.panels.length + ') and write text that matches BOTH the continuous story arc AND what is literally shown in each panel:',
+        hints,
+      ].join('\n'),
+    },
+  ].concat(payload.panels.map(function (img) {
+    return { type: 'image_url', image_url: { url: img, detail: 'low' } };
+  }));
+  const messages = [
+    { role: 'system', content: STORYBOARD_SYSTEM_PROMPT },
+    { role: 'user', content: content },
+  ];
+  let attempted = 0;
+  let rateLimited = 0;
+  for (let i = 0; i < VISION_PROVIDERS.length; i++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    const provider = VISION_PROVIDERS[i];
+    if (!process.env[provider.keyEnv]) continue;
+    const result = await callChat(
+      provider, messages, MAX_TOKENS, 0.7,
+      Math.min(PER_PROVIDER_TIMEOUT_MS, remaining)
+    );
+    if (!result.attempted) continue;
+    attempted += 1;
+    if (result.rateLimited) rateLimited += 1;
+    if (!result.ok) continue;
+    const story = validateStoryboardStory(parseJsonLoose(result.content), payload.panels.length);
+    if (!story) {
+      console.error('storyboard story fallback', provider.name, 'bad shape');
+      continue;
+    }
+    describeGlobalCount += 1;
+    return send(res, 200, story);
+  }
+  if (attempted === 0) return send(res, 503, { error: 'not-configured' });
+  if (attempted === rateLimited) return send(res, 429, { error: 'limit' });
+  return send(res, 502, { error: 'unavailable' });
+}
+
 // Try the vision providers in order until one returns a valid
 // picture description. Same answer contract as the story chain.
 async function handleDescribeWithFallback(req, res, image) {
@@ -477,6 +552,55 @@ async function handleDescribeWithFallback(req, res, image) {
     }
     describeGlobalCount += 1;
     return send(res, 200, description);
+  }
+  if (attempted === 0) return send(res, 503, { error: 'not-configured' });
+  if (attempted === rateLimited) return send(res, 429, { error: 'limit' });
+  return send(res, 502, { error: 'unavailable' });
+}
+
+async function handleStoryboardStoryWithFallback(req, res, payload) {
+  const deadline = Date.now() + OVERALL_DEADLINE_MS;
+  const hints = payload.chaptersMeta.map(function (c, i) {
+    return 'Panel ' + (i + 1) + ' (' + c.heading + ', ' + c.suitStatus + '): ' + c.hint;
+  }).join('\n');
+  const content = [
+    {
+      type: 'text',
+      text: [
+        'Write a continuous ' + payload.panels.length + '-page first-person superhero story starring ' + payload.childName + ' becoming ' + payload.heroName + ' (' + payload.gender + ').',
+        'Look closely at each attached panel image in order (Panel 1 to Panel ' + payload.panels.length + ') and write text that matches BOTH the continuous story arc AND what is literally shown in each panel:',
+        hints,
+      ].join('\n'),
+    },
+  ].concat(payload.panels.map(function (img) {
+    return { type: 'image_url', image_url: { url: img, detail: 'low' } };
+  }));
+  const messages = [
+    { role: 'system', content: STORYBOARD_SYSTEM_PROMPT },
+    { role: 'user', content: content },
+  ];
+  let attempted = 0;
+  let rateLimited = 0;
+  for (let i = 0; i < VISION_PROVIDERS.length; i++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    const provider = VISION_PROVIDERS[i];
+    if (!process.env[provider.keyEnv]) continue;
+    const result = await callChat(
+      provider, messages, MAX_TOKENS, 0.7,
+      Math.min(PER_PROVIDER_TIMEOUT_MS, remaining)
+    );
+    if (!result.attempted) continue;
+    attempted += 1;
+    if (result.rateLimited) rateLimited += 1;
+    if (!result.ok) continue;
+    const story = validateStoryboardStory(parseJsonLoose(result.content), payload.panels.length);
+    if (!story) {
+      console.error('storyboard story fallback', provider.name, 'bad shape');
+      continue;
+    }
+    describeGlobalCount += 1;
+    return send(res, 200, story);
   }
   if (attempted === 0) return send(res, 503, { error: 'not-configured' });
   if (attempted === rateLimited) return send(res, 429, { error: 'limit' });
@@ -543,6 +667,33 @@ module.exports = async function handler(req, res) {
     }
     if (describeLimitHit(req)) return send(res, 429, { error: 'limit' });
     return handleDescribeWithFallback(req, res, image);
+  }
+
+  if (body.action === 'storyboard_story') {
+    const rawPanels = Array.isArray(body.panels) ? body.panels : [];
+    const panels = rawPanels.filter(function (p) {
+      return typeof p === 'string' && p.indexOf('data:image/') === 0 && p.length <= 450000;
+    });
+    if (panels.length < 3 || panels.length > 15 || panels.length !== rawPanels.length) {
+      return send(res, 400, { error: 'bad-request' });
+    }
+    if (describeLimitHit(req)) return send(res, 429, { error: 'limit' });
+    const rawMeta = Array.isArray(body.chaptersMeta) ? body.chaptersMeta : [];
+    const chaptersMeta = panels.map(function (_, idx) {
+      const m = rawMeta[idx] && typeof rawMeta[idx] === 'object' ? rawMeta[idx] : {};
+      return {
+        heading: cleanStr(m.heading, 60) || ('Chapter ' + (idx + 1)),
+        suitStatus: cleanStr(m.suitStatus, 40) || '',
+        hint: cleanStr(m.hint, 180) || '',
+      };
+    });
+    return handleStoryboardStoryWithFallback(req, res, {
+      panels: panels,
+      childName: cleanStr(body.childName, 40) || 'Little Hero',
+      heroName: cleanStr(body.heroName, 50) || 'Superhero',
+      gender: body.gender === 'girl' ? 'girl' : 'boy',
+      chaptersMeta: chaptersMeta,
+    });
   }
 
   const idea = cleanStr(body.idea, 500);

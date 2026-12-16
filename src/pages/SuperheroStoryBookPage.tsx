@@ -30,6 +30,8 @@ import {
   heroSafePrompt,
   heroShortParagraph,
   heroStagePrompt,
+  heroStoryboardSheetPrompt,
+  heroStoryboardSheetSafePrompt,
   heroTitleLine,
   inferGenderFromText,
   pickRandomPowerOrigin,
@@ -46,6 +48,8 @@ import { SMALL_PHOTO_WARNING, characterCropDataUrl, faceCropDataUrl, isSmallPhot
 import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
 import { buildSuperheroPdf } from '../engines/superheroPdf';
 import { buildSuperheroProject } from '../engines/superheroProject';
+import { fetchStoryboardStory } from '../engines/storyBrain';
+import { planStoryboardBatches, sliceStoryboardGrid } from '../engines/storyboardGrid';
 import {
   downscaleDataUrl,
   realImageErrorText,
@@ -133,6 +137,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [backCoverImage, setBackCoverImage] = useState<string | null>(null);
   const [coverState, setCoverState] = useState<StageState>('waiting');
   const [backCoverState, setBackCoverState] = useState<StageState>('waiting');
+  const [storyboardSheets, setStoryboardSheets] = useState<string[]>([]);
+  const [customStoryPages, setCustomStoryPages] = useState<({ heading: string; text: string } | null)[]>([]);
+  const [customBackBlurb, setCustomBackBlurb] = useState<string>('');
+  const [matchingStory, setMatchingStory] = useState(false);
   // Legacy saved book with no cover pictures: reader/PDF fall back
   // to different chapter pictures so the old book still opens.
   const [legacyCovers, setLegacyCovers] = useState(false);
@@ -184,6 +192,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     setBackCoverImage(null);
     setCoverState('waiting');
     setBackCoverState('waiting');
+    setStoryboardSheets([]);
+    setCustomStoryPages([]);
+    setCustomBackBlurb('');
+    setMatchingStory(false);
     setLegacyCovers(false);
     setError('');
     setPage(0);
@@ -270,6 +282,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     setBackCoverImage(savedBack);
     setCoverState(savedCover ? 'done' : 'waiting');
     setBackCoverState(savedBack ? 'done' : 'waiting');
+    setStoryboardSheets(saved.superhero.storyboardSheets || []);
+    setCustomStoryPages(saved.superhero.customChapters || []);
+    setCustomBackBlurb(saved.superhero.customBackBlurb || '');
     setLegacyCovers(!savedCover || !savedBack);
     setPage(0);
   }, [editingProjectId, projects]);
@@ -408,6 +423,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     effectivePath: PowerPath = resolvedPowerPath || powerPath,
     cover: string | null = coverImage,
     back: string | null = backCoverImage,
+    sheets: string[] = storyboardSheets,
+    customChapters: ({ heading: string; text: string } | null)[] = customStoryPages,
+    backBlurb: string = customBackBlurb,
   ) => {
     if (!hero || (!current.some(Boolean) && !cover && !back)) return;
     saveProject(
@@ -423,6 +441,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         images: current,
         coverImage: cover,
         backCoverImage: back,
+        storyboardSheets: sheets,
+        customChapters,
+        customBackBlurb: backBlurb,
         createdAt: projectCreatedAtRef.current,
         updatedAt: new Date().toISOString(),
       }),
@@ -466,9 +487,100 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     const current = [...images];
     let cover = coverImage;
     let back = backCoverImage;
+    const sheets = [...storyboardSheets];
+    let nextCustomPages = [...customStoryPages];
+    let nextBackBlurb = customBackBlurb;
     try {
-      // 1) Story chapters in order (outfit progression), reusing
-      //    finished pictures on retry — never regenerate those.
+      // 1) Master Storyboard Grid Pipeline (when starting fresh):
+      //    Generates a 2K multi-panel visual sketch grid with the uploaded
+      //    photo so every panel locks the exact child face & story sequence,
+      //    slices it cleanly on canvas, and matches story text via vision.
+      const isFreshRun = !cover && !back && current.every((img) => !img);
+      if (isFreshRun) {
+        const photoFaceCrop = await faceCropDataUrl(photo);
+        const batches = planStoryboardBatches(storyPages);
+        let suitAnchorCrop: string | null = null;
+        for (let b = 0; b < batches.length; b++) {
+          if (cancelRef.current) break;
+          const batch = batches[b];
+          for (const slot of batch.slots) {
+            if (slot.kind === 'cover') setCoverState('making');
+            else if (slot.kind === 'back') setBackCoverState('making');
+            else if (slot.chapterIndex !== undefined) {
+              const ci = slot.chapterIndex;
+              setStageStates((prev) => prev.map((s, k) => (k === ci ? 'making' : s)));
+            }
+          }
+          const extraRefs = withFaceCropReference(
+            photoFaceCrop,
+            suitAnchorCrop ? [suitAnchorCrop] : [],
+            photo,
+          );
+          const submitBatch = async (prompt: string) => {
+            const submitted = await submitRealImage({
+              prompt,
+              aspectRatio: batch.aspectRatio,
+              resolution: batch.resolution,
+              referenceImage: photo,
+              extraReferences: extraRefs.length ? extraRefs : undefined,
+              requireReference: true,
+            });
+            if ('error' in submitted) return { error: submitted.error as RealImageError };
+            return waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
+          };
+          let sheetRes = await submitBatch(
+            heroStoryboardSheetPrompt(hero, gender, effectiveChapters, batch.cols, batch.rows, batch.slots, characterTraits),
+          );
+          if ('error' in sheetRes && sheetRes.error !== 'cancelled') {
+            sheetRes = await submitBatch(
+              heroStoryboardSheetSafePrompt(hero, gender, effectiveChapters, batch.cols, batch.rows, batch.slots, characterTraits),
+            );
+          }
+          if ('error' in sheetRes) {
+            if (sheetRes.error !== 'cancelled') setError(realImageErrorText(sheetRes.error));
+            break;
+          }
+          try {
+            const previewSheet = await downscaleDataUrl(sheetRes.image, 1280).catch(() => sheetRes.image);
+            if (batch.cols * batch.rows > 1) {
+              sheets.push(previewSheet);
+              setStoryboardSheets([...sheets]);
+            }
+            const sliced = await sliceStoryboardGrid(sheetRes.image, batch.cols, batch.rows, batch.slots.length);
+            batch.slots.forEach((slot, sIdx) => {
+              const panelImg = sliced[sIdx];
+              if (!panelImg) return;
+              if (slot.kind === 'cover') {
+                cover = panelImg;
+                setCoverImage(panelImg);
+                setCoverState('done');
+              } else if (slot.kind === 'back') {
+                back = panelImg;
+                setBackCoverImage(panelImg);
+                setBackCoverState('done');
+              } else if (slot.chapterIndex !== undefined) {
+                const ci = slot.chapterIndex;
+                current[ci] = panelImg;
+                setStageStates((prev) => prev.map((s, k) => (k === ci ? 'done' : s)));
+              }
+            });
+            setImages([...current]);
+            setLegacyCovers(false);
+            saveToCreations(current, effectivePath, cover, back, sheets, nextCustomPages, nextBackBlurb);
+            if (!suitAnchorCrop) {
+              const firstSuit = firstSuitImage(current, effectiveChapters) || cover;
+              if (firstSuit) suitAnchorCrop = await characterCropDataUrl(firstSuit, 'suit');
+            }
+          } catch {
+            // Slicing failed cleanly; fallback loop below generates any missing panels individually.
+            break;
+          }
+          if (b < batches.length - 1) await sleep(3200);
+        }
+      }
+
+      // 2) Fallback / retry loop: fills any missing story chapters, front cover, or back cover
+      //    one by one (also powers "Continue my storybook" after partial runs).
       for (let i = 0; i < storyPages; i++) {
         if (cancelRef.current) break;
         if (current[i]) continue;
@@ -477,7 +589,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         if (image) {
           current[i] = image;
           setImages([...current]);
-          saveToCreations(current, effectivePath, cover, back);
+          saveToCreations(current, effectivePath, cover, back, sheets, nextCustomPages, nextBackBlurb);
           setStageStates((prev) => prev.map((s, k) => (k === i ? 'done' : s)));
           setPage(i + 1);
         } else {
@@ -486,8 +598,6 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         }
         await sleep(3200);
       }
-      // 2) Front cover, then 3) back cover — each its OWN generated
-      //    picture, counted in progress and credits (story + 2).
       if (!cancelRef.current && current.every(Boolean) && !cover) {
         setCoverState('making');
         const image = await makeCover('cover', current, effectiveChapters);
@@ -496,7 +606,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           setCoverImage(image);
           setCoverState('done');
           setLegacyCovers(false);
-          saveToCreations(current, effectivePath, cover, back);
+          saveToCreations(current, effectivePath, cover, back, sheets, nextCustomPages, nextBackBlurb);
           setPage(0);
           await sleep(3200);
         } else {
@@ -511,12 +621,43 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           setBackCoverImage(image);
           setBackCoverState('done');
           setLegacyCovers(false);
-          saveToCreations(current, effectivePath, cover, back);
+          saveToCreations(current, effectivePath, cover, back, sheets, nextCustomPages, nextBackBlurb);
           setPage(storyPages + 1);
         } else {
           setBackCoverState('failed');
         }
       }
+
+      // 3) Story matching from the generated panels (when vision endpoint is available).
+      if (!cancelRef.current && current.every(Boolean) && nextCustomPages.length !== storyPages) {
+        setMatchingStory(true);
+        try {
+          const compactPanels = await Promise.all(
+            (current as string[]).map((img) => downscaleDataUrl(img, 384).catch(() => img)),
+          );
+          const matched = await fetchStoryboardStory({
+            panels: compactPanels,
+            childName: childName.trim() || 'Little Hero',
+            heroName,
+            gender,
+            chaptersMeta: effectiveChapters.map((c) => ({
+              heading: c.heading,
+              suitStatus: c.suitStatus,
+              hint: c.scene,
+            })),
+          });
+          if (matched) {
+            nextCustomPages = matched.pages;
+            nextBackBlurb = matched.backBlurb || '';
+            setCustomStoryPages(nextCustomPages);
+            setCustomBackBlurb(nextBackBlurb);
+            saveToCreations(current, effectivePath, cover, back, sheets, nextCustomPages, nextBackBlurb);
+          }
+        } finally {
+          setMatchingStory(false);
+        }
+      }
+
       if (current.every(Boolean) && cover && back) {
         setPage(0);
         pushToast({ type: 'success', title: 'Your superhero storybook is ready', description: 'Saved to My Creations. Read it below or download the PDF.' });
@@ -531,7 +672,17 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     if (!hero || (!bookReady && !legacyReady)) return;
     setDownloading(true);
     try {
-      const blob = await buildSuperheroPdf(hero, childName.trim(), gender, resolvedPowerPath || powerPath, images as string[], storyPages, sanitizeCustomPowerIdea(customIdea), { coverImage, backCoverImage });
+      const blob = await buildSuperheroPdf(
+        hero,
+        childName.trim(),
+        gender,
+        resolvedPowerPath || powerPath,
+        images as string[],
+        storyPages,
+        sanitizeCustomPowerIdea(customIdea),
+        { coverImage, backCoverImage },
+        customStoryPages.length ? { chapters: customStoryPages, backBlurb: customBackBlurb || undefined } : undefined,
+      );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -731,6 +882,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             <Wand2 size={17} />
             {photoProcessing
               ? 'Processing photo…'
+              : matchingStory
+              ? 'Writing story to match storyboard…'
               : making
               ? `Making picture ${Math.min(doneCount + 1, totalImages)} of ${totalImages}…`
               : doneCount > 0 && !bookReady
@@ -774,10 +927,27 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
 
       {mode === 'hero' && hero && doneCount > 0 && (
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', alignItems: 'center' }}>
+          {storyboardSheets.length > 0 && (
+            <details style={{ width: '100%', maxWidth: 560 }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '0.88rem', color: 'var(--color-text-secondary)' }}>
+                Master Storyboard Sketch ({storyboardSheets.length} sheet{storyboardSheets.length === 1 ? '' : 's'})
+              </summary>
+              <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.5rem' }}>
+                {storyboardSheets.map((sheet, idx) => (
+                  <img
+                    key={idx}
+                    src={sheet}
+                    alt={`Master storyboard sheet ${idx + 1}`}
+                    style={{ width: '100%', borderRadius: 8, boxShadow: 'var(--shadow-sm)' }}
+                  />
+                ))}
+              </div>
+            </details>
+          )}
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-            {['Front Cover', ...chapters.map((c) => c.heading), 'Back Cover'].map((label, i) => (
+            {['Front Cover', ...chapters.map((c, idx) => customStoryPages[idx]?.heading || c.heading), 'Back Cover'].map((label, i) => (
               <button
-                key={label}
+                key={`${i}-${label}`}
                 type="button"
                 className={`btn btn-sm ${page === i ? 'btn-primary' : 'btn-outline'}`}
                 disabled={i >= 1 && i <= storyPages && !images[i - 1]}
@@ -799,6 +969,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             coverImage={coverImage}
             backCoverImage={backCoverImage}
             legacyCovers={legacyCovers}
+            customStoryPages={customStoryPages}
+            customBackBlurb={customBackBlurb}
           />
 
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -848,7 +1020,9 @@ const HeroBookPage: React.FC<{
   coverImage: string | null;
   backCoverImage: string | null;
   legacyCovers?: boolean;
-}> = ({ hero, name, gender, powerPath, storyPages, page, images, coverImage, backCoverImage, legacyCovers }) => {
+  customStoryPages?: ({ heading: string; text: string } | null)[];
+  customBackBlurb?: string;
+}> = ({ hero, name, gender, powerPath, storyPages, page, images, coverImage, backCoverImage, legacyCovers, customStoryPages, customBackBlurb }) => {
   const PAGES = storyChapterCount(storyPages);
   const heroName = heroDisplayName(hero, gender);
   const chapters = heroChapters(hero, powerPath || null, storyPages, gender);
@@ -900,9 +1074,13 @@ const HeroBookPage: React.FC<{
             <div style={{ color: '#c9932b', fontWeight: 800, fontSize: 'clamp(1rem, 3.6vw, 1.45rem)', textTransform: 'uppercase' }}>{child}?</div>
           </div>
           <p style={{ color: '#44506a', lineHeight: 1.65, margin: 0, fontSize: 'clamp(0.8rem, 2.6vw, 0.98rem)' }}>
-            When trouble blocks the road and {child} is too small to help, a promise is made.
-            Year by year, learning and kind hands build the way to becoming {heroName} — until
-            the day everyone needs saving.
+            {customBackBlurb?.trim() || (
+              <>
+                When trouble blocks the road and {child} is too small to help, a promise is made.
+                Year by year, learning and kind hands build the way to becoming {heroName} — until
+                the day everyone needs saving.
+              </>
+            )}
           </p>
           <p style={{ color: '#3a1c6b', fontStyle: 'italic', lineHeight: 1.6, margin: 0 }}>
             Because a real hero is not just strong.<br />A real hero has a kind heart.
@@ -915,16 +1093,17 @@ const HeroBookPage: React.FC<{
 
   const i = page - 1;
   const chapter = chapters[i];
+  const customPage = customStoryPages?.[i];
   return (
     <div style={{ ...frame, padding: '5% 6% 4.5%' }}>
       <div style={{ background: '#3a1c6b', borderRadius: 14, padding: '3.5% 5%', textAlign: 'center', flex: 'none' }}>
         <div style={{ color: '#ffd13f', fontWeight: 700, fontSize: 'clamp(0.52rem, 1.6vw, 0.68rem)', letterSpacing: '0.05em' }}>
           CHAPTER {i + 1} • POWER {chapter.power}% • {chapter.suitStatus.toUpperCase()}
         </div>
-        <h3 style={{ color: '#fff', fontSize: 'clamp(1.1rem, 3.8vw, 1.6rem)', margin: '0.25rem 0 0' }}>{chapter.heading}</h3>
+        <h3 style={{ color: '#fff', fontSize: 'clamp(1.1rem, 3.8vw, 1.6rem)', margin: '0.25rem 0 0' }}>{customPage?.heading || chapter.heading}</h3>
       </div>
       <p style={{ color: '#44506a', textAlign: 'center', fontSize: 'clamp(0.82rem, 2.7vw, 1rem)', lineHeight: 1.65, margin: '4% 1% 0', flex: 'none' }}>
-        {heroShortParagraph(chapter, child, heroName, gender)}
+        {customPage?.text || heroShortParagraph(chapter, child, heroName, gender)}
       </p>
       {illo(images[i], { flex: '1 1 auto', minHeight: 0, marginTop: '4%' })}
       <div style={{ marginTop: '3%', textAlign: 'center', color: '#8a94ab', fontSize: '0.7rem', flex: 'none' }}>

@@ -164,6 +164,12 @@ export interface EkiddyProject {
     /** Own generated cover pictures (absent in legacy books). */
     coverImageDataUrl?: string;
     backCoverImageDataUrl?: string;
+    /** Generated storyboard sheet previews (2K grid). */
+    storyboardSheets?: string[];
+    /** Vision-matched story headings/paragraphs per page. */
+    customChapters?: { heading: string; text: string }[];
+    /** Vision-matched back cover blurb. */
+    customBackBlurb?: string;
     /** Legacy: typed total book pages in old saved books. */
     totalPages?: number;
   };
