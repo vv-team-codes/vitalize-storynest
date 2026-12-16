@@ -55,8 +55,8 @@ describe('storybook face reference chain', () => {
 
   it('FACE_LOCK prompt names the reference chain roles', () => {
     expect(FACE_LOCK).toMatch(/reference image 1 is the original uploaded photo/);
-    expect(FACE_LOCK).toMatch(/reference image 2 is the FIRST finished page/);
-    expect(FACE_LOCK).toMatch(/face never changes from the first page to the last/);
+    expect(FACE_LOCK).toMatch(/reference image 2 is a close-up crop/);
+    expect(FACE_LOCK).toMatch(/face and age never change from the first page to the last/);
     expect(FACE_LOCK).not.toMatch(/ignore that face/);
   });
 
@@ -77,7 +77,7 @@ describe('storybook face reference chain', () => {
   it('image API forwards photo + both extra references to the model', () => {
     const api = readFileSync('api/generate-image-openrouter.js', 'utf8');
     expect(api).toMatch(/extra_references/);
-    expect(api).toMatch(/\.slice\(0, 2\)/);
+    expect(api).toMatch(/\.slice\(0, 3\)/);
     expect(api).toMatch(/const allRefs = reference \? \[reference\]\.concat\(extraRefs\) : \[\]/);
     expect(api).toMatch(/input_references: allRefs\.map/);
     expect(api).toMatch(/prompt\.length > 6000/);
@@ -86,6 +86,6 @@ describe('storybook face reference chain', () => {
   it('client sends extra_references only alongside the original photo', () => {
     const client = readFileSync('src/engines/realImage.ts', 'utf8');
     expect(client).toMatch(/extra_references: req\.extraReferences/);
-    expect(client).toMatch(/\.slice\(0, 2\)/);
+    expect(client).toMatch(/\.slice\(0, 3\)/);
   });
 });

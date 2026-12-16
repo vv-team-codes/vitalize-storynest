@@ -5,9 +5,9 @@
 // back cover each get their OWN generated image, so a book always
 // generates storyPages + 2 images and credits must say so.
 
-/** Estimated OpenRouter image price (~$0.039/image). Always shown
+/** Estimated OpenRouter image price (~$0.067/image). Always shown
  * to the user labelled as an estimate. */
-export const IMAGE_PRICE_USD_ESTIMATE = 0.039;
+export const IMAGE_PRICE_USD_ESTIMATE = 0.067;
 
 /** Mandatory non-story pages: front cover + back cover. */
 export const COVER_PAGES = 2;
@@ -24,8 +24,9 @@ export interface StorybookCostEstimate {
   label: string;
 }
 
-/** Credits formula: (story pages + 2 cover images) x ~$0.039.
- * 5 story pages = 7 images ≈ $0.27; 10 = 12 ≈ $0.47. */
+/** Credits formula: (story pages + 2 cover images) x ~$0.067 (stronger
+ * face-identity model, 16 Dec 2026). 5 story pages = 7 images
+ * ≈ $0.47; 10 = 12 ≈ $0.80; 15 = 17 ≈ $1.14. */
 export const storybookCostEstimate = (storyPages: number): StorybookCostEstimate => {
   const images = bookImageCount(storyPages);
   const costUsd = images * IMAGE_PRICE_USD_ESTIMATE;
@@ -52,14 +53,30 @@ export const storybookCostEstimate = (storyPages: number): StorybookCostEstimate
  * Included in EVERY storybook image prompt (hero + occupations,
  * chapters, covers, safe retries); short form in video prompts. */
 export const FACE_LOCK =
-  'FACE LOCK — REFERENCE CHAIN: reference image 1 is the original uploaded photo; ' +
-  'reference image 2 is the FIRST finished page of this same book, showing this same child already drawn. ' +
-  'The child in this picture must be that exact same child: copy the face shape, eyes, nose, smile, skin tone and hair ' +
-  'from reference images 1 and 2 exactly — recognisably the same person at ANY angle (front, side profile, three-quarter view, turned head); ' +
-  'age progression only slight; never a different or generic cartoon face; face fully visible and uncovered. ' +
-  'If a third reference image is present, it shows the current outfit: copy that outfit exactly. ' +
-  'Ignore the outfit, pose and scene of reference image 2 — this page\'s outfit and scene are exactly as described in this prompt. ' +
-  'Only the scene, pose and the stated outfit stage change; the face never changes from the first page to the last.';
+  'FACE LOCK — SAME CHILD, SAME AGE, EVERY PAGE: reference image 1 is the original uploaded photo of the child; ' +
+  'reference image 2 is a close-up crop of that same child\'s face from the same photo. ' +
+  'Any further reference images are finished pages of this same book showing this same child already drawn. ' +
+  'The child in this picture must be that exact same child at exactly the same age as in the photo — never older, never younger, no growing up between pages: ' +
+  'copy the face shape, eyes, eyebrows, nose, smile, skin tone, ears and hair from the reference images exactly, recognisably the same person at ANY angle ' +
+  '(front, side profile, three-quarter view, turned head). The scene, body and background are colourful animated storybook style, ' +
+  'but the face is only slightly stylised — it must still look like the real child in the photo, never a different or generic cartoon face. ' +
+  'Face fully visible and uncovered. If a finished-page reference is present, copy its outfit exactly when this prompt says the outfit is the same; ' +
+  'ignore its pose and scene. Only the scene, pose and the stated outfit stage change; the face and age never change from the first page to the last.';
+
+/** Extra references with the face crop FIRST (right after the full
+ * photo), then the identity anchor + same-outfit page. Cap 3 extra
+ * references (full photo + face crop + anchor + outfit page). */
+export function withFaceCropReference(
+  faceCrop: string | null | undefined,
+  extra: string[],
+  photo: string,
+): string[] {
+  const refs: string[] = [];
+  for (const r of [faceCrop, ...extra]) {
+    if (r && r !== photo && !refs.includes(r)) refs.push(r);
+  }
+  return refs.slice(0, 3);
+}
 
 /**
  * Extra reference images for one storybook picture, in order:
@@ -104,18 +121,18 @@ export const FACE_LOCK_SHORT =
 /** No blank box/frame/panel inside any illustration (King book
  * ch.4: big empty cream rectangle inside the picture). */
 export const NO_BOX_RULE =
-  'NO BLANK BOXES: no empty boxes, blank rectangles, frames, panels, posters, banners, speech bubbles or empty picture frames anywhere inside the illustration — the living scene fills the whole picture edge to edge.';
+  'NO BLANK BOXES: no empty boxes, blank or solid-colour rectangles, frames, panels, posters, banners, signs, speech bubbles or empty picture frames anywhere inside the illustration — no flat coloured block of any colour; the living scene fills the whole picture edge to edge with real scenery.';
 
 /** Generation-time self-check, appended to EVERY storybook image
  * prompt (chapters, front cover, back cover, safe retries) so the
  * image model checks itself before drawing. */
 export const STORYBOOK_SELF_CHECK =
   'SELF-CHECK BEFORE DRAWING — verify all six, fix any that fail: ' +
-  '(1) TEXT = IMAGE: the picture shows exactly the scene/moment the page text describes, nothing before or after it; ' +
+  '(1) SCENE PRESENT: the exact story beat named in this prompt is visibly happening in the picture — same place, same action, same people — nothing before or after it; ' +
   '(2) OUTFIT STATE: the outfit is exactly the one stated for this page (normal dress before the suit/outfit exists, the earned suit/outfit only after it is created, the identical suit/outfit on every later page; the dress never changes while travelling, arriving, or entering/leaving a place); ' +
   '(3) NO REPEAT: this composition is different from the front cover, every chapter picture and the back cover — never the same pose, framing and background as another page; ' +
   '(4) CORRECT PROPS ONLY: only this character\'s own suit/outfit and props appear — no other hero\'s or job\'s suit, glove, emblem, cape or tools; ' +
-  '(5) FACE LOCK: the face is the original photo child, recognisable at any angle, never a different/generic face; ' +
+  '(5) FACE LOCK: the face is the original photo child at the same age as the photo, recognisable at any angle, never older/younger, never a different/generic face; ' +
   '(6) NO BLANK BOXES: no empty box, frame, panel, poster, banner or speech bubble inside the picture.';
 
 /** Cover/back images saved with a project (legacy books have none). */

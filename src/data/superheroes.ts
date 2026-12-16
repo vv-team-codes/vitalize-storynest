@@ -41,7 +41,7 @@ export type PowerPath = string;
  * pages + back cover (dedication/about removed, so no picture is
  * ever repeated). Front and back covers each get their OWN
  * generated image: total pages = story + 2 and generated images
- * = story + 2 (5 story pages = 7 images ≈ $0.27). */
+ * = story + 2 (5 story pages = 7 images ≈ $0.47). */
 export const MIN_STORY_PAGES = 5;
 export const MAX_STORY_PAGES = 15;
 export const DEFAULT_STORY_PAGES = 10;
@@ -615,7 +615,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
         const p = pron(gender);
         return [
           'The rain came again, just like that first day, and the road flooded once more. But this time, when people looked around for help, they saw a small hero arriving through the rain in a shining suit. This time, help had come, and help was me.',
-          'I remembered standing helpless at this same water when I was nine, in my everyday clothes, with only a promise. Now my suit hummed with power, and my heart was calm. I called out so everyone could hear: do not be afraid, hold on tight, I am coming for each and every one of you.',
+          'I remembered standing helpless at this same water at the very start, in my everyday clothes, with only a promise. Now my suit hummed with power, and my heart was calm. I called out so everyone could hear: do not be afraid, hold on tight, I am coming for each and every one of you.',
           `One by one, I began carrying people across the rushing water, children first, then the grandfather, then everyone else. ${p.subj === 'she' ? 'She' : 'He'} worked carefully, never rushing, never letting go. In my mind I kept saying, this is why I learned, this is why I never gave up.`,
         ];
       },
@@ -737,8 +737,15 @@ const dedupeRepeatedWords = (text: string): string =>
   text.split(/\s+/).filter((w, i, arr) => i === 0 || w.toLowerCase() !== arr[i - 1].toLowerCase()).join(' ');
 
 /** "<Name> the <Hero>" exactly once — never "Ram the the Flash". */
-export const heroBookTitle = (name: string, heroName: string): string =>
-  dedupeRepeatedWords(`${name.trim() || 'Little Hero'} the ${heroNameWithoutThe(heroName)}`);
+export const heroBookTitle = (name: string, heroName: string): string => {
+  const child = name.trim() || 'Little Hero';
+  const hero = heroNameWithoutThe(heroName);
+  // Child named after the hero ("Thor" + Thor): never "Thor the Thor".
+  if (child.toLowerCase() === hero.toLowerCase() || child.toLowerCase() === heroName.trim().toLowerCase()) {
+    return `${child} the Hero`;
+  }
+  return dedupeRepeatedWords(`${child} the ${hero}`);
+};
 
 export const heroBookFileName = (name: string) =>
   `${name.trim() || 'Little Hero'} story book.pdf`;
@@ -767,8 +774,13 @@ export const heroBookImageSlots = (chapters: HeroChapter[]): BookImageSlots => {
   return { cover, back };
 };
 
-/** Short story paragraph printed on the story page: first sentence of each
- * of the chapter's three paragraphs, in the child's voice. */
+/** Short story paragraph printed on the story page: the first TWO
+ * sentences of paragraph 1 plus the first sentence of paragraphs
+ * 2-3, in the child's voice. Two sentences of paragraph 1 because
+ * the power-origin sentence (Thor: thunder-light) and the
+ * suit-how sentence live there as sentence 2 — first-sentence-only
+ * silently dropped them, so the suit appeared with no origin
+ * (Thor book, 16 Dec 2026). */
 export const heroShortParagraph = (
   chapter: HeroChapter,
   name: string,
@@ -777,14 +789,14 @@ export const heroShortParagraph = (
 ): string =>
   chapter
     .paragraphs(name, heroName, gender)
-    .map((para) => {
-      const m = para.match(/^[^.!?]+[.!?]/);
-      return (m ? m[0] : para).trim();
+    .map((para, i) => {
+      const sentences = para.match(/[^.!?]+[.!?]+["']?/g) || [para];
+      return sentences.slice(0, i === 0 ? 2 : 1).join(' ').trim();
     })
     .join(' ');
 
 const CONTINUITY =
-  'STRICT CONTINUITY: same child, same face, same hair as the reference photo on every page. ' +
+  'STRICT CONTINUITY: same child, same face, same hair, same age as the reference photo on every page — the child never grows older between pages. ' +
   'The picture must show exactly the moment described, nothing before or after it. ' +
   'The dress must never change while travelling, walking to a place, arriving, or entering/leaving any place (forest, home, school): ' +
   'the dress before entering and after entering is identical. Location may change gradually along a journey; the dress must not. ' +
@@ -809,16 +821,16 @@ export const heroStagePrompt = (
   childName: string = 'the child',
 ): string => {
   const heroName = heroDisplayName(hero, gender);
-  const pageText = heroShortParagraph(chapter, childName, heroName, gender);
+  void childName;
   return [
-    `Colourful cartoon storybook illustration, chapter ${index + 1} of ${totalChapters} ("${chapter.heading}"): the same ${gender} from the reference photo, age about ${chapter.age} (age progression: older than earlier chapters, younger than later ones), face clearly recognisable and fully visible, ${heroDress(hero, chapter, gender)}`,
-    `TEXT-IMAGE MATCH: the text printed on this page says: "${pageText}" The picture must depict exactly that same moment — same place, same action, same people, same outfit state — nothing from an earlier or later chapter.`,
-    `Scene (${chapter.location}): ${chapter.scene}. Character in the centre of the frame, fully visible, big colourful scene filling the whole picture, clear open sky in the top quarter of the picture with nothing in it.`,
+    `Animated storybook illustration: colourful cartoon style for the scene, body and background, but the child's face kept true to the photo — only slightly stylised, instantly recognisable as the exact same child at the same age as in the photo (never older, never younger), chapter ${index + 1} of ${totalChapters} ("${chapter.heading}"): the same ${gender} from the reference photo, face clearly recognisable and fully visible, ${heroDress(hero, chapter, gender)}`,
+    `SCENE TO SHOW — TEXT-IMAGE MATCH: this exact story beat must be visibly happening in the picture (${chapter.location}): ${chapter.scene}. Same place, same action, same people, same outfit state as this beat — nothing from an earlier or later chapter, and never a different scene.`,
+    'Character in the centre of the frame, fully visible, big colourful scene filling the whole picture, clear open sky in the top quarter of the picture with nothing in it.',
     FACE_LOCK,
     CONTINUITY,
     NO_BOX_RULE,
     STORYBOOK_SELF_CHECK,
-    `This is a ${heroName} storybook. No watermark, no text, no letters, no speech bubbles, no random boxes or banners inside the illustration. Decent, modest, child-safe, warm storybook light.`,
+    `This is a ${heroName} storybook. No watermark, no text, no letters, no words, no speech bubbles, no random boxes or banners inside the illustration. Decent, modest, child-safe, warm storybook light.`,
   ].join(' ');
 };
 
@@ -833,8 +845,8 @@ export const heroSafePrompt = (
   totalChapters: number = 10,
   childName: string = 'the child',
 ): string => {
-  const pageText = heroShortParagraph(chapter, childName, heroDisplayName(hero, gender), gender);
-  return `Colourful cartoon storybook illustration, chapter ${index + 1} of ${totalChapters}, of the same ${gender} from the reference photo, age about ${chapter.age}, face fully visible, ${heroDress(hero, chapter, gender)} TEXT-IMAGE MATCH: the page text says: "${pageText}" Depict exactly that same moment, nothing before or after it. Scene (${chapter.location}): ${chapter.scene}. Character centred and fully visible, big colourful scene filling the picture, clear open sky in the top quarter. ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`;
+  void childName;
+  return `Animated storybook illustration: colourful cartoon style for the scene, body and background, but the child's face kept true to the photo — only slightly stylised, instantly recognisable as the exact same child at the same age as in the photo (never older, never younger), chapter ${index + 1} of ${totalChapters}, of the same ${gender} from the reference photo, face fully visible, ${heroDress(hero, chapter, gender)} SCENE TO SHOW — TEXT-IMAGE MATCH: this exact story beat must be visibly happening (${chapter.location}): ${chapter.scene}. Nothing before or after it. Character centred and fully visible, big colourful scene filling the picture, clear open sky in the top quarter. ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no letters, no speech bubbles, child-safe warm light.`;
 };
 
 /** Front cover: its OWN generated image (never a chapter picture).
@@ -843,7 +855,7 @@ export const heroSafePrompt = (
 export const heroCoverPrompt = (hero: Superhero, gender: HeroGender): string => {
   const heroName = heroDisplayName(hero, gender);
   return [
-    `Colourful cartoon storybook FRONT COVER illustration (its own picture, not any chapter scene): the same ${gender} from the reference photo, age about 14, face clearly recognisable and fully visible, wearing the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
+    `Animated storybook illustration: colourful cartoon style for the scene, body and background, but the child's face kept true to the photo — only slightly stylised, instantly recognisable as the exact same child at the same age as in the photo (never older, never younger). FRONT COVER illustration (its own picture, not any chapter scene): the same ${gender} from the reference photo, face clearly recognisable and fully visible, wearing the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
     `Dynamic cover composition, different from every chapter picture: the hero in mid-action ready to ${heroAction(hero, gender)}, seen slightly from below, town rooftops and bright morning sky behind, looking toward the viewer with a brave kind smile.`,
     'TITLE SPACE: the top third of the picture is clear open sky with nothing in it — no head, face, hands or objects in the top third; the whole character stays in the lower two-thirds so the book title can sit in the sky above.',
     FACE_LOCK,
@@ -859,7 +871,7 @@ export const heroCoverPrompt = (hero: Superhero, gender: HeroGender): string => 
 export const heroBackCoverPrompt = (hero: Superhero, gender: HeroGender): string => {
   const heroName = heroDisplayName(hero, gender);
   return [
-    `Colourful cartoon storybook BACK COVER illustration (its own picture, not the front cover and not any chapter scene): the same ${gender} from the reference photo, age about 14, face clearly recognisable and fully visible, wearing the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
+    `Animated storybook illustration: colourful cartoon style for the scene, body and background, but the child's face kept true to the photo — only slightly stylised, instantly recognisable as the exact same child at the same age as in the photo (never older, never younger). BACK COVER illustration (its own picture, not the front cover and not any chapter scene): the same ${gender} from the reference photo, face clearly recognisable and fully visible, wearing the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
     'Quiet wide composition, completely different from the front cover: early evening, the hero standing small at the right side of a calm town square, waving goodbye to happy neighbours and children, warm lamps and a deep blue-pink sunset sky filling most of the picture, seen from a distance — no close-up, no mid-action pose, no rooftops-from-below framing.',
     'The lower part of the scene stays simple and uncluttered so back-cover words can sit below the illustration.',
     FACE_LOCK,
@@ -873,8 +885,8 @@ export const heroBackCoverPrompt = (hero: Superhero, gender: HeroGender): string
 /** Safe retry for cover/back if a provider blocks the hero name. */
 export const heroCoverSafePrompt = (hero: Superhero, gender: HeroGender, kind: 'cover' | 'back'): string =>
   kind === 'cover'
-    ? `Colourful cartoon storybook front cover illustration of the same ${gender} from the reference photo, age about 14, face fully visible, wearing the exact same modest colourful hero suit as the suit pages: ${heroCostume(hero, gender)}. Dynamic mid-action pose, town rooftops and morning sky behind, character in the lower two-thirds, top third clear open sky with nothing in it for the title. Different composition from every chapter picture. ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`
-    : `Colourful cartoon storybook back cover illustration of the same ${gender} from the reference photo, age about 14, face fully visible, wearing the exact same modest colourful hero suit as the suit pages: ${heroCostume(hero, gender)}. Quiet wide evening scene, hero small at the right of a calm town square waving to neighbours, sunset sky and warm lamps, seen from a distance — completely different composition from the front cover and every chapter. ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`;
+    ? `Animated storybook illustration: colourful cartoon style for the scene, body and background, but the child's face kept true to the photo — only slightly stylised, instantly recognisable as the exact same child at the same age as in the photo (never older, never younger). Front cover illustration of the same ${gender} from the reference photo, face fully visible, wearing the exact same modest colourful hero suit as the suit pages: ${heroCostume(hero, gender)}. Dynamic mid-action pose, town rooftops and morning sky behind, character in the lower two-thirds, top third clear open sky with nothing in it for the title. Different composition from every chapter picture. ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`
+    : `Animated storybook illustration: colourful cartoon style for the scene, body and background, but the child's face kept true to the photo — only slightly stylised, instantly recognisable as the exact same child at the same age as in the photo (never older, never younger). Back cover illustration of the same ${gender} from the reference photo, face fully visible, wearing the exact same modest colourful hero suit as the suit pages: ${heroCostume(hero, gender)}. Quiet wide evening scene, hero small at the right of a calm town square waving to neighbours, sunset sky and warm lamps, seen from a distance — completely different composition from the front cover and every chapter. ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`;
 
 /** Infer boy/girl from the picture description text, if it says so. */
 export function inferGenderFromText(text: string): HeroGender | null {

@@ -69,8 +69,11 @@ const PER_IP_MIN_GAP_MS = 3000;
 // model on the SAME OPENROUTER_API_KEY balance as video generation.
 // Overridable in Vercel without a code change.
 const REFERENCE_MODELS = [
-  { model: process.env.OPENROUTER_IMAGE_MODEL || 'google/gemini-3.1-flash-lite-image', extra: { resolution: '1K' } },
-  { model: 'google/gemini-3.1-flash-image', extra: { resolution: '1K' } },
+  // Stronger face-identity model FIRST (16 Dec 2026, Thor book:
+  // the lite model changed the child's face on every page).
+  // ~$0.067/image at 1K; lite (~$0.034) is only a fallback.
+  { model: process.env.OPENROUTER_IMAGE_MODEL || 'google/gemini-3.1-flash-image', extra: { resolution: '1K' } },
+  { model: 'google/gemini-3.1-flash-lite-image', extra: { resolution: '1K' } },
   { model: 'openai/gpt-image-2.6-flare', extra: { quality: 'medium', output_format: 'jpeg' } },
 ];
 const MAX_REFERENCE_CHARS = 1400000; // ~1 MB of base64 (site sends ~100 KB)
@@ -144,12 +147,13 @@ async function handleSubmit(req, res, key) {
   if (!prompt || prompt.length > 6000) return send(res, 400, { error: 'bad-request' });
   const refRaw = typeof body.reference_image === 'string' ? body.reference_image.trim() : '';
   const reference = refRaw && refRaw.indexOf('data:image/') === 0 && refRaw.length <= MAX_REFERENCE_CHARS ? refRaw : '';
-  // Optional extra references (e.g. the first finished scene) so later
-  // pictures keep the same outfit and look. At most 2, same checks.
+  // Optional extra references (face crop, first finished scene,
+  // same-outfit page) so later pictures keep the same face and
+  // outfit. At most 3, same checks.
   const extraRefs = reference && Array.isArray(body.extra_references)
     ? body.extra_references.filter(function (r) {
         return typeof r === 'string' && r.indexOf('data:image/') === 0 && r.length <= MAX_REFERENCE_CHARS;
-      }).slice(0, 2)
+      }).slice(0, 3)
     : [];
   const allRefs = reference ? [reference].concat(extraRefs) : [];
   const ar = typeof body.aspect_ratio === 'string' ? body.aspect_ratio : '16:9';

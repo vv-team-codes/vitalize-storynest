@@ -70,19 +70,19 @@ describe('credits formula = actual generated images (cover + story + back)', () 
       const est = bookCostEstimate(story);
       expect(est.images).toBe(story + 2);
       expect(est.totalPages).toBe(story + 2);
-      expect(est.costUsd).toBeCloseTo((story + 2) * 0.039, 10);
+      expect(est.costUsd).toBeCloseTo((story + 2) * 0.067, 10);
       expect(est.label).toContain('front cover');
       expect(est.label).toContain('back cover');
     }
-    expect(bookCostEstimate(5).costUsd.toFixed(2)).toBe('0.27'); // 7 images
+    expect(bookCostEstimate(5).costUsd.toFixed(2)).toBe('0.47'); // 7 images
   });
 
-  it('Occupations: 10 story + 2 covers = 12 images ≈ $0.47, 12 pages', () => {
+  it('Occupations: 10 story + 2 covers = 12 images ≈ $0.80, 12 pages', () => {
     expect(DREAM_BOOK_IMAGES).toBe(12);
     expect(DREAM_BOOK_PAGES).toBe(12);
     const est = dreamBookCostEstimate();
     expect(est.images).toBe(12);
-    expect(est.costUsd.toFixed(2)).toBe('0.47');
+    expect(est.costUsd.toFixed(2)).toBe('0.80');
     expect(est.label).toContain('front cover + 10 story + back cover');
   });
 });
@@ -96,9 +96,9 @@ describe('hero prompts: text-image match, outfit, self-check, own covers', () =>
           for (const gender of ['boy', 'girl'] as const) {
             const prompt = heroStagePrompt(hero, chapter, gender, i, story, 'Ram');
             expect(prompt).toContain('TEXT-IMAGE MATCH');
-            expect(prompt).toContain(heroShortParagraph(chapter, 'Ram', heroDisplayName(hero, gender), gender));
+            expect(prompt).not.toContain(heroShortParagraph(chapter, 'Ram', heroDisplayName(hero, gender), gender)); // page text never embedded (burned-in text, Thor book)
             expect(prompt).toContain(chapter.scene);
-            expect(prompt).toContain(`age about ${chapter.age}`);
+            expect(prompt).toContain('same age as in the photo');
             expect(prompt).toContain(STORYBOOK_SELF_CHECK);
             if (chapter.outfit === 'normal') {
               expect(prompt).toContain('NO superhero suit');
@@ -137,13 +137,13 @@ describe('hero prompts: text-image match, outfit, self-check, own covers', () =>
 });
 
 describe('occupation prompts: text-image match, outfit state, own covers', () => {
-  it('every stage prompt depicts its text; job outfit only from Dream Job stage', () => {
+  it('every stage prompt depicts its scene beat; job outfit only from Dream Job stage', () => {
     for (const job of DREAM_JOBS) {
       DREAM_STAGES.forEach((stage, i) => {
         const prompt = dreamStagePrompt(job, i, 'girl', 'Diya');
         expect(prompt).toContain('TEXT-IMAGE MATCH');
-        expect(prompt).toContain(dreamStoryParagraph(job, i, 'Diya', 'girl'));
-        expect(prompt).toContain(`age ${stage.age}`);
+        expect(prompt).not.toContain(dreamStoryParagraph(job, i, 'Diya', 'girl')); // scene only, no page text (burned-in text)
+        expect(prompt).toContain('same age as in the photo');
         expect(prompt).toContain(STORYBOOK_SELF_CHECK);
         if (i < 8) expect(prompt).toMatch(/no job uniform|not yet the final job outfit/);
         if (i >= 8) expect(prompt).toContain(job.outfit);

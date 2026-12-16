@@ -27,7 +27,8 @@ import {
   type DreamGender,
   type DreamJob,
 } from '../data/dreamJobs';
-import { storybookExtraReferences } from '../data/storybookImages';
+import { IMAGE_PRICE_USD_ESTIMATE, storybookExtraReferences, withFaceCropReference } from '../data/storybookImages';
+import { faceCropDataUrl } from '../engines/faceCrop';
 import { buildDreamJobPdf } from '../engines/dreamJobPdf';
 import { buildDreamJobProject } from '../engines/dreamJobProject';
 import {
@@ -296,8 +297,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     // REFERENCE CHAIN (16 Dec 2026): original photo + FIRST finished
     // page (identity anchor) + nearest earlier page in the SAME
     // outfit state. Never prompt-only face wording.
-    const extra = storybookExtraReferences(current, index, (k) => chapterList[k].outfit)
-      .filter((r) => r !== photo);
+    const extra = withFaceCropReference(await faceCropDataUrl(photo), storybookExtraReferences(current, index, (k) => chapterList[k].outfit).filter((r) => r !== photo), photo);
     const submitted = await submitRealImage({
       prompt,
       aspectRatio: '3:4',
@@ -326,8 +326,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const makeCover = async (kind: 'cover' | 'back', current: (string | null)[], chapterList: DreamChapter[] = chapters): Promise<string | null> => {
     // REFERENCE CHAIN: original photo + first finished page
     // (identity anchor) + last page (grown-up outfit).
-    const extra = storybookExtraReferences(current, current.length, (k) => chapterList[k].outfit)
-      .filter((r) => r !== photo);
+    const extra = withFaceCropReference(await faceCropDataUrl(photo), storybookExtraReferences(current, current.length, (k) => chapterList[k].outfit).filter((r) => r !== photo), photo);
     const submitted = await submitRealImage({
       prompt: kind === 'cover' ? dreamCoverPrompt(job, gender) : dreamBackCoverPrompt(job, gender),
       aspectRatio: '3:4',
@@ -494,7 +493,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   };
 
   const stageLabel = (i: number) =>
-    `${chapters[i].stage} · Age ${chapters[i].age}`;
+    `${chapters[i].stage}`;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--section-gap)' }}>
@@ -667,7 +666,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           </ul>
         )}
         <p className="field-hint" style={{ margin: 0 }}>
-          {`Book: front cover + ${PAGES} story pages + back cover = ${PAGES + 2} pages and ${totalImages} pictures, each cover its own picture. Credits ~$${(totalImages * 0.039).toFixed(2)} total; finished pictures are reused on Continue.`}
+          {`Book: front cover + ${PAGES} story pages + back cover = ${PAGES + 2} pages and ${totalImages} pictures, each cover its own picture. Credits ~$${(totalImages * IMAGE_PRICE_USD_ESTIMATE).toFixed(2)} total; finished pictures are reused on Continue.`}
         </p>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="field-group" style={{ flex: '1 1 220px' }}>
@@ -696,7 +695,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
               : doneCount > 0 && !bookReady
                 ? 'Continue my storybook'
                 : 'Create my storybook'}
-            {bookReady ? ' — ready' : ` (Credits: ~$${((totalImages - doneCount) * 0.039).toFixed(2)} for ${totalImages - doneCount} picture${totalImages - doneCount === 1 ? '' : 's'}: front cover + ${PAGES} story + back cover)`}
+            {bookReady ? ' — ready' : ` (Credits: ~$${((totalImages - doneCount) * IMAGE_PRICE_USD_ESTIMATE).toFixed(2)} for ${totalImages - doneCount} picture${totalImages - doneCount === 1 ? '' : 's'}: front cover + ${PAGES} story + back cover)`}
           </button>
           {making && (
             <button
@@ -873,7 +872,7 @@ const BookPage: React.FC<{
     <div style={{ ...frame, padding: '5% 6% 4.5%' }}>
       <div style={{ background: '#3a1c6b', borderRadius: 14, padding: '3.5% 5%', textAlign: 'center', flex: 'none' }}>
         <div style={{ color: '#ffd13f', fontWeight: 700, fontSize: 'clamp(0.52rem, 1.6vw, 0.68rem)', letterSpacing: '0.05em' }}>
-          CHAPTER {i + 1} • {stage.stage.toUpperCase()} • AGE {stage.age}
+          CHAPTER {i + 1} • {stage.stage.toUpperCase()}
         </div>
         <h3 style={{ color: '#fff', fontSize: 'clamp(1.1rem, 3.8vw, 1.6rem)', margin: '0.25rem 0 0' }}>{stage.heading}</h3>
       </div>

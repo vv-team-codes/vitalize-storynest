@@ -34,7 +34,7 @@ export interface RealImageRequest {
    * likeness. Services that don't support it simply ignore it.
    */
   referenceImage?: string;
-  /** Up to 2 more references (e.g. an earlier finished scene) to keep outfit and look consistent. */
+  /** Up to 3 more references (face crop, identity anchor, same-outfit page) to keep face and outfit consistent. */
   extraReferences?: string[];
 }
 
@@ -57,7 +57,7 @@ export async function submitRealImage(
           ? {
               extra_references: req.extraReferences
                 .filter((r) => r.startsWith('data:image/') && r.length < 1400000)
-                .slice(0, 2),
+                .slice(0, 3),
             }
           : {}),
       }),

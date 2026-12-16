@@ -44,11 +44,12 @@ describe('Dream Job Story Book data', () => {
     expect(dreamStoryParagraph(doctor, 8, 'Rithvik', 'boy')).toContain('Doctor');
   });
 
-  it('prompts keep the reference face age-appropriately, no watermark', () => {
+  it('prompts keep the reference face at the same age, no watermark', () => {
     const lawyer = DREAM_JOBS.find((j) => j.id === 'lawyer')!;
     const prompt = dreamStagePrompt(lawyer, 8, 'girl');
-    expect(prompt).toContain('same person as the reference photo');
-    expect(prompt).toContain('age 27');
+    expect(prompt).toContain('same child as the reference photo');
+    expect(prompt).toContain('same age as in the photo');
+    expect(prompt).not.toContain('age 27');
     expect(prompt).toContain('no watermark');
   });
 

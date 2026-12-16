@@ -334,7 +334,7 @@ export async function buildDreamJobPdf(
       storyPage(
         imageNames, i, images[i],
         {
-          kicker: `CHAPTER ${i + 1}  -  ${chapter.stage.toUpperCase()}  -  AGE ${chapter.age}`,
+          kicker: `CHAPTER ${i + 1}  -  ${chapter.stage.toUpperCase()}`,
           heading: chapter.heading,
           paragraph: chapter.paragraph(name, gender),
         },

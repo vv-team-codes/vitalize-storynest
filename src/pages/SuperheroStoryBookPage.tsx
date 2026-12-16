@@ -40,7 +40,8 @@ import {
   type PowerPath,
   type Superhero,
 } from '../data/superheroes';
-import { storybookExtraReferences } from '../data/storybookImages';
+import { IMAGE_PRICE_USD_ESTIMATE, storybookExtraReferences, withFaceCropReference } from '../data/storybookImages';
+import { SMALL_PHOTO_WARNING, faceCropDataUrl, isSmallPhotoSize, photoSize } from '../engines/faceCrop';
 import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
 import { buildSuperheroPdf } from '../engines/superheroPdf';
 import { buildSuperheroProject } from '../engines/superheroProject';
@@ -68,7 +69,7 @@ const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 // Book structure (16 Dec 2026): front cover + typed story pages
 // (5-15) + back cover. Dedication/About removed. Front and back
 // covers each get their OWN generated image, so generated images
-// = story pages + 2 and credits say so (5 story = 7 ≈ $0.27).
+// = story pages + 2 and credits say so (5 story = 7 ≈ $0.47).
 
 export interface SuperheroStoryBookSectionProps {
   externalPhoto?: string;
@@ -115,6 +116,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [typedStoryPages, setTypedStoryPages] = useState<number>(DEFAULT_STORY_PAGES);
   const [pagesInput, setPagesInput] = useState<string>(String(DEFAULT_STORY_PAGES));
   const [formErrors, setFormErrors] = useState<string[]>([]);
+  const [smallPhoto, setSmallPhoto] = useState(false);
+  useEffect(() => { let live = true; if (!photo) { setSmallPhoto(false); return; } void photoSize(photo).then((d) => { if (live) setSmallPhoto(Boolean(d && isSmallPhotoSize(d.width, d.height))); }); return () => { live = false; }; }, [photo]);
   const pagesValid = isStoryPageOption(typedStoryPages);
   const storyPages = storyChapterCount(typedStoryPages);
   // ONE storybook generation option (user, 15 Dec 2026): Marvel / DC /
@@ -311,8 +314,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     // previously got NO extra reference, which is where the face
     // changed (King book). Outfit reference still never crosses the
     // normal-dress/suit boundary (Ram book).
-    const extra = storybookExtraReferences(current, index, (k) => chapterList[k].outfit)
-      .filter((r) => r !== photo);
+    const extra = withFaceCropReference(await faceCropDataUrl(photo), storybookExtraReferences(current, index, (k) => chapterList[k].outfit).filter((r) => r !== photo), photo);
     const attempt = async (prompt: string) => {
       const submitted = await submitRealImage({
         prompt,
@@ -351,8 +353,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     // REFERENCE CHAIN: original photo + first finished page (identity
     // anchor) + last suit chapter (same suit) — never the other
     // cover, which would repeat its composition.
-    const extra = storybookExtraReferences(current, current.length, (k) => chapterList[k].outfit)
-      .filter((r) => r !== photo);
+    const extra = withFaceCropReference(await faceCropDataUrl(photo), storybookExtraReferences(current, current.length, (k) => chapterList[k].outfit).filter((r) => r !== photo), photo);
     const attempt = async (prompt: string) => {
       const submitted = await submitRealImage({
         prompt,
@@ -598,6 +599,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           </div>
         )}
 
+        {smallPhoto && photo ? (<p className="field-hint" role="status" style={{ margin: 0 }}>{SMALL_PHOTO_WARNING}</p>) : null}
         {mode === 'none' ? (
           <>
             <p className="field-hint" role="status" style={{ margin: 0 }}>
@@ -711,7 +713,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
               : doneCount > 0 && !bookReady
                 ? 'Continue my storybook'
                 : `Create ${heroName} storybook`}
-            {bookReady ? ' — ready' : ` (Credits: ~$${((totalImages - doneCount) * 0.039).toFixed(2)} for ${totalImages - doneCount} picture${totalImages - doneCount === 1 ? '' : 's'}: front cover + story + back cover)`}
+            {bookReady ? ' — ready' : ` (Credits: ~$${((totalImages - doneCount) * IMAGE_PRICE_USD_ESTIMATE).toFixed(2)} for ${totalImages - doneCount} picture${totalImages - doneCount === 1 ? '' : 's'}: front cover + story + back cover)`}
           </button>
           {making && (
             <button type="button" className="btn btn-outline" onClick={() => { cancelRef.current = true; }}>
@@ -894,7 +896,7 @@ const HeroBookPage: React.FC<{
     <div style={{ ...frame, padding: '5% 6% 4.5%' }}>
       <div style={{ background: '#3a1c6b', borderRadius: 14, padding: '3.5% 5%', textAlign: 'center', flex: 'none' }}>
         <div style={{ color: '#ffd13f', fontWeight: 700, fontSize: 'clamp(0.52rem, 1.6vw, 0.68rem)', letterSpacing: '0.05em' }}>
-          CHAPTER {i + 1} • AGE {chapter.age} • POWER {chapter.power}% • {chapter.suitStatus.toUpperCase()}
+          CHAPTER {i + 1} • POWER {chapter.power}% • {chapter.suitStatus.toUpperCase()}
         </div>
         <h3 style={{ color: '#fff', fontSize: 'clamp(1.1rem, 3.8vw, 1.6rem)', margin: '0.25rem 0 0' }}>{chapter.heading}</h3>
       </div>

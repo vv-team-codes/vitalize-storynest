@@ -1,0 +1,144 @@
+// Face-accuracy fix (user, 16 Dec 2026, Thor book): photo face
+// totally changed every page. Causes: age progression + cartoonify
+// instructions contradicting FACE_LOCK, cheapest lite model first,
+// no face crop, page text embedded in prompt (burned-in text),
+// short paragraph dropping the power-origin sentence.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  SUPERHEROES, bookCostEstimate, heroBackCoverPrompt, heroBookTitle,
+  heroChapters, heroCoverPrompt, heroCoverSafePrompt, heroDisplayName,
+  heroPowerOrigins, heroSafePrompt, heroShortParagraph, heroStagePrompt,
+} from '../src/data/superheroes';
+import {
+  DREAM_JOBS, DREAM_STAGES, dreamBackCoverPrompt, dreamChapterPrompt,
+  dreamChapters, dreamCoverPrompt, dreamPathOptions, dreamStagePrompt,
+} from '../src/data/dreamJobs';
+import { FACE_LOCK, IMAGE_PRICE_USD_ESTIMATE, withFaceCropReference } from '../src/data/storybookImages';
+import { isSmallPhotoSize } from '../src/engines/faceCrop';
+
+const AGE_DRIFT = /age about \d|age progression|grown to age|natural ageing|\d+-year-old|older than earlier|younger than later/i;
+
+describe('face accuracy: no age progression anywhere', () => {
+  it('every hero prompt: same age as photo, no age drift, no page text', () => {
+    for (const hero of SUPERHEROES) {
+      for (const origin of heroPowerOrigins(hero)) {
+        for (const story of [5, 10, 15]) {
+          const chapters = heroChapters(hero, origin.id, story);
+          chapters.forEach((chapter, i) => {
+            for (const gender of ['boy', 'girl'] as const) {
+              for (const p of [heroStagePrompt(hero, chapter, gender, i, story, 'Thor'),
+                               heroSafePrompt(hero, chapter, gender, i, story, 'Thor')]) {
+                expect(p).not.toMatch(AGE_DRIFT);
+                expect(p).toContain('same age as in the photo');
+                expect(p).toContain('SCENE TO SHOW');
+                expect(p).toContain(chapter.scene);
+                expect(p).not.toContain(heroShortParagraph(chapter, 'Thor', heroDisplayName(hero, gender), gender));
+                expect(p.length).toBeLessThan(6000);
+              }
+            }
+          });
+        }
+      }
+      for (const gender of ['boy', 'girl'] as const) {
+        for (const p of [heroCoverPrompt(hero, gender), heroBackCoverPrompt(hero, gender),
+                         heroCoverSafePrompt(hero, gender, 'cover'), heroCoverSafePrompt(hero, gender, 'back')]) {
+          expect(p).not.toMatch(AGE_DRIFT);
+          expect(p).toContain(FACE_LOCK);
+        }
+      }
+    }
+  });
+
+  it('every occupations prompt: same age, scene present, no page text', () => {
+    for (const job of DREAM_JOBS) {
+      for (const gender of ['boy', 'girl'] as const) {
+        DREAM_STAGES.forEach((_, i) => {
+          const p = dreamStagePrompt(job, i, gender, 'Diya');
+          expect(p).not.toMatch(AGE_DRIFT);
+          expect(p).toContain('SCENE TO SHOW');
+          expect(p).not.toContain('the text printed on this page says');
+        });
+        for (const opt of dreamPathOptions(job)) {
+          for (const pages of [5, 10, 15]) {
+            dreamChapters(job, opt.id, pages).forEach((chapter, i) => {
+              const p = dreamChapterPrompt(job, chapter, i, pages, gender, 'Diya');
+              expect(p).not.toMatch(AGE_DRIFT);
+              expect(p).toContain(chapter.scene(gender));
+              expect(p).not.toContain(chapter.paragraph('Diya', gender));
+              expect(p.length).toBeLessThan(6000);
+            });
+          }
+        }
+        for (const p of [dreamCoverPrompt(job, gender), dreamBackCoverPrompt(job, gender)]) {
+          expect(p).not.toMatch(AGE_DRIFT);
+          expect(p).toContain(FACE_LOCK);
+        }
+      }
+    }
+  });
+
+  it('FACE_LOCK describes only references actually sent', () => {
+    expect(FACE_LOCK).toContain('reference image 1 is the original uploaded photo');
+    expect(FACE_LOCK).toContain('reference image 2 is a close-up crop');
+    expect(FACE_LOCK).not.toContain('reference image 2 is the FIRST finished page');
+    expect(FACE_LOCK).toContain('never older, never younger');
+  });
+
+  it('face crop reference goes first, capped at 3 extra', () => {
+    expect(withFaceCropReference('crop', ['anchor', 'outfit'], 'photo')).toEqual(['crop', 'anchor', 'outfit']);
+    expect(withFaceCropReference(null, ['anchor'], 'photo')).toEqual(['anchor']);
+    expect(withFaceCropReference('photo', ['anchor', 'a', 'b', 'c'], 'photo')).toHaveLength(3);
+    for (const page of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
+      const src = readFileSync(page, 'utf8');
+      expect(src.match(/withFaceCropReference\(await faceCropDataUrl\(photo\)/g)).toHaveLength(2); // stage + cover
+    }
+    expect(isSmallPhotoSize(390, 280)).toBe(true);
+    expect(isSmallPhotoSize(1200, 900)).toBe(false);
+  });
+});
+
+describe('origin sentence, title, model order, credits', () => {
+  it('short paragraph keeps power-origin and suit-how sentences (Thor)', () => {
+    const thor = SUPERHEROES.find((h) => h.id === 'thor')!;
+    for (const origin of heroPowerOrigins(thor)) {
+      const chapters = heroChapters(thor, origin.id, 5);
+      const originChapter = chapters[1];
+      const suitChapter = chapters[2];
+      expect(heroShortParagraph(originChapter, 'Thor', 'Thor', 'boy')).toContain(origin.begin.split('. ')[1]?.trim().slice(0, 30) || origin.begin.slice(0, 30));
+      expect(heroShortParagraph(suitChapter, 'Thor', 'Thor', 'boy')).toContain(origin.suitHow.slice(0, 30));
+    }
+  });
+
+  it('title never duplicates when child name = hero name', () => {
+    expect(heroBookTitle('Thor', 'Thor')).toBe('Thor the Hero');
+    expect(heroBookTitle('Ram', 'The Flash')).toBe('Ram the Flash');
+    expect(heroBookTitle('King', 'Black Panther')).toBe('King the Black Panther');
+  });
+
+  it('stronger model first in the image service, extra refs cap 3', () => {
+    const api = readFileSync('api/generate-image-openrouter.js', 'utf8');
+    const models = api.slice(api.indexOf('REFERENCE_MODELS'));
+    expect(models.indexOf('gemini-3.1-flash-image')).toBeLessThan(models.indexOf('gemini-3.1-flash-lite-image'));
+    expect(api).toContain('slice(0, 3)');
+    const client = readFileSync('src/engines/realImage.ts', 'utf8');
+    expect(client).toContain('slice(0, 3)');
+  });
+
+  it('credits at ~$0.067/image: 5 story ≈ $0.47, 10 ≈ $0.80, 15 ≈ $1.14', () => {
+    expect(IMAGE_PRICE_USD_ESTIMATE).toBe(0.067);
+    expect(bookCostEstimate(5).costUsd.toFixed(2)).toBe('0.47');
+    expect(bookCostEstimate(10).costUsd.toFixed(2)).toBe('0.80');
+    expect(bookCostEstimate(15).costUsd.toFixed(2)).toBe('1.14');
+    for (const page of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
+      expect(readFileSync(page, 'utf8')).not.toContain('0.039');
+    }
+  });
+
+  it('no AGE in reader/PDF banners', () => {
+    for (const f of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx',
+                     'src/engines/superheroPdf.ts', 'src/engines/dreamJobPdf.ts']) {
+      expect(readFileSync(f, 'utf8')).not.toMatch(/AGE \{|AGE \$\{|Age \$\{/);
+    }
+  });
+});

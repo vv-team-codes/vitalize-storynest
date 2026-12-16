@@ -103,7 +103,7 @@ describe('King book fixes', () => {
         for (const p of prompts) {
           expect(p).toContain(FACE_LOCK);
           expect(p).toContain(NO_BOX_RULE);
-          expect(p).toContain('reference image 2 is the FIRST finished page');
+          expect(p).toContain('reference image 2 is a close-up crop');
           expect(p).toContain('side profile');
         }
       }
