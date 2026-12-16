@@ -846,7 +846,7 @@ const HeroBookPage: React.FC<{
           </div>
           <h3 style={{ color: '#fff', fontSize: 'clamp(1.7rem, 6vw, 2.6rem)', margin: '0.5rem 0 0', lineHeight: 1.1, textTransform: 'uppercase' }}>{child}</h3>
           <h3 style={{ color: '#ffd13f', fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', margin: '0.15rem 0 0.5rem', lineHeight: 1.1, textTransform: 'uppercase' }}>{heroTitleLine(heroName)}</h3>
-          <p style={{ color: '#fff', fontStyle: 'italic', margin: 0 }}>{heroCoverSubtitle(hero)}</p>
+          <p style={{ color: '#fff', fontStyle: 'italic', margin: 0 }}>{heroCoverSubtitle(hero, gender)}</p>
         </div>
         {illo(coverImage ?? (legacyCovers ? images[slots.cover] : null), { flex: '1 1 auto', minHeight: 0 })}
         <div style={{ background: '#3a1c6b', textAlign: 'center', padding: '3.5% 6%', color: '#fff', fontWeight: 700, flex: 'none' }}>
@@ -863,7 +863,7 @@ const HeroBookPage: React.FC<{
         {illo(backCoverImage ?? (legacyCovers ? images[slots.back] : null), { height: '56%', flex: 'none' })}
         <div style={{ flex: '1 1 auto', background: '#fbf6ea', textAlign: 'center', padding: '5% 8%', display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly' }}>
           <div>
-            <div style={{ color: '#3a1c6b', fontWeight: 800, fontSize: 'clamp(1rem, 3.6vw, 1.45rem)', textTransform: 'uppercase' }}>{heroBackHeading(hero).toLowerCase()}</div>
+            <div style={{ color: '#3a1c6b', fontWeight: 800, fontSize: 'clamp(1rem, 3.6vw, 1.45rem)', textTransform: 'uppercase' }}>{heroBackHeading(hero, gender).toLowerCase()}</div>
             <div style={{ color: '#c9932b', fontWeight: 800, fontSize: 'clamp(1rem, 3.6vw, 1.45rem)', textTransform: 'uppercase' }}>{child}?</div>
           </div>
           <p style={{ color: '#44506a', lineHeight: 1.65, margin: 0, fontSize: 'clamp(0.8rem, 2.6vw, 0.98rem)' }}>

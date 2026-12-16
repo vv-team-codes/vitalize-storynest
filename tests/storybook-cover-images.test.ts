@@ -12,6 +12,7 @@ import {
   heroSafePrompt,
   heroShortParagraph,
   heroStagePrompt,
+  heroCostume,
   heroDisplayName,
 } from '../src/data/superheroes';
 import {
@@ -101,9 +102,9 @@ describe('hero prompts: text-image match, outfit, self-check, own covers', () =>
             expect(prompt).toContain(STORYBOOK_SELF_CHECK);
             if (chapter.outfit === 'normal') {
               expect(prompt).toContain('NO superhero suit');
-              expect(prompt).not.toContain(hero.costume);
+              expect(prompt).not.toContain(heroCostume(hero, gender));
             } else {
-              expect(prompt).toContain(hero.costume);
+              expect(prompt).toContain(heroCostume(hero, gender));
               expect(prompt).toContain("no other hero's suit, glove, emblem, cape or tools");
             }
             const safe = heroSafePrompt(hero, chapter, gender, i, story, 'Ram');
@@ -120,12 +121,12 @@ describe('hero prompts: text-image match, outfit, self-check, own covers', () =>
       const cover = heroCoverPrompt(hero, 'girl');
       const back = heroBackCoverPrompt(hero, 'girl');
       expect(cover).toContain('FRONT COVER');
-      expect(cover).toContain(hero.costume);
+      expect(cover).toContain(heroCostume(hero, 'girl'));
       expect(cover).toContain('top third');
       expect(cover).toContain('clear open sky');
       expect(cover).toContain(STORYBOOK_SELF_CHECK);
       expect(back).toContain('BACK COVER');
-      expect(back).toContain(hero.costume);
+      expect(back).toContain(heroCostume(hero, 'girl'));
       expect(back).toContain('completely different from the front cover');
       expect(back).toContain(STORYBOOK_SELF_CHECK);
       expect(cover).not.toBe(back);

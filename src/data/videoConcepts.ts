@@ -162,7 +162,7 @@ export function conceptPrompt(c: VideoConcept, opts?: { heroLabel?: string; cost
   const hero = opts?.heroLabel || 'the chosen hero';
   const costume = opts?.costume || 'the chosen hero outfit';
   const body = opts?.bodyLine || 'body proportions matching the person in the uploaded photo';
-  return `${c.title} — a complete short story with a beginning, a problem, heroic action and a happy ending. The hero is the exact person in the uploaded photo dressed as ${hero}: exactly the same face and head, hair, skin tone and age, with ${body}, wearing ${costume}. The same face, body, outfit and colours stay locked throughout every part — never a different person, shirt or colour. Use pronouns matching the recognised person. The hero speaks every line aloud with clear lip movement.\n${lines}`;
+  return `${c.title} — a complete short story with a beginning, a problem, heroic action and a happy ending. The hero is the exact person in the uploaded photo dressed as ${hero}: exactly the same face shape, eyes, nose, head, hair, skin tone and age at ANY angle (front, side profile, three-quarter view, turned head) — recognisably the same person in every part, never a different or generic face, with ${body}, wearing ${costume}. The same face, body, outfit and colours stay locked throughout every part — never a different person, shirt or colour. Use pronouns matching the recognised person. The hero speaks every line aloud with clear lip movement.\n${lines}`;
 }
 
 // Scale 6 beats to any clip count (30s=6, 60s=12, 90s=18) by

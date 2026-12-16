@@ -18,7 +18,7 @@ export const NO_TEXT_RULE =
 // hiding the child's face, and drew the rescued children as small
 // copies of the hero. Both rules are now fixed parts of every prompt.
 export const FACE_RULE =
-  "Hero's face fully visible and uncovered: no mask, no eye mask, no helmet, no visor. Any other people have their own clearly different faces, hair and clothes — never copies of the hero.";
+  "FACE LOCK: same child as the original photo at ANY angle (front, side profile, three-quarter view, turned head) — same face shape, eyes, nose, skin tone and hair, recognisably the same person in every frame, never a different or generic face. Hero's face fully visible and uncovered: no mask, no eye mask, no helmet, no visor. Any other people have their own clearly different faces, hair and clothes — never copies of the hero.";
 
 export interface PromptPart {
   text: string;
@@ -100,7 +100,7 @@ export function buildStillPrompt(input: {
 }): string {
   return assemble([
     {
-      text: `Photorealistic cinematic film still. The main character IS the exact person in reference image 1 (same face, skin tone, hair, age).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`,
+      text: `Photorealistic cinematic film still. The main character IS the exact person in reference image 1 (same face shape, eyes, nose, skin tone, hair, age — recognisable at any angle, front, side profile or turned head; reference image 1 is the only face authority, any previous-shot reference is for scene continuity only, never copy a different face from it).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`,
       priority: 0,
       fixed: true,
     },

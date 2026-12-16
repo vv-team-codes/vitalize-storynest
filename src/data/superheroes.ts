@@ -19,14 +19,16 @@
 
 import {
   COVER_PAGES,
+  FACE_LOCK,
   IMAGE_PRICE_USD_ESTIMATE,
+  NO_BOX_RULE,
   STORYBOOK_SELF_CHECK,
   bookImageCount,
   storybookCostEstimate,
   type StorybookCostEstimate,
 } from './storybookImages';
 
-export { IMAGE_PRICE_USD_ESTIMATE, STORYBOOK_SELF_CHECK, bookImageCount };
+export { FACE_LOCK, IMAGE_PRICE_USD_ESTIMATE, NO_BOX_RULE, STORYBOOK_SELF_CHECK, bookImageCount };
 export type { StorybookCostEstimate };
 
 export type HeroGender = 'boy' | 'girl';
@@ -85,20 +87,38 @@ export interface Superhero {
   /** Hero-correct action verb for cover/back wording (Spider-Man
    * swings, Flash runs — never generic "fly"). */
   action: string;
+  /** Gender variants where boy/girl are different heroes (King
+   * book, 16 Dec 2026: boy named Black Panther got Black Widow's
+   * costume/power/action). Name, costume, power and action must
+   * always belong to the SAME hero for the chosen gender. */
+  boyCostume?: string;
+  girlCostume?: string;
+  boyPower?: string;
+  girlPower?: string;
+  boyAction?: string;
+  girlAction?: string;
 }
+
+export const heroCostume = (hero: Superhero, gender: HeroGender): string =>
+  (gender === 'girl' ? hero.girlCostume : hero.boyCostume) || hero.costume;
+export const heroPower = (hero: Superhero, gender: HeroGender): string =>
+  (gender === 'girl' ? hero.girlPower : hero.boyPower) || hero.power;
+export const heroAction = (hero: Superhero, gender: HeroGender): string =>
+  (gender === 'girl' ? hero.girlAction : hero.boyAction) || hero.action;
 
 export const SUPERHEROES: Superhero[] = [
   { id: 'iron', universe: 'Marvel', boyName: 'Iron Man', girlName: 'Iron Girl', costume: 'a red and gold armoured suit with a glowing round light on the chest, glowing palm lights and gold boots', power: 'armour flight and helping hands of light', action: 'fly' },
   { id: 'spider', universe: 'Marvel', boyName: 'Spider-Man', girlName: 'Spider Girl', costume: 'a red and blue suit with a small spider symbol on the chest and white eye lenses on the hood pushed back so the face is fully visible', power: 'climbing, swinging and super-quick rescue jumps', action: 'swing' },
-  { id: 'captain', universe: 'Marvel', boyName: 'Captain Hero', girlName: 'Captain Marvel', costume: 'a blue, red and gold suit with a gold star symbol on the chest and a red sash belt', power: 'glowing energy flight and super strength', action: 'fly' },
+  { id: 'captain', universe: 'Marvel', boyName: 'Captain America', girlName: 'Captain Marvel', costume: 'a blue, red and gold suit with a gold star symbol on the chest and a red sash belt', power: 'glowing energy flight and super strength', action: 'fly', boyCostume: 'a blue suit with a white star on the chest, red and white stripes at the waist, brown belt and a round red, white and blue shield', boyPower: 'super strength, courage and a protective shield', boyAction: 'protect' },
   { id: 'thor', universe: 'Marvel', boyName: 'Thor', girlName: 'Thor Girl', costume: 'silver armour with a red cape and round silver discs on the chest plate', power: 'thunder-light flight and storm-clearing wind', action: 'fly' },
   { id: 'hulk', universe: 'Marvel', boyName: 'Hulk', girlName: 'Hulk Girl', costume: 'a purple and green strong-hero suit with a bold fist symbol on the chest', power: 'super strength to lift and clear heavy things', action: 'lift' },
-  { id: 'widow', universe: 'Marvel', boyName: 'Black Panther Hero', girlName: 'Black Widow', costume: 'a black suit with red belt details and a small red hourglass symbol on the chest', power: 'super agility, climbing and clever gadgets', action: 'climb' },
-  { id: 'witch', universe: 'Marvel', boyName: 'Scarlet Hero', girlName: 'Scarlet Witch', costume: 'a deep red coat suit with a red crown-like headpiece and red glowing hands', power: 'red magic light that lifts and protects', action: 'shine' },
+  { id: 'panther', universe: 'Marvel', boyName: 'Black Panther', girlName: 'Panther Girl', costume: 'a sleek black panther suit with silver claw necklace, silver trim lines and pointed panther ears on the hood pushed back so the face is fully visible', power: 'super strength, agility, sharp senses and silent leaping', action: 'leap' },
+  { id: 'widow', universe: 'Marvel', boyName: 'Widow Hero', girlName: 'Black Widow', costume: 'a black suit with red belt details and a small red hourglass symbol on the chest', power: 'super agility, climbing and clever gadgets', action: 'climb' },
+  { id: 'witch', universe: 'Marvel', boyName: 'Scarlet Hero', girlName: 'Scarlet Witch', costume: 'a deep red coat suit with a red crown-like headpiece and red glowing hands', power: 'red magic light that lifts and protects', action: 'shine', boyCostume: 'a deep red coat suit with a red belt and red glowing hands' },
   { id: 'storm', universe: 'Marvel', boyName: 'Storm Hero', girlName: 'Storm', costume: 'a white and silver suit with a flowing cape and a small lightning-cloud symbol on the chest', power: 'wind flight and rain-clearing weather power', action: 'fly' },
   { id: 'superman', universe: 'DC', boyName: 'Superman', girlName: 'Supergirl', costume: 'a blue suit with a red cape, red boots, gold belt and a red-and-gold shield symbol on the chest', power: 'sky flight, super strength and gentle rescue hands', action: 'fly' },
   { id: 'batman', universe: 'DC', boyName: 'Batman', girlName: 'Batgirl', costume: 'a dark grey and black suit with a flowing cape, gold belt and a bat symbol on the chest, cowl pushed back so the face is fully visible', power: 'gliding, climbing and clever rescue gadgets', action: 'glide' },
-  { id: 'wonder', universe: 'DC', boyName: 'Wonder Hero', girlName: 'Wonder Woman', costume: 'a red, blue and gold suit with a gold eagle symbol on the chest, gold bracelets and a flowing skirt over leggings', power: 'super strength, leaping flight and a golden lasso of truth', action: 'leap' },
+  { id: 'wonder', universe: 'DC', boyName: 'Wonder Hero', girlName: 'Wonder Woman', costume: 'a red, blue and gold suit with a gold eagle symbol on the chest, gold bracelets and a flowing skirt over leggings', power: 'super strength, leaping flight and a golden lasso of truth', action: 'leap', boyCostume: 'a red, blue and gold suit with a gold eagle symbol on the chest, gold bracelets and blue leggings' },
   { id: 'flash', universe: 'DC', boyName: 'The Flash', girlName: 'Flash Girl', costume: 'a bright red suit with gold boots and a gold lightning-bolt symbol in a white circle on the chest', power: 'super speed to reach everyone in time', action: 'run' },
   { id: 'aquaman', universe: 'DC', boyName: 'Aquaman', girlName: 'Aqua Girl', costume: 'a green and gold suit with a gold wave symbol on the chest', power: 'swimming super fast and calming big waves', action: 'swim' },
   { id: 'lantern', universe: 'DC', boyName: 'Green Lantern', girlName: 'Lantern Girl', costume: 'a green and black suit with a glowing green lantern symbol on the chest and a glowing green ring', power: 'green light shapes that lift, carry and protect', action: 'shine' },
@@ -242,6 +262,26 @@ export const POWER_ORIGINS: Record<string, PowerOrigin[]> = {
       'Gentle Giant Practice', 'in the same garden carefully moving big stones to make a path, same everyday clothes', 'in the same quiet garden',
       'Moving the big garden stones, I dropped the first one with a thud and scared the butterflies. I apologised, breathed slowly, and lifted with calm hands. The stone rose as gently as a pillow.',
       'Calm heart and giant strength together earned me my purple and green suit, made for helping, never for scaring.'),
+  ],
+  panther: [
+    O('panther-herb', 'The heart-shaped herb', 'A royal herb gives panther strength and senses.',
+      'The Heart-Shaped Herb', 'in a royal garden in a hidden African kingdom, elders offering a glowing purple heart-shaped herb in a bowl, amazed expression, everyday clothes', 'in the royal garden',
+      'In the hidden kingdom, the elders chose me for my kind heart and offered the heart-shaped herb. When I drank it, strength, speed and sharp senses flowed through me like warm sunlight, and I could hear every leaf in the garden.',
+      'Panther Senses', 'in the royal training ground practising silent leaps and listening with eyes closed, same everyday clothes', 'in the royal training ground',
+      'My new senses were too sharp at first. Every sound was loud, and my first great leap landed me in the bushes. I practised calm, silent, careful movements until I could move like a real panther, gentle and sure.',
+      'When I was ready, the royal tailors gave me the black panther suit with its silver claw necklace, earned by kindness and training.'),
+    O('panther-training', 'Royal warrior training', 'Train with royal warriors, earn the panther suit.',
+      'Warrior Training', 'training with kind royal warriors in a palace courtyard, balance and agility practice, everyday clothes', 'in the palace courtyard',
+      'The royal warriors trained me because I protected the younger children, not because I was strong. I learned balance, agility, silent steps and, most of all, to protect my people with a calm heart.',
+      'The Leap Test', 'in the same palace courtyard practising great leaps between soft platforms, same everyday clothes', 'in the same palace courtyard',
+      'In the leap test I jumped too far and landed in a pile of cushions while everyone laughed kindly. I laughed too, measured my steps, and leapt again — this time landing silently, exactly on the mark.',
+      'Training complete, I earned the black panther suit with silver claw necklace, a protector of the kingdom.'),
+    O('panther-vibranium', 'Build a vibranium suit', 'Science and vibranium metal build the panther suit.',
+      'The Vibranium Lab', 'in a bright royal science lab, scientists showing a strong black metal suit design, amazed expression, everyday clothes', 'in the royal science lab',
+      'In the royal lab, scientists showed me vibranium, the strongest metal in the world, light as cloth and strong as mountains. Because I loved science and helping, they let me help design a suit that could protect the whole kingdom.',
+      'Testing the Suit Parts', 'in the same royal lab testing panther gloves and boots on practice targets, same everyday clothes', 'in the same royal lab',
+      'The panther boots bounced me sideways and the gloves stuck to the table. I wrote down every mistake, fixed the design with the scientists, and tested again until every part worked perfectly.',
+      'Part by part we built the black panther suit with silver claw necklace, science and kindness woven together.'),
   ],
   widow: [
     O('widow-training', 'Spy training and gadgets', 'Train agility, climbing and clever rescue gadgets.',
@@ -607,7 +647,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
  * exactly ch.1-5 normal, ch.6 suit-ready, ch.7-10 suit. */
 const ARC_PICKS: Record<number, number[]> = {
   4: [1, 3, 5, 8],       // problem -> origin -> suit -> safe
-  5: [0, 1, 3, 5, 8],
+  5: [1, 3, 5, 7, 8], // problem -> origin -> suit -> RESCUE ACTION -> everyone safe (King book: rescue scene was missing)
   6: [0, 1, 3, 5, 7, 8],
   7: [0, 1, 2, 3, 5, 7, 8],
   8: [0, 1, 3, 4, 5, 7, 8, 9],
@@ -705,12 +745,12 @@ export const heroBookFileName = (name: string) =>
 
 
 /** Cover subtitle with the hero's own action (never generic fly). */
-export const heroCoverSubtitle = (hero: Superhero): string =>
-  `How a kind heart learned to ${hero.action} and save everyone`;
+export const heroCoverSubtitle = (hero: Superhero, gender: HeroGender = 'boy'): string =>
+  `How a kind heart learned to ${heroAction(hero, gender)} and save everyone`;
 
 /** Back-cover heading with the hero's own action. */
-export const heroBackHeading = (hero: Superhero): string =>
-  `READY TO ${hero.action.toUpperCase()} WITH`;
+export const heroBackHeading = (hero: Superhero, gender: HeroGender = 'boy'): string =>
+  `READY TO ${heroAction(hero, gender).toUpperCase()} WITH`;
 
 export interface BookImageSlots { cover: number; back: number }
 
@@ -752,7 +792,7 @@ const CONTINUITY =
 
 const heroDress = (hero: Superhero, chapter: HeroChapter, gender: HeroGender): string =>
   chapter.outfit === 'suit'
-    ? `wearing the exact same superhero suit as every suit page: ${hero.costume}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. ` +
+    ? `wearing the exact same superhero suit as every suit page: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. ` +
       (chapter.suitStatus.startsWith('Suit ready')
         ? 'This chapter is the FIRST time the suit is worn; it has just become ready.'
         : 'The suit is already earned and must look identical to the previous suit page — same colours, same design, same symbol, never missing.') +
@@ -774,7 +814,9 @@ export const heroStagePrompt = (
     `Colourful cartoon storybook illustration, chapter ${index + 1} of ${totalChapters} ("${chapter.heading}"): the same ${gender} from the reference photo, age about ${chapter.age} (age progression: older than earlier chapters, younger than later ones), face clearly recognisable and fully visible, ${heroDress(hero, chapter, gender)}`,
     `TEXT-IMAGE MATCH: the text printed on this page says: "${pageText}" The picture must depict exactly that same moment — same place, same action, same people, same outfit state — nothing from an earlier or later chapter.`,
     `Scene (${chapter.location}): ${chapter.scene}. Character in the centre of the frame, fully visible, big colourful scene filling the whole picture, clear open sky in the top quarter of the picture with nothing in it.`,
+    FACE_LOCK,
     CONTINUITY,
+    NO_BOX_RULE,
     STORYBOOK_SELF_CHECK,
     `This is a ${heroName} storybook. No watermark, no text, no letters, no speech bubbles, no random boxes or banners inside the illustration. Decent, modest, child-safe, warm storybook light.`,
   ].join(' ');
@@ -792,7 +834,7 @@ export const heroSafePrompt = (
   childName: string = 'the child',
 ): string => {
   const pageText = heroShortParagraph(chapter, childName, heroDisplayName(hero, gender), gender);
-  return `Colourful cartoon storybook illustration, chapter ${index + 1} of ${totalChapters}, of the same ${gender} from the reference photo, age about ${chapter.age}, face fully visible, ${heroDress(hero, chapter, gender)} TEXT-IMAGE MATCH: the page text says: "${pageText}" Depict exactly that same moment, nothing before or after it. Scene (${chapter.location}): ${chapter.scene}. Character centred and fully visible, big colourful scene filling the picture, clear open sky in the top quarter. ${CONTINUITY} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`;
+  return `Colourful cartoon storybook illustration, chapter ${index + 1} of ${totalChapters}, of the same ${gender} from the reference photo, age about ${chapter.age}, face fully visible, ${heroDress(hero, chapter, gender)} TEXT-IMAGE MATCH: the page text says: "${pageText}" Depict exactly that same moment, nothing before or after it. Scene (${chapter.location}): ${chapter.scene}. Character centred and fully visible, big colourful scene filling the picture, clear open sky in the top quarter. ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`;
 };
 
 /** Front cover: its OWN generated image (never a chapter picture).
@@ -801,10 +843,12 @@ export const heroSafePrompt = (
 export const heroCoverPrompt = (hero: Superhero, gender: HeroGender): string => {
   const heroName = heroDisplayName(hero, gender);
   return [
-    `Colourful cartoon storybook FRONT COVER illustration (its own picture, not any chapter scene): the same ${gender} from the reference photo, age about 14, face clearly recognisable and fully visible, wearing the exact same superhero suit as the suit chapters: ${hero.costume}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
-    `Dynamic cover composition, different from every chapter picture: the hero in mid-action ready to ${hero.action}, seen slightly from below, town rooftops and bright morning sky behind, looking toward the viewer with a brave kind smile.`,
+    `Colourful cartoon storybook FRONT COVER illustration (its own picture, not any chapter scene): the same ${gender} from the reference photo, age about 14, face clearly recognisable and fully visible, wearing the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
+    `Dynamic cover composition, different from every chapter picture: the hero in mid-action ready to ${heroAction(hero, gender)}, seen slightly from below, town rooftops and bright morning sky behind, looking toward the viewer with a brave kind smile.`,
     'TITLE SPACE: the top third of the picture is clear open sky with nothing in it — no head, face, hands or objects in the top third; the whole character stays in the lower two-thirds so the book title can sit in the sky above.',
+    FACE_LOCK,
     CONTINUITY,
+    NO_BOX_RULE,
     STORYBOOK_SELF_CHECK,
     `This is a ${heroName} storybook cover. No watermark, no text, no letters, no speech bubbles inside the illustration. Decent, modest, child-safe, warm storybook light.`,
   ].join(' ');
@@ -815,10 +859,12 @@ export const heroCoverPrompt = (hero: Superhero, gender: HeroGender): string => 
 export const heroBackCoverPrompt = (hero: Superhero, gender: HeroGender): string => {
   const heroName = heroDisplayName(hero, gender);
   return [
-    `Colourful cartoon storybook BACK COVER illustration (its own picture, not the front cover and not any chapter scene): the same ${gender} from the reference photo, age about 14, face clearly recognisable and fully visible, wearing the exact same superhero suit as the suit chapters: ${hero.costume}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
+    `Colourful cartoon storybook BACK COVER illustration (its own picture, not the front cover and not any chapter scene): the same ${gender} from the reference photo, age about 14, face clearly recognisable and fully visible, wearing the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. Only ${heroName}'s own suit and props — no other hero's suit, glove, emblem, cape or tools.`,
     'Quiet wide composition, completely different from the front cover: early evening, the hero standing small at the right side of a calm town square, waving goodbye to happy neighbours and children, warm lamps and a deep blue-pink sunset sky filling most of the picture, seen from a distance — no close-up, no mid-action pose, no rooftops-from-below framing.',
     'The lower part of the scene stays simple and uncluttered so back-cover words can sit below the illustration.',
+    FACE_LOCK,
     CONTINUITY,
+    NO_BOX_RULE,
     STORYBOOK_SELF_CHECK,
     `This is a ${heroName} storybook back cover. No watermark, no text, no letters, no speech bubbles inside the illustration. Decent, modest, child-safe, warm storybook light.`,
   ].join(' ');
@@ -827,8 +873,8 @@ export const heroBackCoverPrompt = (hero: Superhero, gender: HeroGender): string
 /** Safe retry for cover/back if a provider blocks the hero name. */
 export const heroCoverSafePrompt = (hero: Superhero, gender: HeroGender, kind: 'cover' | 'back'): string =>
   kind === 'cover'
-    ? `Colourful cartoon storybook front cover illustration of the same ${gender} from the reference photo, age about 14, face fully visible, wearing the exact same modest colourful hero suit as the suit pages: ${hero.costume}. Dynamic mid-action pose, town rooftops and morning sky behind, character in the lower two-thirds, top third clear open sky with nothing in it for the title. Different composition from every chapter picture. ${CONTINUITY} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`
-    : `Colourful cartoon storybook back cover illustration of the same ${gender} from the reference photo, age about 14, face fully visible, wearing the exact same modest colourful hero suit as the suit pages: ${hero.costume}. Quiet wide evening scene, hero small at the right of a calm town square waving to neighbours, sunset sky and warm lamps, seen from a distance — completely different composition from the front cover and every chapter. ${CONTINUITY} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`;
+    ? `Colourful cartoon storybook front cover illustration of the same ${gender} from the reference photo, age about 14, face fully visible, wearing the exact same modest colourful hero suit as the suit pages: ${heroCostume(hero, gender)}. Dynamic mid-action pose, town rooftops and morning sky behind, character in the lower two-thirds, top third clear open sky with nothing in it for the title. Different composition from every chapter picture. ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`
+    : `Colourful cartoon storybook back cover illustration of the same ${gender} from the reference photo, age about 14, face fully visible, wearing the exact same modest colourful hero suit as the suit pages: ${heroCostume(hero, gender)}. Quiet wide evening scene, hero small at the right of a calm town square waving to neighbours, sunset sky and warm lamps, seen from a distance — completely different composition from the front cover and every chapter. ${FACE_LOCK} ${CONTINUITY} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} No watermark, no text, no speech bubbles, child-safe warm light.`;
 
 /** Infer boy/girl from the picture description text, if it says so. */
 export function inferGenderFromText(text: string): HeroGender | null {

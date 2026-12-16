@@ -3,13 +3,15 @@
 // the approved test website (ekiddy-story-book-generation).
 
 import {
+  FACE_LOCK,
+  NO_BOX_RULE,
   STORYBOOK_SELF_CHECK,
   bookImageCount,
   storybookCostEstimate,
   type StorybookCostEstimate,
 } from './storybookImages';
 
-export { STORYBOOK_SELF_CHECK };
+export { FACE_LOCK, NO_BOX_RULE, STORYBOOK_SELF_CHECK };
 export type { StorybookCostEstimate };
 
 export interface DreamJob {
@@ -225,7 +227,7 @@ export function dreamStagePrompt(
     `Only a ${job.title}'s own outfit and props may appear where the outfit state allows them — no other job's uniform, tools or emblem. ` +
     `The same person as the reference photo — the same ${gender === 'boy' ? 'boy, grown into a young man' : 'girl, grown into a young woman'} — face recognised and carried realistically and age-appropriately to age ${stage.age} (age progression: older than earlier stages, younger than later ones): ` +
     `same face, same hair, same skin tone, natural ageing. Modest, decent, professional. ` +
-    `${STORYBOOK_SELF_CHECK} ` +
+    `${FACE_LOCK} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} ` +
     `Big colourful scene filling the whole picture, character centred and fully visible, clear open sky or plain wall in the top quarter of the picture with nothing in it, warm light, portrait orientation, no text, no watermark.`
   );
 }
@@ -251,7 +253,7 @@ export function dreamCoverPrompt(job: DreamJob, gender: DreamGender): string {
     `Only a ${job.title}'s own outfit and props — no other job's uniform, tools or emblem. ` +
     `TITLE SPACE: the top third of the picture is clear open sky with nothing in it — no head, face, hands or objects in the top third; the whole character stays in the lower two-thirds so the book title can sit in the sky above. ` +
     `Same face, same hair, same skin tone as the reference photo, natural ageing to 27. Modest, decent, professional. ` +
-    `${STORYBOOK_SELF_CHECK} ` +
+    `${FACE_LOCK} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} ` +
     `Big colourful scene filling the picture, warm light, portrait orientation, no text, no watermark.`
   );
 }
@@ -267,7 +269,7 @@ export function dreamBackCoverPrompt(job: DreamJob, gender: DreamGender): string
     `Only a ${job.title}'s own outfit and props — no other job's uniform, tools or emblem. ` +
     `The lower part of the scene stays simple and uncluttered so back-cover words can sit below the illustration. ` +
     `Same face, same hair, same skin tone as the reference photo, natural ageing to 28. Modest, decent, professional. ` +
-    `${STORYBOOK_SELF_CHECK} ` +
+    `${FACE_LOCK} ${NO_BOX_RULE} ${STORYBOOK_SELF_CHECK} ` +
     `Big colourful scene filling the picture, warm light, portrait orientation, no text, no watermark.`
   );
 }

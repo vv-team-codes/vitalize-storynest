@@ -126,7 +126,7 @@ function noun(g: Gender): string {
  * traits of one character are never written next to another
  * (prevents identity mixing).
  */
-export function continuityLock(profiles: CharacterIdentityProfile[], maxChars = 420): string {
+export function continuityLock(profiles: CharacterIdentityProfile[], maxChars = 640): string {
   if (!profiles.length) return '';
   const parts = profiles.map((p) => {
     const t = p.traits;
@@ -135,7 +135,7 @@ export function continuityLock(profiles: CharacterIdentityProfile[], maxChars = 
     return `${p.name} (${noun(p.gender)}${looks ? `: ${looks}` : ''})${outfit}`;
   });
   const who = profiles.length === 1 ? 'the same character' : 'the same distinct characters';
-  let text = `IDENTITY LOCK — ${who} as in the reference/first frame: ${parts.join('; ')}. Keep face, skin tone, hair, age and outfit colours identical in every shot; never swap features between characters; no new outfit unless the story says so.`;
+  let text = `IDENTITY LOCK — ${who} as in the reference/first frame: ${parts.join('; ')}. Keep the same face shape, eyes, nose, skin tone, hair, age and outfit colours identical in every shot at ANY angle (front, side profile, three-quarter, turned head) — recognisably the same person, never a different/generic face; original photo is the only face authority; never swap features between characters; no new outfit unless the story says so.`;
   if (text.length > maxChars) text = `${text.slice(0, maxChars - 1).replace(/[,;\s]+\S*$/, '')}.`;
   return text;
 }

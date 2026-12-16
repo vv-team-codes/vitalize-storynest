@@ -57,7 +57,7 @@ export async function buildSuperheroPdf(
       imageNames, coverIndex, images[coverIndex],
       'A  S U P E R H E R O   A D V E N T U R E',
       [child.toUpperCase(), heroTitleLine(heroName).toUpperCase()],
-      heroCoverSubtitle(hero),
+      heroCoverSubtitle(hero, gender),
       `A storybook starring ${child}`,
     ),
     ...chapters.map((chapter, i) =>
@@ -73,7 +73,7 @@ export async function buildSuperheroPdf(
     ),
     backCoverPage(
       imageNames, backIndex, images[backIndex],
-      [heroBackHeading(hero), `${child.toUpperCase()}?`],
+      [heroBackHeading(hero, gender), `${child.toUpperCase()}?`],
       `When trouble blocks the road and ${child} is too small to help, a promise is made. Year by year, learning and kind hands build the way to becoming ${heroName} — until the day everyone needs saving. A heart-warming superhero adventure about learning, patience and kindness.`,
       ['Because a real hero is not just strong.', 'A real hero has a kind heart.'],
     ),

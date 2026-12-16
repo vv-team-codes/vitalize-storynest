@@ -179,7 +179,7 @@ export const AnimationStudioPage: React.FC = () => {
   // The prompt must keep the uploaded person's face/likeness and dress
   // them as the selected hero in the 8-second video.
   const heroPromptLine = charUploadUrl
-    ? `The main character is the exact person in the uploaded photo dressed as ${heroStyle ? heroStyle.styleOf.replace(' style', '') : 'a young superhero'}: exactly the same face and head, hair, skin tone and age, with ${person.bodyLine}, wearing ${costume}. Same face, body, outfit and colours in every part. Ultra-realistic cinematic movie look. No logo, no watermark, no text anywhere in the video.`
+    ? `The main character is the exact person in the uploaded photo dressed as ${heroStyle ? heroStyle.styleOf.replace(' style', '') : 'a young superhero'}: exactly the same face shape, eyes, nose, head, hair, skin tone and age at ANY angle (front, side profile, three-quarter view, turned head) — recognisably the same person, never a different or generic face — with ${person.bodyLine}, wearing ${costume}. Same face, body, outfit and colours in every part and every frame. Ultra-realistic cinematic movie look. No logo, no watermark, no text anywhere in the video.`
     : `The main character is dressed as ${activeSample.name}, wearing ${activeSample.costume}. No logo, no watermark, no text anywhere in the video.`;
 
   // Persistent Character Identity Profile (one per film; hero first).

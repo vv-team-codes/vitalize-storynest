@@ -126,11 +126,11 @@ export function buildPagePrompt(input: PagePromptInput): string {
 
   const realistic = style === REALISTIC_STYLE;
   const likeness = input.hasReference && input.outfit
-    ? `Main character ${name} IS the exact child in the reference photo: same face, eyes, nose, smile, skin tone, hair, age and body, instantly recognisable, now wearing ${input.outfit}. Only the costume, pose, scene and background change.`
+    ? `Main character ${name} IS the exact child in the reference photo: same face shape, eyes, nose, smile, skin tone, hair, age and body, instantly recognisable at any angle (front, side profile, three-quarter, turned head), never a different/generic face, now wearing ${input.outfit}. Only the costume, pose, scene and background change.`
     : input.hasReference
     ? realistic
-      ? `Main character ${name} IS the exact person in the reference photo: same face, features, skin tone, hair, age, body and clothes, as true to the photo as possible, so the family instantly recognises them; only the pose, scene and background change.`
-      : `Main character ${name} IS the child in the reference photo: keep the exact face, eyes, skin tone, hair colour and style, age and outfit colours so the parent instantly recognises them; restyle as ${style}, new background.`
+      ? `Main character ${name} IS the exact person in the reference photo: same face shape, features, skin tone, hair, age, body and clothes, as true to the photo as possible at any angle (front, side profile, three-quarter, turned head), never a different/generic face, so the family instantly recognises them; only the pose, scene and background change.`
+      : `Main character ${name} IS the child in the reference photo: keep the exact face shape, eyes, nose, skin tone, hair colour and style, age and outfit colours at any angle (front, side profile, three-quarter, turned head), never a different/generic face, so the parent instantly recognises them; restyle as ${style}, new background.`
     : `Main character: ${name}, identical on every page.`;
 
   const rules = input.careerLook

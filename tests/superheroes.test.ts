@@ -203,7 +203,7 @@ describe('superhero storybook', () => {
     }
     const seq = (story: number) =>
       heroChapters(byId('flash'), 'flash-lightning', story).map((c) => (c.outfit === 'normal' ? 'N' : 'S')).join('');
-    expect(seq(5)).toBe('NNNSS');
+    expect(seq(5)).toBe('NNSSS'); // problem, origin (normal), suit, rescue, safe
     expect(seq(10)).toBe('NNNNNSSSSS');
     expect(seq(15)).toBe('NNNNNSSSSSSSSSS');
     for (const story of STORY_PAGE_OPTIONS) {
@@ -221,7 +221,7 @@ describe('superhero storybook', () => {
     for (const hero of SUPERHEROES) {
       const subtitle = heroCoverSubtitle(hero);
       const back = heroBackHeading(hero);
-      if (!['iron', 'captain', 'thor', 'storm', 'superman'].includes(hero.id)) {
+      if (!['iron', 'thor', 'storm', 'superman'].includes(hero.id)) {
         expect(subtitle.toLowerCase()).not.toContain('fly');
         expect(back).not.toContain('FLY');
       }
