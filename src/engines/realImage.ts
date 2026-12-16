@@ -144,7 +144,7 @@ export function realImageErrorText(error: RealImageError | 'failed'): string {
     case 'failed':
       return "A real picture failed to render — the book's illustration still works.";
     default:
-      return "Real pictures are unavailable right now — the book's illustrations still work.";
+      return 'Real pictures are unavailable right now — please try again in a little while.';
   }
 }
 

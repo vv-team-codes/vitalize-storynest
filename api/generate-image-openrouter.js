@@ -137,7 +137,11 @@ async function handleSubmit(req, res, key) {
   const body = parseBody(req);
   if (!body) return send(res, 400, { error: 'bad-request' });
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
-  if (!prompt || prompt.length > 2000) return send(res, 400, { error: 'bad-request' });
+  // Cap is 6000: strict-continuity storybook prompts run 2,300-3,100
+  // chars (16 Dec 2026 — a 2000 cap rejected every storybook page
+  // before any provider call). Per-IP/global daily limits below are
+  // the abuse guard, not this length check.
+  if (!prompt || prompt.length > 6000) return send(res, 400, { error: 'bad-request' });
   const refRaw = typeof body.reference_image === 'string' ? body.reference_image.trim() : '';
   const reference = refRaw && refRaw.indexOf('data:image/') === 0 && refRaw.length <= MAX_REFERENCE_CHARS ? refRaw : '';
   // Optional extra references (e.g. the first finished scene) so later
