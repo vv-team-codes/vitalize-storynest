@@ -31,7 +31,7 @@ export function buildSuperheroProject(args: {
 }): EkiddyProject {
   const name = args.childName.trim() || 'Little Hero';
   const heroName = heroDisplayName(args.hero, args.gender);
-  const chapters = heroChapters(args.hero, args.powerPath === 'custom' ? customPowerOrigin(args.powerIdea || '') : args.powerPath, args.storyPages ?? 10);
+  const chapters = heroChapters(args.hero, args.powerPath === 'custom' ? customPowerOrigin(args.powerIdea || '') : args.powerPath, args.storyPages ?? 10, args.gender);
   const done = args.images.filter(Boolean).length;
   const coversDone = Boolean(args.coverImage && args.backCoverImage);
   return {

@@ -14,6 +14,7 @@ import {
   bookTotalPages,
   storyPagesError,
   customPowerOrigin,
+  extractCharacterTraits,
   isStoryPageOption,
   heroBackCoverPrompt,
   heroBackHeading,
@@ -41,7 +42,7 @@ import {
   type Superhero,
 } from '../data/superheroes';
 import { IMAGE_PRICE_USD_ESTIMATE, storybookExtraReferences, withFaceCropReference } from '../data/storybookImages';
-import { SMALL_PHOTO_WARNING, faceCropDataUrl, isSmallPhotoSize, photoSize } from '../engines/faceCrop';
+import { SMALL_PHOTO_WARNING, characterCropDataUrl, faceCropDataUrl, isSmallPhotoSize, photoSize } from '../engines/faceCrop';
 import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
 import { buildSuperheroPdf } from '../engines/superheroPdf';
 import { buildSuperheroProject } from '../engines/superheroProject';
@@ -158,10 +159,11 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       ? (resolvedPowerPath || null)
       : (powerPath || null);
   const chapters = useMemo(
-    () => (hero ? heroChapters(hero, powerSelection, storyPages) : []),
+    () => (hero ? heroChapters(hero, powerSelection, storyPages, gender) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hero, powerPath, customIdea, resolvedPowerPath, storyPages],
+    [hero, powerPath, customIdea, resolvedPowerPath, storyPages, gender],
   );
+  const characterTraits = useMemo(() => extractCharacterTraits(pictureNotesText), [pictureNotesText]);
   const origins = hero ? heroPowerOrigins(hero) : [];
   const selectedOrigin = hero && powerPath && powerPath !== CUSTOM_POWER_ID && powerPath !== RANDOM_POWER_ID
     ? resolvePowerOrigin(hero, powerPath)
@@ -306,15 +308,35 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     if (isStoryPageOption(story)) resetBook(story);
   };
 
+  const cropChainRefs = async (
+    refs: string[],
+    targetOutfit: 'normal' | 'suit',
+    suitAnchor?: string | null,
+  ): Promise<string[]> => {
+    const picked = targetOutfit === 'suit' && suitAnchor
+      ? refs.map((r, i) => (i === refs.length - 1 && refs.length > 1 ? suitAnchor : r))
+      : refs;
+    const cropped = await Promise.all(
+      picked.map((r, i) => {
+        const mode: 'face' | 'suit' = targetOutfit === 'suit' && i === picked.length - 1 && (picked.length > 1 || r === suitAnchor) ? 'suit' : 'face';
+        return characterCropDataUrl(r, mode);
+      }),
+    );
+    return cropped.filter((r): r is string => Boolean(r));
+  };
+
+  const firstSuitImage = (current: (string | null)[], chapterList = chapters): string | null => {
+    const idx = chapterList.findIndex((c) => c.outfit === 'suit');
+    return idx >= 0 ? (current[idx] || null) : null;
+  };
+
   const makeStage = async (index: number, current: (string | null)[], chapterList = chapters): Promise<string | null> => {
     if (!hero) return null;
-    // REFERENCE CHAIN (16 Dec 2026): original photo + FIRST finished
-    // page (identity anchor — same face first page to last) + nearest
-    // earlier page in the SAME outfit state. The first suit chapter
-    // previously got NO extra reference, which is where the face
-    // changed (King book). Outfit reference still never crosses the
-    // normal-dress/suit boundary (Ram book).
-    const extra = withFaceCropReference(await faceCropDataUrl(photo), storybookExtraReferences(current, index, (k) => chapterList[k].outfit).filter((r) => r !== photo), photo);
+    // REFERENCE CHAIN: original photo + tight face crop + cropped character/suit anchor
+    // (never full wide scenes that bleed backgrounds or duplicate the hero).
+    const rawRefs = storybookExtraReferences(current, index, (k) => chapterList[k].outfit).filter((r) => r !== photo);
+    const croppedRefs = await cropChainRefs(rawRefs, chapterList[index].outfit, firstSuitImage(current, chapterList));
+    const extra = withFaceCropReference(await faceCropDataUrl(photo), croppedRefs, photo);
     const attempt = async (prompt: string) => {
       const submitted = await submitRealImage({
         prompt,
@@ -326,10 +348,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       if ('error' in submitted) return { error: submitted.error as RealImageError };
       return waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
     };
-    let result = await attempt(heroStagePrompt(hero, chapterList[index], gender, index, chapterList.length, childName.trim() || 'the child'));
+    let result = await attempt(heroStagePrompt(hero, chapterList[index], gender, index, chapterList.length, childName.trim() || 'the child', characterTraits));
     if ('error' in result && result.error !== 'cancelled') {
       // Safe-prompt auto-retry: original costume wording, no hero name.
-      result = await attempt(heroSafePrompt(hero, chapterList[index], gender, index, chapterList.length, childName.trim() || 'the child'));
+      result = await attempt(heroSafePrompt(hero, chapterList[index], gender, index, chapterList.length, childName.trim() || 'the child', characterTraits));
     }
     if ('error' in result) {
       if (result.error !== 'cancelled') setError(realImageErrorText(result.error));
@@ -350,10 +372,11 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     chapterList = chapters,
   ): Promise<string | null> => {
     if (!hero) return null;
-    // REFERENCE CHAIN: original photo + first finished page (identity
-    // anchor) + last suit chapter (same suit) — never the other
-    // cover, which would repeat its composition.
-    const extra = withFaceCropReference(await faceCropDataUrl(photo), storybookExtraReferences(current, current.length, (k) => chapterList[k].outfit).filter((r) => r !== photo), photo);
+    // REFERENCE CHAIN: original photo + tight face crop + cropped face/suit anchor
+    // (never full flooded-street scenes on the covers).
+    const rawRefs = storybookExtraReferences(current, current.length, (k) => chapterList[k].outfit).filter((r) => r !== photo);
+    const croppedRefs = await cropChainRefs(rawRefs, 'suit', firstSuitImage(current, chapterList));
+    const extra = withFaceCropReference(await faceCropDataUrl(photo), croppedRefs, photo);
     const attempt = async (prompt: string) => {
       const submitted = await submitRealImage({
         prompt,
@@ -365,9 +388,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       if ('error' in submitted) return { error: submitted.error as RealImageError };
       return waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
     };
-    let result = await attempt(kind === 'cover' ? heroCoverPrompt(hero, gender) : heroBackCoverPrompt(hero, gender));
+    let result = await attempt(kind === 'cover' ? heroCoverPrompt(hero, gender, characterTraits) : heroBackCoverPrompt(hero, gender, characterTraits));
     if ('error' in result && result.error !== 'cancelled') {
-      result = await attempt(heroCoverSafePrompt(hero, gender, kind));
+      result = await attempt(heroCoverSafePrompt(hero, gender, kind, characterTraits));
     }
     if ('error' in result) {
       if (result.error !== 'cancelled') setError(realImageErrorText(result.error));
@@ -433,7 +456,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       effectivePath = picked.id;
       setResolvedPowerPath(picked.id);
       setPickedOriginLabel(picked.label);
-      effectiveChapters = heroChapters(hero, picked.id, storyPages);
+      effectiveChapters = heroChapters(hero, picked.id, storyPages, gender);
       pushToast({ type: 'info', title: 'Random idea picked', description: `${heroName}: ${picked.label}` });
     }
     cancelRef.current = false;
@@ -828,7 +851,7 @@ const HeroBookPage: React.FC<{
 }> = ({ hero, name, gender, powerPath, storyPages, page, images, coverImage, backCoverImage, legacyCovers }) => {
   const PAGES = storyChapterCount(storyPages);
   const heroName = heroDisplayName(hero, gender);
-  const chapters = heroChapters(hero, powerPath || null, storyPages);
+  const chapters = heroChapters(hero, powerPath || null, storyPages, gender);
   const slots = heroBookImageSlots(chapters);
   const child = name || 'Little Hero';
   const frame: React.CSSProperties = {

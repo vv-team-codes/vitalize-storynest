@@ -36,7 +36,7 @@ export async function buildSuperheroPdf(
   powerIdea?: string,
   covers?: StorybookCoverImages,
 ): Promise<Blob> {
-  const chapters = heroChapters(hero, path === 'custom' ? customPowerOrigin(powerIdea || '') : path, storyPages);
+  const chapters = heroChapters(hero, path === 'custom' ? customPowerOrigin(powerIdea || '') : path, storyPages, gender);
   if (stageImages.length !== chapters.length) {
     throw new Error(`A superhero book needs ${chapters.length} story pictures.`);
   }

@@ -110,7 +110,8 @@ describe('superhero storybook', () => {
     chapters.forEach((chapter, i) => {
       const prompt = heroStagePrompt(hero, chapter, 'boy', i);
       expect(prompt).toContain('STRICT CONTINUITY');
-      expect(prompt).toContain('clear open sky');
+      expect(prompt).not.toContain('clear open sky');
+      expect(prompt).toContain('SINGLE HERO ONLY');
       if (i < 5) {
         expect(prompt).toContain(normalOutfit('boy'));
         expect(prompt).toContain('NO superhero suit');
