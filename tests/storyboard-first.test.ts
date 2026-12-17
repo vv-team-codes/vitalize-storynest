@@ -374,46 +374,51 @@ describe('age-progression photorealistic style (approved sample 17 Dec 2026)', (
   });
 });
 
-describe('premium PDF design, no empty space (user 17 Dec 2026 18:07 IST)', () => {
-  it('story layout fills the A4 page, picture large', async () => {
+describe('FB reference-video PDF design (user 17 Dec 2026 19:33 IST)', () => {
+  it('story layout: wide picture fills page, no empty cream', async () => {
     const { refStoryLayout, REF_PICTURE_MM } = await import('../src/engines/dreamJobPdf');
-    for (const lines of [2, 3, 4, 5]) {
+    for (const lines of [2, 3, 4, 5, 6]) {
       const L = refStoryLayout(lines);
+      expect(L.pictureW).toBe(178);
       expect(L.pictureH).toBeGreaterThanOrEqual(150);
-      expect(L.contentBottom).toBeGreaterThanOrEqual(L.pageH * 0.85);
+      expect(L.contentBottom).toBeGreaterThanOrEqual(L.pageH * 0.9);
       expect(L.contentBottom).toBeLessThanOrEqual(L.pageH);
     }
-    expect(REF_PICTURE_MM.h).toBeGreaterThanOrEqual(180);
-    expect(REF_PICTURE_MM.w).toBe(94);
+    expect(REF_PICTURE_MM.w).toBe(178);
   });
 
-  it('story page carries badge, milestone, quote, footer, page number', async () => {
-    const { refStoryPage, refDedicationPage, refAboutPage, refBackCoverPage } =
+  it('story page: pill title only, paragraph, picture, page circle, no side cards', async () => {
+    const { refStoryPage, refDedicationPage, refAboutPage, refBackCoverPage, refCoverPage } =
       await import('../src/engines/dreamJobPdf');
     const img = { bytes: new Uint8Array(), width: 571, height: 900 };
     const page = refStoryPage(['Im1'], 0, img, 'The Dream',
       'Ram loved learning how the body works. He dreamed of helping sick people one day.', 3, {
-        badge: 'CHAPTER 1  -  AGE 8',
-        milestone: 'A small dream begins, and a brave heart believes it.',
-        quote: '"Every great journey begins with one small dream."',
         footer: 'Ram the Doctor - Story page 1 of 5 - Book page 3 of 9 - ekiddy.com',
       });
-    for (const text of ['CHAPTER 1', 'AGE 8', 'THE DREAM', 'MILESTONE', 'small dream begins',
-      'REMEMBER', 'great journey', 'ekiddy.com', '/Im1 Do']) {
+    for (const text of ['THE DREAM', 'loved learning', 'ekiddy.com', '/Im1 Do']) {
       expect(page).toContain(text);
     }
+    for (const gone of ['MILESTONE', 'REMEMBER', 'THE JOURNEY', 'AGE 8']) {
+      expect(page).not.toContain(gone);
+    }
     const ded = refDedicationPage(['Im1'], 0, img, 'Ram');
-    expect(ded).toContain('WHAT THIS BOOK TEACHES');
-    expect(ded).toContain('Dream big');
+    expect(ded).toContain('A SPECIAL DEDICATION');
+    expect(ded).toContain('dedicated to Ram');
+    expect(ded).not.toContain('WHAT THIS BOOK TEACHES');
     const about = refAboutPage(['Im1'], 0, img, 'Ram');
-    expect(about).toContain('MADE WITH EKIDDY');
+    expect(about).toContain('ABOUT THE AUTHOR');
+    expect(about).not.toContain('MADE WITH EKIDDY');
     const back = refBackCoverPage(['Im1'], 0, img, ['READY?'], 'Blurb text here.', ['Be kind.']);
-    expect(back).toContain('Your story is just beginning');
+    expect(back).toContain('Blurb text here.');
     expect(back).toContain('ekiddy.com');
+    const cover = refCoverPage(['Im1'], 0, img, 'A DOCTOR JOURNEY', ['RAM', 'THE DOCTOR'],
+      'How a kind heart became a doctor.', 'A storybook starring Ram');
+    expect(cover).toContain('THE DOCTOR');
+    expect(cover).toContain('/Im1 Do');
   });
 
-  it('chapter pages get milestone/quote/badge from story data', async () => {
-    const { storyboardPdfPages, stageContent } = await import('../src/engines/storyboardPdf');
+  it('chapter pages carry no badge/milestone/quote clutter', async () => {
+    const { storyboardPdfPages } = await import('../src/engines/storyboardPdf');
     const plan = storyboardPlan(5);
     const panels: StoryboardPanel[] = [
       { kind: 'cover', banner: 'K', title: 'T', paragraph: 'Sub.', scene: 's', outfit: 'o', footer: 'f', age: 30 },
@@ -426,14 +431,13 @@ describe('premium PDF design, no empty space (user 17 Dec 2026 18:07 IST)', () =
       coverTitleLines: ['RAM', 'THE DOCTOR'], backHeadingLines: ['READY?'],
       backBlurb: 'Blurb.', backTaglines: [], childName: 'Ram',
     });
-    const chapters = pages.filter((p) => p.kind === 'chapter');
-    expect(chapters[0].badge).toContain('AGE 8');
-    expect(chapters[4].badge).toContain('AGE 30');
-    for (const c of chapters) {
-      expect(c.milestone).toBeTruthy();
-      expect(c.quote).toContain('"');
+    expect(pages).toHaveLength(9);
+    expect(pages.map((p) => p.kind)).toEqual(
+      ['cover', 'dedication', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter', 'about', 'back']);
+    for (const c of pages.filter((p) => p.kind === 'chapter')) {
       expect(c.footer).toContain('ekiddy.com');
+      expect((c as Record<string, unknown>).milestone).toBeUndefined();
+      expect((c as Record<string, unknown>).badge).toBeUndefined();
     }
-    expect(stageContent(0, 5).milestone).not.toBe(stageContent(4, 5).milestone);
   });
 });
