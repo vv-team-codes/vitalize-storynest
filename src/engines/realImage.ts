@@ -39,6 +39,8 @@ export interface RealImageRequest {
   extraReferences?: string[];
   /** Storybook strict mode: one named model only, no silent downgrade. */
   storybook?: boolean;
+  /** Storyboard grid: panel text IS rendered, so no no-text suffix. */
+  storyboard?: boolean;
   resolution?: '1K' | '2K';
   /** Idempotency key: a repeat returns the same picture, never a second paid generation. */
   requestId?: string;
@@ -57,6 +59,7 @@ export async function submitRealImage(
         ...(req.seed !== undefined ? { seed: req.seed } : {}),
         ...(req.requireReference ? { require_reference: true } : {}),
         ...(req.storybook ? { storybook: true } : {}),
+        ...(req.storyboard ? { storyboard: true } : {}),
         ...(req.resolution ? { resolution: req.resolution } : {}),
         ...(req.requestId ? { request_id: req.requestId } : {}),
         ...(req.referenceImage && req.referenceImage.startsWith('data:image/') && req.referenceImage.length < 1400000

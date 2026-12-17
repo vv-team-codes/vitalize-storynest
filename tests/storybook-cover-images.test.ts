@@ -222,12 +222,13 @@ describe('saved projects store cover images; completed needs both covers', () =>
 });
 
 describe('generation flow requests cover + back (progress includes them)', () => {
-  it('both pages generate story, then front cover, then back cover', () => {
+  it('both pages create one storyboard (cover + chapters + back panel) first', () => {
     const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
     const dream = readFileSync('src/pages/DreamJobStoryBookPage.tsx', 'utf8');
     for (const src of [hero, dream]) {
-      expect(src).toContain("makeCover('cover'");
-      expect(src).toContain("makeCover('back'");
+      expect(src).toContain('storyboardPlan(');
+      expect(src).toContain("kind: 'cover'");
+      expect(src).toContain("kind: 'back'");
       expect(src).toContain('Front Cover');
       expect(src).toContain('Back Cover');
       expect(src).toContain('front cover +');

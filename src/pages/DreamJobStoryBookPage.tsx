@@ -13,11 +13,7 @@ import {
   dreamBookFileName,
   dreamBookSubtitle,
   dreamBookTitle,
-  dreamBackCoverPrompt,
-  dreamChapterPrompt,
-  dreamChapterSafePrompt,
   dreamChapters,
-  dreamCoverPrompt,
   dreamFormErrors,
   dreamPathOptions,
   dreamSlogan,
@@ -28,29 +24,27 @@ import {
   type DreamGender,
   type DreamJob,
 } from '../data/dreamJobs';
-import { IMAGE_PRICE_USD_ESTIMATE } from '../data/storybookImages';
 import {
   STORYBOOK_ENGINE_VERSION,
   buildCharacterProfile,
   buildStoryBible,
-  generationOrder,
-  nearestSameOutfitPage,
-  orderedExtraReferences,
-  qcDecision,
   savedPagesReusable,
   validateStoryBible,
   type StoryBible,
 } from '../data/storybookEngine';
-import { faceCropDataUrl, qcPicture } from '../engines/faceCrop';
+import { faceCropDataUrl } from '../engines/faceCrop';
 import { buildDreamJobPdf } from '../engines/dreamJobPdf';
+import {
+  pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
+  type StoryboardPanel, type StoryboardPlan,
+} from '../data/storyboardFlow';
+import { buildStoryboardPdf, storyboardPanels } from '../engines/storyboardPdf';
 import { buildDreamJobProject } from '../engines/dreamJobProject';
 import {
-  downscaleDataUrl,
   downscaleImage,
   realImageErrorText,
   submitRealImage,
   waitForRealImage,
-  type RealImageError,
 } from '../engines/realImage';
 
 // Dream Job Story Book (user, 15 Dec 2026): lives INSIDE the existing
@@ -66,7 +60,6 @@ type StageState = 'waiting' | 'making' | 'done' | 'failed';
 // as heroes, user 16 Dec 2026); front + back covers mandatory,
 // each its own picture. Default/legacy = 10 story pages.
 
-const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
 export interface DreamJobStoryBookSectionProps {
   /** Inside Storybook: step 1 is the reference-picture drop zone above. */
@@ -128,6 +121,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const [making, setMaking] = useState(false);
   const [modelUsed, setModelUsed] = useState('');
   const [qcNote, setQcNote] = useState('');
+  const [storyboardImage, setStoryboardImage] = useState<string | null>(null);
+  const [storyboardPlanState, setStoryboardPlanState] = useState<StoryboardPlan | null>(null);
   const [error, setError] = useState('');
   const [page, setPage] = useState(0); // 0 front cover, 1-10 story, 11 back cover
   const [downloading, setDownloading] = useState(false);
@@ -151,6 +146,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     setCoverState('waiting');
     setBackCoverState('waiting');
     setLegacyCovers(false);
+    setStoryboardImage(null);
+    setStoryboardPlanState(null);
     setError('');
     setPage(0);
   };
@@ -312,77 +309,6 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     resetBook(PAGES);
   };
 
-  const makePicture = async (prompt: string, safePrompt: string, extra: string[], slot: string): Promise<string | null> => {
-    const attempt = async (text: string, remake: number) => {
-      const submitted = await submitRealImage({
-        prompt: text,
-        aspectRatio: '3:4',
-        referenceImage: photo,
-        extraReferences: extra.length ? extra : undefined,
-        requireReference: true,
-        storybook: true,
-        requestId: `${projectIdRef.current}-${slot}-${remake}`,
-      });
-      if ('error' in submitted) return { error: submitted.error as RealImageError };
-      return waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
-    };
-    let remakes = 0;
-    for (;;) {
-      let result = await attempt(remakes === 0 ? prompt : safePrompt, remakes);
-      if ('error' in result && result.error !== 'cancelled' && remakes === 0) {
-        result = await attempt(safePrompt, remakes);
-      }
-      if ('error' in result) {
-        if (result.error !== 'cancelled') setError(realImageErrorText(result.error));
-        return null;
-      }
-      if (result.modelUsed) setModelUsed(result.modelUsed);
-      let image = result.image;
-      try { image = await downscaleDataUrl(result.image, 1024); } catch { /* keep original */ }
-      const qc = await qcPicture(image);
-      const verdict = qcDecision({ facesFound: qc.facesFound, blank: qc.blank, remakesUsed: remakes });
-      if (verdict === 'remake' && !cancelRef.current) {
-        remakes += 1;
-        setQcNote('A picture did not pass the quality check, so it is being remade once.');
-        await sleep(3200);
-        continue;
-      }
-      if (verdict === 'accept-with-warning') {
-        setQcNote('Quality check could not fully verify a picture on this device; please check the face on each page. You can remake any single picture below.');
-      }
-      return image;
-    }
-  };
-
-  const makeStage = async (index: number, current: (string | null)[], coverAnchor: string | null, chapterList: DreamChapter[] = chapters, slotSuffix = ''): Promise<string | null> => {
-    const phases = chapterList.map((c) => (c.outfit === 'uniform' ? 'earned' as const : 'normal' as const));
-    const extra = orderedExtraReferences({
-      photo,
-      faceCrop: await faceCropDataUrl(photo),
-      coverAnchor,
-      sameOutfitPage: nearestSameOutfitPage(current, phases, index),
-    });
-    return makePicture(
-      dreamChapterPrompt(job, chapterList[index], index, PAGES, gender, childName.trim() || 'the child'),
-      dreamChapterSafePrompt(job, chapterList[index], index, PAGES, gender, childName.trim() || 'the child'),
-      extra,
-      `chapter-${index + 1}${slotSuffix}`,
-    );
-  };
-
-  /** Front cover first (approved character reference), back last. */
-  const makeCover = async (kind: 'cover' | 'back', current: (string | null)[], coverAnchor: string | null, chapterList: DreamChapter[] = chapters, slotSuffix = ''): Promise<string | null> => {
-    const phases = chapterList.map((c) => (c.outfit === 'uniform' ? 'earned' as const : 'normal' as const));
-    const extra = orderedExtraReferences({
-      photo,
-      faceCrop: await faceCropDataUrl(photo),
-      coverAnchor: kind === 'back' ? coverAnchor : null,
-      sameOutfitPage: kind === 'back' ? nearestSameOutfitPage(current, phases, current.length - 1) : null,
-    });
-    const prompt = kind === 'cover' ? dreamCoverPrompt(job, gender) : dreamBackCoverPrompt(job, gender);
-    return makePicture(prompt, prompt, extra, `${kind === 'cover' ? 'front-cover' : 'back-cover'}${slotSuffix}`);
-  };
-
   const storyBibleRef = useRef<StoryBible | null>(null);
   const saveToCreations = (
     current: (string | null)[],
@@ -469,91 +395,70 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     setMaking(true);
     setError('');
     setQcNote('');
-    const current = [...images];
-    let cover = coverImage;
-    let back = backCoverImage;
     try {
-      for (const slot of generationOrder(PAGES)) {
-        if (cancelRef.current) break;
-        if (slot === 'cover') {
-          if (cover) continue;
-          setCoverState('making');
-          const image = await makeCover('cover', current, null, effectiveChapters);
-          if (!image) { setCoverState('failed'); break; }
-          cover = image;
-          setCoverImage(image);
-          setCoverState('done');
-          setLegacyCovers(false);
-          saveToCreations(current, cover, back, effectivePathId);
-          setPage(0);
-        } else if (slot === 'back') {
-          if (back || !cover || !current.every(Boolean)) continue;
-          setBackCoverState('making');
-          const image = await makeCover('back', current, cover, effectiveChapters);
-          if (!image) { setBackCoverState('failed'); break; }
-          back = image;
-          setBackCoverImage(image);
-          setBackCoverState('done');
-          setLegacyCovers(false);
-          saveToCreations(current, cover, back, effectivePathId);
-          setPage(PAGES + 1);
-        } else {
-          const i = slot;
-          if (current[i]) continue;
-          setStageStates((prev) => prev.map((s, k) => (k === i ? 'making' : s)));
-          const image = await makeStage(i, current, cover, effectiveChapters);
-          if (!image) {
-            setStageStates((prev) => prev.map((s, k) => (k === i ? 'failed' : s)));
-            break;
-          }
-          current[i] = image;
-          setImages([...current]);
-          saveToCreations(current, cover, back, effectivePathId);
-          setStageStates((prev) => prev.map((s, k) => (k === i ? 'done' : s)));
-          setPage(i + 1);
-        }
-        await sleep(3200);
+      // STORYBOARD FIRST (17 Dec 2026): one grid image, PDF after.
+      const plan = storyboardPlan(PAGES);
+      const child = childName.trim();
+      const title = dreamBookTitle(job);
+      const panels: StoryboardPanel[] = [
+        {
+          kind: 'cover', banner: 'A DREAM JOB ADVENTURE',
+          title: `${child} - ${title}`.toUpperCase(),
+          paragraph: dreamBookSubtitle(job),
+          scene: `the child proudly wearing the ${job.title} outfit at ${job.place}, smiling at the camera`,
+          outfit: job.outfit,
+          footer: `A storybook starring ${child}`,
+        },
+        ...effectiveChapters.map((c, i) => ({
+          kind: 'chapter' as const,
+          banner: `CHAPTER ${i + 1} - ${c.stage.toUpperCase()}`,
+          title: c.heading,
+          paragraph: c.paragraph(child, gender),
+          scene: c.scene(gender) || c.heading,
+          outfit: c.outfit === 'uniform' ? job.outfit : 'normal everyday clothes exactly as in the photo, no job uniform yet',
+          footer: `${title} - Story page ${i + 1} of ${PAGES} - Book page ${i + 2} of ${plan.panels}`,
+        })),
+        ...(plan.hasBackPanel ? [{
+          kind: 'back' as const, banner: 'THE END',
+          title: dreamSlogan(job),
+          paragraph: `${child} studied, practised and never gave up. Now ${child} helps ${job.help} every day.`,
+          scene: `the child as a ${job.title} helping ${job.help} at ${job.place}, everyone smiling`,
+          outfit: job.outfit,
+          footer: 'ekiddy.com',
+        }] : []),
+      ];
+      const prompt = storyboardPrompt({ plan, childName: child, gender, panels });
+      const faceCrop = await faceCropDataUrl(photo);
+      const submitted = await submitRealImage({
+        prompt, aspectRatio: plan.aspectRatio, referenceImage: photo,
+        extraReferences: faceCrop ? [faceCrop] : undefined,
+        requireReference: true, storybook: true, storyboard: true,
+        requestId: `${projectIdRef.current}-storyboard-${Date.now()}`,
+      });
+      if ('error' in submitted) { setError(realImageErrorText(submitted.error)); return; }
+      const result = await waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
+      if ('error' in result) {
+        if (result.error !== 'cancelled') setError(realImageErrorText(result.error));
+        return;
       }
-      if (current.every(Boolean) && cover && back) {
-        setPage(0);
-        pushToast({ type: 'success', title: 'Your dream job storybook is ready', description: 'Saved to My Creations. Read it below or download the PDF.' });
-      }
-    } finally {
-      makingRef.current = false;
-      setMaking(false);
-    }
-  };
-
-  const remakeCurrentPage = async () => {
-    if (makingRef.current) return;
-    makingRef.current = true;
-    setMaking(true);
-    setError('');
-    try {
-      const current = [...images];
-      if (page === 0) {
-        setCoverState('making');
-        const image = await makeCover('cover', current, null, chapters, `-remake-${Date.now()}`);
-        if (image) { setCoverImage(image); setCoverState('done'); saveToCreations(current, image, backCoverImage); }
-        else setCoverState('failed');
-      } else if (page === PAGES + 1) {
-        setBackCoverState('making');
-        const image = await makeCover('back', current, coverImage, chapters, `-remake-${Date.now()}`);
-        if (image) { setBackCoverImage(image); setBackCoverState('done'); saveToCreations(current, coverImage, image); }
-        else setBackCoverState('failed');
-      } else {
-        const i = page - 1;
-        setStageStates((prev) => prev.map((s, k) => (k === i ? 'making' : s)));
-        const image = await makeStage(i, current, coverImage, chapters, `-remake-${Date.now()}`);
-        if (image) {
-          current[i] = image;
-          setImages([...current]);
-          setStageStates((prev) => prev.map((s, k) => (k === i ? 'done' : s)));
-          saveToCreations(current, coverImage, backCoverImage);
-        } else {
-          setStageStates((prev) => prev.map((s, k) => (k === i ? 'failed' : s)));
-        }
-      }
+      if (result.modelUsed) setModelUsed(result.modelUsed);
+      setStoryboardImage(result.image);
+      setStoryboardPlanState(plan);
+      try {
+        const sliced = await storyboardPanels(result.image, plan);
+        setCoverImage(sliced[0] || null);
+        setCoverState(sliced[0] ? 'done' : 'waiting');
+        const chapterImgs = sliced.slice(1, 1 + PAGES);
+        setImages(chapterImgs);
+        setStageStates(chapterImgs.map((img) => (img ? 'done' : 'waiting')));
+        const backImg = plan.hasBackPanel ? sliced[sliced.length - 1] : null;
+        setBackCoverImage(backImg);
+        setBackCoverState(backImg ? 'done' : 'waiting');
+        setLegacyCovers(false);
+        saveToCreations(chapterImgs, sliced[0] || null, backImg, effectivePathId);
+      } catch { /* storyboard + PDF still work */ }
+      setPage(0);
+      pushToast({ type: 'success', title: 'Storyboard ready', description: 'Check the storyboard. If it looks good, tap Create PDF.' });
     } finally {
       makingRef.current = false;
       setMaking(false);
@@ -561,10 +466,12 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   };
 
   const downloadPdf = async () => {
-    if (!bookReady && !legacyReady) return;
+    if (!storyboardImage && !bookReady && !legacyReady) return;
     setDownloading(true);
     try {
-      const blob = await buildDreamJobPdf(job, childName.trim(), gender, images as string[], { coverImage, backCoverImage }, {
+      const blob = storyboardImage && storyboardPlanState
+        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, dreamBookTitle(job))
+        : await buildDreamJobPdf(job, childName.trim(), gender, images as string[], { coverImage, backCoverImage }, {
         storyPages: PAGES,
         pathId: resolvedPathId || pathChoice || undefined,
         pathIdea: pathChoice === CUSTOM_JOB_PATH_ID ? sanitizeCustomJobPathIdea(customIdea) : undefined,
@@ -756,7 +663,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           </ul>
         )}
         <p className="field-hint" style={{ margin: 0 }}>
-          {`Book: front cover + ${PAGES} story pages + back cover = ${PAGES + 2} pages and ${totalImages} pictures, each cover its own picture. Credits ~$${(totalImages * IMAGE_PRICE_USD_ESTIMATE).toFixed(2)} total; finished pictures are reused on Continue.`}
+          {`First one storyboard image is created: cover + ${PAGES} chapter panels${storyboardPlan(PAGES).hasBackPanel ? ' + back cover panel' : ''} (Credits: ~$0.07). Check it, then Create PDF makes the book from its panels with no extra credits.`}
         </p>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="field-group" style={{ flex: '1 1 220px' }}>
@@ -778,14 +685,16 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
             style={{ marginLeft: 'auto' }}
           >
             <Wand2 size={17} />
-            {photoProcessing
-              ? 'Processing photo…'
-              : making
-              ? `Making picture ${Math.min(doneCount + 1, totalImages)} of ${totalImages}…`
-              : doneCount > 0 && !bookReady
-                ? 'Continue my storybook'
-                : 'Create my storybook'}
-            {bookReady ? ' — ready' : ` (Credits: ~$${((totalImages - doneCount) * IMAGE_PRICE_USD_ESTIMATE).toFixed(2)} for ${totalImages - doneCount} picture${totalImages - doneCount === 1 ? '' : 's'}: front cover + ${PAGES} story + back cover)`}
+            {photoProcessing ? 'Processing photo…' : storyboardButtonLabel(making, Boolean(storyboardImage))}
+          </button>
+          <button
+            type="button"
+            className="btn btn-accent"
+            onClick={() => void downloadPdf()}
+            disabled={!pdfButtonEnabled(Boolean(storyboardImage), making) || downloading}
+          >
+            <Download size={17} />
+            {downloading ? 'Making PDF…' : 'Create PDF'}
           </button>
           {making && (
             <button
@@ -798,6 +707,12 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           )}
         </div>
 
+        {storyboardImage && (
+          <div>
+            <strong>Storyboard preview — check every panel. Storyboard okay? Tap Create PDF above. Not okay? Regenerate storyboard.</strong>
+            <img src={storyboardImage} alt="Storyboard preview" style={{ width: '100%', borderRadius: 12, marginTop: '0.5rem' }} />
+          </div>
+        )}
         {(making || doneCount > 0) && (
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }} aria-label="Storybook progress">
             <span className={`badge ${coverState === 'done' ? 'badge-success' : coverState === 'failed' ? 'badge-coral' : 'badge-neutral'}`}>
@@ -823,7 +738,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
         )}
         {error && !making && (
           <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">
-            {error} Finished pages are saved here — tap “Continue my storybook” to make only the missing pages.
+            {error} No storyboard was made — please try Create storyboard again.
           </p>
         )}
       </section>
@@ -863,29 +778,26 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
             <button type="button" className="btn btn-outline" disabled={page === PAGES + 1} onClick={() => setPage(page + 1)}>
               Next <ChevronRight size={17} />
             </button>
-            <button type="button" className="btn btn-outline" disabled={making} onClick={() => void remakeCurrentPage()}>
-              Remake this picture (Credits: ~$0.07)
-            </button>
             <button
               type="button"
               className="btn btn-accent"
-              disabled={(!bookReady && !legacyReady) || downloading}
+              disabled={(!storyboardImage && !bookReady && !legacyReady) || downloading}
               onClick={() => void downloadPdf()}
             >
               <Download size={17} />
-              {downloading ? 'Making PDF…' : bookReady || legacyReady ? 'Download PDF book' : `Download PDF (${doneCount}/${totalImages} pictures)`}
+              {downloading ? 'Making PDF…' : 'Create PDF'}
             </button>
           </div>
           {!bookReady && !legacyReady && (
             <p className="field-hint" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <BookOpen size={15} /> The PDF unlocks when all {totalImages} pictures are ready (front cover + {PAGES} story + back cover).
+              <BookOpen size={15} /> Create the storyboard first — then Create PDF makes the book from its panels, no extra credits.
               <Sparkles size={15} />
             </p>
           )}
           {legacyReady && (
             <p className="field-hint">
               This older book has no separate cover pictures yet — it still opens and downloads.
-              Tap “Continue my storybook” to generate its own front and back covers.
+              Create a storyboard to make a fresh book with its own cover panels.
             </p>
           )}
         </section>

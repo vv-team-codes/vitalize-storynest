@@ -161,7 +161,7 @@ async function handleSubmit(req, res, key) {
   // chars (16 Dec 2026 — a 2000 cap rejected every storybook page
   // before any provider call). Per-IP/global daily limits below are
   // the abuse guard, not this length check.
-  if (!prompt || prompt.length > 6000) return send(res, 400, { error: 'bad-request' });
+  if (!prompt || (prompt.length > 6000 && !(body.storyboard === true && prompt.length <= 12000))) return send(res, 400, { error: 'bad-request' });
   const refRaw = typeof body.reference_image === 'string' ? body.reference_image.trim() : '';
   const reference = refRaw && refRaw.indexOf('data:image/') === 0 && refRaw.length <= MAX_REFERENCE_CHARS ? refRaw : '';
   // Optional extra references (face crop, first finished scene,
@@ -175,6 +175,9 @@ async function handleSubmit(req, res, key) {
   const allRefs = reference ? [reference].concat(extraRefs) : [];
   const ar = typeof body.aspect_ratio === 'string' ? body.aspect_ratio : '16:9';
   const storybook = body.storybook === true;
+  // Storyboard grid (17 Dec 2026): panels carry printed banner/
+  // paragraph/footer text, so the no-text suffix must NOT apply.
+  const storyboard = storybook && body.storyboard === true;
   const want2K = body.resolution === '2K' && !storybook;
   const requestId = typeof body.request_id === 'string' && ID_RE.test(body.request_id) ? body.request_id : '';
   if (requestId && requestResults.has(requestId)) {
@@ -208,7 +211,7 @@ async function handleSubmit(req, res, key) {
     if (key) {
       const payload = {
         model: STORYBOOK_MODEL,
-        prompt: prompt + NO_TEXT_SUFFIX,
+        prompt: storyboard ? prompt : prompt + NO_TEXT_SUFFIX,
         aspect_ratio: ar,
         quality: STORYBOOK_QUALITY,
         output_format: 'jpeg',

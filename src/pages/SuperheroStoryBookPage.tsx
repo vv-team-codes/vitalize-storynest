@@ -10,15 +10,11 @@ import {
   MIN_STORY_PAGES,
   RANDOM_POWER_ID,
   SUPERHEROES,
-  bookCostEstimate,
   bookTotalPages,
   storyPagesError,
   customPowerOrigin,
   isStoryPageOption,
-  heroBackCoverPrompt,
   heroBackHeading,
-  heroCoverPrompt,
-  heroCoverSafePrompt,
   heroBookFileName,
   heroBookImageSlots,
   heroCoverSubtitle,
@@ -28,9 +24,7 @@ import {
   heroProp,
   heroDisplayName,
   heroPowerOrigins,
-  heroSafePrompt,
   heroShortParagraph,
-  heroStagePrompt,
   heroTitleLine,
   inferGenderFromText,
   pickRandomPowerOrigin,
@@ -42,29 +36,27 @@ import {
   type PowerPath,
   type Superhero,
 } from '../data/superheroes';
-import { IMAGE_PRICE_USD_ESTIMATE } from '../data/storybookImages';
 import {
   STORYBOOK_ENGINE_VERSION,
   buildCharacterProfile,
   buildStoryBible,
-  generationOrder,
-  nearestSameOutfitPage,
-  orderedExtraReferences,
-  qcDecision,
   savedPagesReusable,
   validateStoryBible,
   type StoryBible,
 } from '../data/storybookEngine';
-import { SMALL_PHOTO_WARNING, faceCropDataUrl, isSmallPhotoSize, photoSize, qcPicture } from '../engines/faceCrop';
+import { SMALL_PHOTO_WARNING, faceCropDataUrl, isSmallPhotoSize, photoSize } from '../engines/faceCrop';
 import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
 import { buildSuperheroPdf } from '../engines/superheroPdf';
+import {
+  pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
+  type StoryboardPanel, type StoryboardPlan,
+} from '../data/storyboardFlow';
+import { buildStoryboardPdf, storyboardPanels } from '../engines/storyboardPdf';
 import { buildSuperheroProject } from '../engines/superheroProject';
 import {
-  downscaleDataUrl,
   realImageErrorText,
   submitRealImage,
   waitForRealImage,
-  type RealImageError,
 } from '../engines/realImage';
 
 // Superhero Adventure Story Book (user, 15 Dec 2026): inside the
@@ -79,7 +71,6 @@ import {
 // chapters 1-5 normal dress only, suit first appears chapter 6.
 
 type StageState = 'waiting' | 'making' | 'done' | 'failed';
-const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 // Book structure (16 Dec 2026): front cover + typed story pages
 // (5-15) + back cover. Dedication/About removed. Front and back
 // covers each get their OWN generated image, so generated images
@@ -153,6 +144,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [modelUsed, setModelUsed] = useState('');
   // Earlier storyboard-grid books: sheets/custom story kept & shown.
   const [storyboardSheets, setStoryboardSheets] = useState<string[]>([]);
+  // Storyboard-first (17 Dec 2026): one grid image first, PDF after.
+  const [storyboardImage, setStoryboardImage] = useState<string | null>(null);
+  const [storyboardPlanState, setStoryboardPlanState] = useState<StoryboardPlan | null>(null);
   const [customStoryPages, setCustomStoryPages] = useState<{ heading: string; text: string }[]>([]);
   const [customBackBlurb, setCustomBackBlurb] = useState('');
   const [qcNote, setQcNote] = useState('');
@@ -203,6 +197,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     setCoverState('waiting');
     setBackCoverState('waiting');
     setLegacyCovers(false);
+    setStoryboardImage(null);
+    setStoryboardPlanState(null);
     setError('');
     setPage(0);
   };
@@ -335,127 +331,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     if (isStoryPageOption(story)) resetBook(story);
   };
 
-  // One picture through the strict storybook model, with QC:
-  // face present + not blank, at most ONE remake. The original
-  // photo is always the primary reference; extras are face crop,
-  // approved cover, nearest same-outfit page — in that order.
-  const makePicture = async (prompt: string, safePrompt: string, extra: string[], slot: string): Promise<string | null> => {
-    const attempt = async (text: string, remake: number) => {
-      const submitted = await submitRealImage({
-        prompt: text,
-        aspectRatio: '3:4',
-        referenceImage: photo,
-        extraReferences: extra.length ? extra : undefined,
-        requireReference: true,
-        storybook: true,
-        requestId: `${projectIdRef.current}-${slot}-${remake}`,
-      });
-      if ('error' in submitted) return { error: submitted.error as RealImageError };
-      return waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
-    };
-    let remakes = 0;
-    for (;;) {
-      let result = await attempt(remakes === 0 ? prompt : safePrompt, remakes);
-      if ('error' in result && result.error !== 'cancelled' && remakes === 0) {
-        result = await attempt(safePrompt, remakes);
-      }
-      if ('error' in result) {
-        if (result.error !== 'cancelled') setError(realImageErrorText(result.error));
-        return null;
-      }
-      if (result.modelUsed) setModelUsed(result.modelUsed);
-      let image = result.image;
-      try { image = await downscaleDataUrl(result.image, 1024); } catch { /* keep original */ }
-      const qc = await qcPicture(image);
-      const verdict = qcDecision({ facesFound: qc.facesFound, blank: qc.blank, remakesUsed: remakes });
-      if (verdict === 'remake' && !cancelRef.current) {
-        remakes += 1;
-        setQcNote('A picture did not pass the quality check, so it is being remade once.');
-        await sleep(3200);
-        continue;
-      }
-      if (verdict === 'accept-with-warning') {
-        setQcNote('Quality check could not fully verify a picture on this device; please check the face on each page. You can remake any single picture below.');
-      }
-      return image;
-    }
-  };
-
-  const makeStage = async (index: number, current: (string | null)[], coverAnchor: string | null, chapterList = chapters, slotSuffix = ''): Promise<string | null> => {
-    if (!hero) return null;
-    const phases = chapterList.map((c) => (c.outfit === 'suit' ? 'earned' as const : 'normal' as const));
-    const extra = orderedExtraReferences({
-      photo,
-      faceCrop: await faceCropDataUrl(photo),
-      coverAnchor,
-      sameOutfitPage: nearestSameOutfitPage(current, phases, index),
-    });
-    return makePicture(
-      heroStagePrompt(hero, chapterList[index], gender, index, chapterList.length, childName.trim() || 'the child'),
-      heroSafePrompt(hero, chapterList[index], gender, index, chapterList.length, childName.trim() || 'the child'),
-      extra,
-      `chapter-${index + 1}${slotSuffix}`,
-    );
-  };
-
-  /** Front cover is generated FIRST: it becomes the approved
-   * character reference for every later page. Back cover last. */
-  const makeCover = async (
-    kind: 'cover' | 'back',
-    current: (string | null)[],
-    coverAnchor: string | null,
-    chapterList = chapters,
-    slotSuffix = '',
-  ): Promise<string | null> => {
-    if (!hero) return null;
-    const phases = chapterList.map((c) => (c.outfit === 'suit' ? 'earned' as const : 'normal' as const));
-    const extra = orderedExtraReferences({
-      photo,
-      faceCrop: await faceCropDataUrl(photo),
-      coverAnchor: kind === 'back' ? coverAnchor : null,
-      sameOutfitPage: kind === 'back' ? nearestSameOutfitPage(current, phases, current.length - 1) : null,
-    });
-    return makePicture(
-      kind === 'cover' ? heroCoverPrompt(hero, gender) : heroBackCoverPrompt(hero, gender),
-      heroCoverSafePrompt(hero, gender, kind),
-      extra,
-      `${kind === 'cover' ? 'front-cover' : 'back-cover'}${slotSuffix}`,
-    );
-  };
-
   const storyBibleRef = useRef<StoryBible | null>(null);
-  const saveToCreations = (
-    current: (string | null)[],
-    effectivePath: PowerPath = resolvedPowerPath || powerPath,
-    cover: string | null = coverImage,
-    back: string | null = backCoverImage,
-  ) => {
-    if (!hero || (!current.some(Boolean) && !cover && !back)) return;
-    saveProject(
-      buildSuperheroProject({
-        id: projectIdRef.current,
-        hero,
-        childName,
-        gender,
-        powerPath: effectivePath,
-        powerIdea: effectivePath === CUSTOM_POWER_ID ? sanitizeCustomPowerIdea(customIdea) : undefined,
-        storyPages,
-        photo,
-        images: current,
-        coverImage: cover,
-        backCoverImage: back,
-        createdAt: projectCreatedAtRef.current,
-        updatedAt: new Date().toISOString(),
-        engineVersion: STORYBOOK_ENGINE_VERSION,
-        characterProfile: buildCharacterProfile({ photo, gender, description: pictureNotesText }),
-        storyBible: storyBibleRef.current || undefined,
-        storyboardSheets,
-        customChapters: customStoryPages.length ? customStoryPages : undefined,
-        customBackBlurb: customBackBlurb || undefined,
-      }),
-    );
-  };
-
   const validateForm = (): string[] => storybookFormErrors({
     hasPhoto: Boolean(photo),
     mode,
@@ -518,96 +394,88 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     setMaking(true);
     setError('');
     setQcNote('');
-    const current = [...images];
-    let cover = coverImage;
-    let back = backCoverImage;
     try {
-      // Sequential: front cover first (approved character
-      // reference), chapters in story order, back cover last.
-      // Finished pictures are reused on Continue; a failed page
-      // stops the run and only missing pages are made next time.
-      for (const slot of generationOrder(storyPages)) {
-        if (cancelRef.current) break;
-        if (slot === 'cover') {
-          if (cover) continue;
-          setCoverState('making');
-          const image = await makeCover('cover', current, null, effectiveChapters);
-          if (!image) { setCoverState('failed'); break; }
-          cover = image;
-          setCoverImage(image);
-          setCoverState('done');
-          setLegacyCovers(false);
-          saveToCreations(current, effectivePath, cover, back);
-          setPage(0);
-        } else if (slot === 'back') {
-          if (back || !cover || !current.every(Boolean)) continue;
-          setBackCoverState('making');
-          const image = await makeCover('back', current, cover, effectiveChapters);
-          if (!image) { setBackCoverState('failed'); break; }
-          back = image;
-          setBackCoverImage(image);
-          setBackCoverState('done');
-          setLegacyCovers(false);
-          saveToCreations(current, effectivePath, cover, back);
-          setPage(storyPages + 1);
-        } else {
-          const i = slot;
-          if (current[i]) continue;
-          setStageStates((prev) => prev.map((s, k) => (k === i ? 'making' : s)));
-          const image = await makeStage(i, current, cover, effectiveChapters);
-          if (!image) {
-            setStageStates((prev) => prev.map((s, k) => (k === i ? 'failed' : s)));
-            break;
-          }
-          current[i] = image;
-          setImages([...current]);
-          saveToCreations(current, effectivePath, cover, back);
-          setStageStates((prev) => prev.map((s, k) => (k === i ? 'done' : s)));
-          setPage(i + 1);
-        }
-        await sleep(3200);
+      // STORYBOARD FIRST (17 Dec 2026): ONE grid image with cover +
+      // chapter panels (+ back panel when it fills the grid). The
+      // PDF is cropped from this image later — no direct book.
+      const plan = storyboardPlan(storyPages);
+      const child = childName.trim();
+      const title = heroBookTitle(child, heroName);
+      const panels: StoryboardPanel[] = [
+        {
+          kind: 'cover', banner: 'A SUPERHERO ADVENTURE',
+          title: `${child} ${heroTitleLine(heroName)}`.toUpperCase(),
+          paragraph: heroCoverSubtitle(hero, gender),
+          scene: `the child as ${heroName} in a heroic pose over the town at sunset, holding ${heroProp(hero, gender)}`,
+          outfit: `hero suit: ${heroCostume(hero, gender)}`,
+          footer: `A storybook starring ${child}`,
+        },
+        ...effectiveChapters.map((c, i) => ({
+          kind: 'chapter' as const,
+          banner: `CHAPTER ${i + 1} - POWER ${c.power}% - ${c.suitStatus.toUpperCase()}`,
+          title: c.heading,
+          paragraph: heroShortParagraph(c, child, heroName, gender),
+          scene: c.scene,
+          outfit: c.outfit === 'suit' ? `hero suit: ${heroCostume(hero, gender)}` : 'normal everyday clothes exactly as in the photo, no suit yet',
+          footer: `${title} - Story page ${i + 1} of ${storyPages} - Book page ${i + 2} of ${plan.panels}`,
+        })),
+        ...(plan.hasBackPanel ? [{
+          kind: 'back' as const, banner: 'THE END',
+          title: `${heroBackHeading(hero, gender)} ${child}?`,
+          paragraph: `When trouble came, ${child} learned, practised and helped everyone. A real hero has a kind heart.`,
+          scene: `the child as ${heroName} waving kindly to the rescued people at sunset`,
+          outfit: `hero suit: ${heroCostume(hero, gender)}`,
+          footer: 'ekiddy.com',
+        }] : []),
+      ];
+      const prompt = storyboardPrompt({ plan, childName: child, gender, panels });
+      const faceCrop = await faceCropDataUrl(photo);
+      const submitted = await submitRealImage({
+        prompt,
+        aspectRatio: plan.aspectRatio,
+        referenceImage: photo,
+        extraReferences: faceCrop ? [faceCrop] : undefined,
+        requireReference: true,
+        storybook: true,
+        storyboard: true,
+        requestId: `${projectIdRef.current}-storyboard-${Date.now()}`,
+      });
+      if ('error' in submitted) { setError(realImageErrorText(submitted.error)); return; }
+      const result = await waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
+      if ('error' in result) {
+        if (result.error !== 'cancelled') setError(realImageErrorText(result.error));
+        return;
       }
-      if (current.every(Boolean) && cover && back) {
-        setPage(0);
-        pushToast({ type: 'success', title: 'Your superhero storybook is ready', description: 'Saved to My Creations. Read it below or download the PDF.' });
-      }
-    } finally {
-      makingRef.current = false;
-      setMaking(false);
-    }
-  };
-
-  /** Remake ONE picture only (approved pages are preserved). */
-  const remakeCurrentPage = async () => {
-    if (makingRef.current || !hero) return;
-    makingRef.current = true;
-    setMaking(true);
-    setError('');
-    try {
-      const current = [...images];
-      if (page === 0) {
-        setCoverState('making');
-        const image = await makeCover('cover', current, null, chapters, `-remake-${Date.now()}`);
-        if (image) { setCoverImage(image); setCoverState('done'); saveToCreations(current, resolvedPowerPath || powerPath, image, backCoverImage); }
-        else setCoverState('failed');
-      } else if (page === storyPages + 1) {
-        setBackCoverState('making');
-        const image = await makeCover('back', current, coverImage, chapters, `-remake-${Date.now()}`);
-        if (image) { setBackCoverImage(image); setBackCoverState('done'); saveToCreations(current, resolvedPowerPath || powerPath, coverImage, image); }
-        else setBackCoverState('failed');
-      } else {
-        const i = page - 1;
-        setStageStates((prev) => prev.map((s, k) => (k === i ? 'making' : s)));
-        const image = await makeStage(i, current, coverImage, chapters, `-remake-${Date.now()}`);
-        if (image) {
-          current[i] = image;
-          setImages([...current]);
-          setStageStates((prev) => prev.map((s, k) => (k === i ? 'done' : s)));
-          saveToCreations(current, resolvedPowerPath || powerPath, coverImage, backCoverImage);
-        } else {
-          setStageStates((prev) => prev.map((s, k) => (k === i ? 'failed' : s)));
-        }
-      }
+      if (result.modelUsed) setModelUsed(result.modelUsed);
+      setStoryboardImage(result.image);
+      setStoryboardPlanState(plan);
+      setStoryboardSheets([result.image]);
+      // Slice panels for the reader preview + My Creations save.
+      try {
+        const sliced = await storyboardPanels(result.image, plan);
+        setCoverImage(sliced[0] || null);
+        setCoverState(sliced[0] ? 'done' : 'waiting');
+        const chapterImgs = sliced.slice(1, 1 + storyPages);
+        setImages(chapterImgs);
+        setStageStates(chapterImgs.map((img) => (img ? 'done' : 'waiting')));
+        const backImg = plan.hasBackPanel ? sliced[sliced.length - 1] : null;
+        setBackCoverImage(backImg);
+        setBackCoverState(backImg ? 'done' : 'waiting');
+        setLegacyCovers(false);
+        saveProject(buildSuperheroProject({
+          id: projectIdRef.current, hero, childName, gender,
+          powerPath: effectivePath,
+          powerIdea: effectivePath === CUSTOM_POWER_ID ? sanitizeCustomPowerIdea(customIdea) : undefined,
+          storyPages, photo, images: chapterImgs,
+          coverImage: sliced[0] || null, backCoverImage: backImg,
+          createdAt: projectCreatedAtRef.current, updatedAt: new Date().toISOString(),
+          engineVersion: STORYBOOK_ENGINE_VERSION,
+          characterProfile: buildCharacterProfile({ photo, gender, description: pictureNotesText }),
+          storyBible: bible, storyboardSheets: [result.image],
+        }));
+      } catch { /* preview slice failed; storyboard + PDF still work */ }
+      setPage(0);
+      pushToast({ type: 'success', title: 'Storyboard ready', description: 'Check the storyboard. If it looks good, tap Create PDF.' });
     } finally {
       makingRef.current = false;
       setMaking(false);
@@ -615,10 +483,12 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   };
 
   const downloadPdf = async () => {
-    if (!hero || (!bookReady && !legacyReady)) return;
+    if (!hero || (!storyboardImage && !bookReady && !legacyReady)) return;
     setDownloading(true);
     try {
-      const blob = await buildSuperheroPdf(hero, childName.trim(), gender, resolvedPowerPath || powerPath, images as string[], storyPages, sanitizeCustomPowerIdea(customIdea), { coverImage, backCoverImage }, customStoryPages.length ? { chapters: customStoryPages, backBlurb: customBackBlurb || undefined } : undefined);
+      const blob = storyboardImage && storyboardPlanState
+        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, heroBookTitle(childName.trim(), heroName))
+        : await buildSuperheroPdf(hero, childName.trim(), gender, resolvedPowerPath || powerPath, images as string[], storyPages, sanitizeCustomPowerIdea(customIdea), { coverImage, backCoverImage }, customStoryPages.length ? { chapters: customStoryPages, backBlurb: customBackBlurb || undefined } : undefined);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -703,7 +573,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             />
             <span className="field-hint" role={pagesValid ? undefined : 'alert'} style={pagesValid ? undefined : { color: 'var(--color-danger)' }}>
               {pagesValid
-                ? `Type ${MIN_STORY_PAGES} to ${MAX_STORY_PAGES} story pages. Front cover and back cover are always added, each with its own picture: ${storyPages} story pages = ${bookTotalPages(storyPages)} pages and ${totalImages} pictures total (front cover + ${storyPages} story + back cover), credits ~$${bookCostEstimate(storyPages).costUsd.toFixed(2)}.`
+                ? `Type ${MIN_STORY_PAGES} to ${MAX_STORY_PAGES} story pages. Front cover and back cover are always added, each with its own picture: ${storyPages} story pages = ${bookTotalPages(storyPages)} pages and ${totalImages} pictures total (front cover + ${storyPages} story + back cover), One storyboard image with cover + ${storyPages} chapter panels${storyboardPlan(storyPages).hasBackPanel ? ' + back cover panel' : ''} is created first (Credits: ~$0.07); the PDF is then made from that storyboard with no extra credits.`
                 : storyPagesError(typedStoryPages)}
             </span>
           </div>
@@ -722,7 +592,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             )}
             <div>
               <button type="button" className="btn btn-primary" onClick={() => void generate()}>
-                <Wand2 size={17} /> Generate storybook
+                <Wand2 size={17} /> {storyboardButtonLabel(false, false)}
               </button>
             </div>
           </>
@@ -817,14 +687,16 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             style={{ marginLeft: 'auto' }}
           >
             <Wand2 size={17} />
-            {photoProcessing
-              ? 'Processing photo…'
-              : making
-              ? `Making picture ${Math.min(doneCount + 1, totalImages)} of ${totalImages}…`
-              : doneCount > 0 && !bookReady
-                ? 'Continue my storybook'
-                : `Create ${heroName} storybook`}
-            {bookReady ? ' — ready' : ` (Credits: ~$${((totalImages - doneCount) * IMAGE_PRICE_USD_ESTIMATE).toFixed(2)} for ${totalImages - doneCount} picture${totalImages - doneCount === 1 ? '' : 's'}: front cover + story + back cover)`}
+            {photoProcessing ? 'Processing photo…' : storyboardButtonLabel(making, Boolean(storyboardImage))}
+          </button>
+          <button
+            type="button"
+            className="btn btn-accent"
+            onClick={() => void downloadPdf()}
+            disabled={!pdfButtonEnabled(Boolean(storyboardImage), making) || downloading}
+          >
+            <Download size={17} />
+            {downloading ? 'Making PDF…' : 'Create PDF'}
           </button>
           {making && (
             <button type="button" className="btn btn-outline" onClick={() => { cancelRef.current = true; }}>
@@ -853,7 +725,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         )}
         {storyboardSheets.length > 0 && (
           <div style={{ marginTop: '0.75rem' }}>
-            <strong>Master Storyboard Sketch ({storyboardSheets.length} sheet{storyboardSheets.length === 1 ? '' : 's'})</strong>
+            <strong>Storyboard preview — check every panel. Storyboard okay? Tap Create PDF above. Not okay? Regenerate storyboard.</strong>
             <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.5rem' }}>
               {storyboardSheets.map((sheet, idx) => (
                 <img key={idx} src={sheet} alt={`Master storyboard sheet ${idx + 1}`} style={{ width: '100%', borderRadius: 12 }} />
@@ -868,7 +740,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         )}
         {error && !making && (
           <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">
-            {error} Finished pages are saved here — tap “Continue my storybook” to make only the missing pages.
+            {error} No storyboard was made — please try Create storyboard again.
           </p>
         )}
         </>
@@ -911,29 +783,26 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             <button type="button" className="btn btn-outline" disabled={page === storyPages + 1} onClick={() => setPage(page + 1)}>
               Next <ChevronRight size={17} />
             </button>
-            <button type="button" className="btn btn-outline" disabled={making} onClick={() => void remakeCurrentPage()}>
-              Remake this picture (Credits: ~$0.07)
-            </button>
             <button
               type="button"
               className="btn btn-accent"
-              disabled={(!bookReady && !legacyReady) || downloading}
+              disabled={(!storyboardImage && !bookReady && !legacyReady) || downloading}
               onClick={() => void downloadPdf()}
             >
               <Download size={17} />
-              {downloading ? 'Making PDF…' : bookReady || legacyReady ? 'Download PDF book' : `Download PDF (${doneCount}/${totalImages} pictures)`}
+              {downloading ? 'Making PDF…' : 'Create PDF'}
             </button>
           </div>
           {!bookReady && !legacyReady && (
             <p className="field-hint" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <BookOpen size={15} /> The PDF unlocks when all {totalImages} pictures are ready (front cover + {storyPages} story + back cover).
+              <BookOpen size={15} /> Create the storyboard first — then Create PDF makes the book from its panels, no extra credits.
               <Sparkles size={15} />
             </p>
           )}
           {legacyReady && (
             <p className="field-hint">
               This older book has no separate cover pictures yet — it still opens and downloads.
-              Tap “Continue my storybook” to generate its own front and back covers.
+              Create a storyboard to make a fresh book with its own cover panels.
             </p>
           )}
         </section>

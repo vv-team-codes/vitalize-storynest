@@ -85,14 +85,14 @@ describe('story-first engine', () => {
     }
   });
 
-  it('generation order: cover first, chapters in order, back last', () => {
+  it('storyboard order: story validated, then one storyboard image', () => {
     expect(generationOrder(5)).toEqual(['cover', 0, 1, 2, 3, 4, 'back']);
     for (const page of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
       const src = readFileSync(page, 'utf8');
-      expect(src).toContain('generationOrder(');
+      expect(src).toContain('storyboardPrompt(');
       expect(src).toContain('validateStoryBible(bible');
       // Story validation happens before the generation loop.
-      expect(src.indexOf('validateStoryBible(bible')).toBeLessThan(src.indexOf('generationOrder('));
+      expect(src.indexOf('validateStoryBible(bible')).toBeLessThan(src.indexOf('storyboardPrompt('));
     }
   });
 

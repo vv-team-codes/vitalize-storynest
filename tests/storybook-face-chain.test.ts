@@ -65,9 +65,9 @@ describe('storybook face reference chain', () => {
     for (const file of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
       const src = readFileSync(file, 'utf8');
       // Chapters/stages and covers both build extra references via the chain helper.
-      expect(src.match(/orderedExtraReferences\(/g)?.length).toBeGreaterThanOrEqual(2);
+      expect(src).toContain('storyboard: true'); // one storyboard image, all panels same generation
       expect(src).toMatch(/referenceImage: photo/);
-      expect(src).toMatch(/extraReferences: extra\.length \? extra : undefined/);
+      expect(src).toMatch(/extraReferences: faceCrop \? \[faceCrop\] : undefined/);
       // No prompt-only / nearest-page-only reference logic left behind.
       expect(src).not.toMatch(/extra && extra !== photo \? \[extra\]/);
       // Double-tap cannot start two paid runs.

@@ -93,7 +93,7 @@ describe('face accuracy: no age progression anywhere', () => {
     expect(orderedExtraReferences({ photo: 'photo', faceCrop: 'photo', coverAnchor: 'cover' })).toEqual(['cover']);
     for (const page of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
       const src = readFileSync(page, 'utf8');
-      expect(src.match(/orderedExtraReferences\(/g)).toHaveLength(2); // stage + cover
+      expect(src).toContain('extraReferences: faceCrop ? [faceCrop] : undefined'); // photo primary + face crop, one storyboard
     }
     expect(isSmallPhotoSize(390, 280)).toBe(true);
     expect(isSmallPhotoSize(1200, 900)).toBe(false);
