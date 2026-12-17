@@ -70,19 +70,19 @@ describe('credits formula = actual generated images (cover + story + back)', () 
       const est = bookCostEstimate(story);
       expect(est.images).toBe(story + 2);
       expect(est.totalPages).toBe(story + 2);
-      expect(est.costUsd).toBeCloseTo((story + 2) * 0.067, 10);
+      expect(est.costUsd).toBeCloseTo((story + 2) * 0.07, 10);
       expect(est.label).toContain('front cover');
       expect(est.label).toContain('back cover');
     }
-    expect(bookCostEstimate(5).costUsd.toFixed(2)).toBe('0.47'); // 7 images
+    expect(bookCostEstimate(5).costUsd.toFixed(2)).toBe('0.49'); // 7 images
   });
 
-  it('Occupations: 10 story + 2 covers = 12 images ≈ $0.80, 12 pages', () => {
+  it('Occupations: 10 story + 2 covers = 12 images ≈ $0.84, 12 pages', () => {
     expect(DREAM_BOOK_IMAGES).toBe(12);
     expect(DREAM_BOOK_PAGES).toBe(12);
     const est = dreamBookCostEstimate();
     expect(est.images).toBe(12);
-    expect(est.costUsd.toFixed(2)).toBe('0.80');
+    expect(est.costUsd.toFixed(2)).toBe('0.84');
     expect(est.label).toContain('front cover + 10 story + back cover');
   });
 });

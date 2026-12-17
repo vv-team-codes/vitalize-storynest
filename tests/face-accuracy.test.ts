@@ -127,11 +127,11 @@ describe('origin sentence, title, model order, credits', () => {
     expect(client).toContain('slice(0, 3)');
   });
 
-  it('credits at ~$0.067/image: 5 story ≈ $0.47, 10 ≈ $0.80, 15 ≈ $1.14', () => {
-    expect(IMAGE_PRICE_USD_ESTIMATE).toBe(0.067);
-    expect(bookCostEstimate(5).costUsd.toFixed(2)).toBe('0.47');
-    expect(bookCostEstimate(10).costUsd.toFixed(2)).toBe('0.80');
-    expect(bookCostEstimate(15).costUsd.toFixed(2)).toBe('1.14');
+  it('credits at ~$0.07/image: 5 story ≈ $0.49, 10 ≈ $0.84, 15 ≈ $1.19', () => {
+    expect(IMAGE_PRICE_USD_ESTIMATE).toBe(0.07);
+    expect(bookCostEstimate(5).costUsd.toFixed(2)).toBe('0.49');
+    expect(bookCostEstimate(10).costUsd.toFixed(2)).toBe('0.84');
+    expect(bookCostEstimate(15).costUsd.toFixed(2)).toBe('1.19');
     for (const page of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
       expect(readFileSync(page, 'utf8')).not.toContain('0.039');
     }

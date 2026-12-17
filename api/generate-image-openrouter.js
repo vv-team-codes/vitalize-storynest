@@ -68,12 +68,19 @@ const PER_IP_MIN_GAP_MS = 3000;
 // Dream Job Story Book default (15 Dec 2026): photo-input/editing
 // model on the SAME OPENROUTER_API_KEY balance as video generation.
 // Overridable in Vercel without a code change.
-// Storybook strict mode (master prompt, 16 Dec 2026): a storybook
-// picture is made ONLY by this model. No silent downgrade to the
-// lite model, no env override, no other provider jumping the
-// queue — if it fails, the endpoint fails honestly and says which
-// model was tried. ~$0.067/image at 1K (verified 16 Dec 2026).
-const STORYBOOK_MODEL = 'google/gemini-3.1-flash-image';
+// Storybook strict mode (master prompt, 16 Dec 2026; OpenAI-only
+// image model, user decision 17 Dec 2026): a storybook picture is
+// made ONLY by this ChatGPT/OpenAI image model via OpenRouter.
+// No silent downgrade to Gemini/lite, no env override, no other
+// provider jumping the queue — if it fails, the endpoint fails
+// honestly and says which model was tried. Verified 17 Dec 2026
+// against GET /api/v1/images/models + endpoints: image+text in,
+// image out, up to 16 input references, quality/output_format
+// supported. Token pricing: $30/1M output image tokens,
+// $8/1M input image tokens, $5/1M text tokens; at 3:4 high
+// quality with up to 4 references ≈ $0.07/image estimate.
+const STORYBOOK_MODEL = 'openai/gpt-image-2.6-sunburst';
+const STORYBOOK_QUALITY = 'high';
 const REFERENCE_MODELS = [
   // Stronger face-identity model FIRST (16 Dec 2026, Thor book:
   // the lite model changed the child's face on every page).
@@ -167,8 +174,8 @@ async function handleSubmit(req, res, key) {
     : [];
   const allRefs = reference ? [reference].concat(extraRefs) : [];
   const ar = typeof body.aspect_ratio === 'string' ? body.aspect_ratio : '16:9';
-  const want2K = body.resolution === '2K' && !storybook;
   const storybook = body.storybook === true;
+  const want2K = body.resolution === '2K' && !storybook;
   const requestId = typeof body.request_id === 'string' && ID_RE.test(body.request_id) ? body.request_id : '';
   if (requestId && requestResults.has(requestId)) {
     return send(res, 200, requestResults.get(requestId));
@@ -203,7 +210,8 @@ async function handleSubmit(req, res, key) {
         model: STORYBOOK_MODEL,
         prompt: prompt + NO_TEXT_SUFFIX,
         aspect_ratio: ar,
-        resolution: '1K',
+        quality: STORYBOOK_QUALITY,
+        output_format: 'jpeg',
         input_references: allRefs.map(function (r) { return { type: 'image_url', image_url: { url: r } }; }),
       };
       attempts.push({ url: PROVIDER_URL, key: key, headers: orHeaders, payload: payload, usesReference: true });

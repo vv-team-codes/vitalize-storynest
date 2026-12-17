@@ -5,9 +5,12 @@
 // back cover each get their OWN generated image, so a book always
 // generates storyPages + 2 images and credits must say so.
 
-/** Estimated OpenRouter image price (~$0.067/image). Always shown
- * to the user labelled as an estimate. */
-export const IMAGE_PRICE_USD_ESTIMATE = 0.067;
+/** Estimated OpenRouter price for the storybook-only OpenAI image
+ * model (openai/gpt-image-2.6-sunburst, high quality, 3:4, up to
+ * 4 reference images): ~$0.07/image. Token-billed ($30/1M output
+ * image tokens + $8/1M input image tokens, verified 17 Dec 2026),
+ * so always shown to the user labelled as an estimate. */
+export const IMAGE_PRICE_USD_ESTIMATE = 0.07;
 
 /** Mandatory non-story pages: front cover + back cover. */
 export const COVER_PAGES = 2;
@@ -24,9 +27,9 @@ export interface StorybookCostEstimate {
   label: string;
 }
 
-/** Credits formula: (story pages + 2 cover images) x ~$0.067 (stronger
+/** Credits formula: (story pages + 2 cover images) x ~$0.07 (OpenAI
  * face-identity model, 16 Dec 2026). 5 story pages = 7 images
- * ≈ $0.47; 10 = 12 ≈ $0.80; 15 = 17 ≈ $1.14. */
+ * ≈ $0.49; 10 = 12 ≈ $0.84; 15 = 17 ≈ $1.19. */
 export const storybookCostEstimate = (storyPages: number): StorybookCostEstimate => {
   const images = bookImageCount(storyPages);
   const costUsd = images * IMAGE_PRICE_USD_ESTIMATE;

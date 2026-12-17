@@ -142,11 +142,11 @@ describe('occupation form validation + credits', () => {
     expect(dreamFormErrors({ ...base, storyPages: 16 }).join(' ')).toContain('5 to 15');
     expect(dreamFormErrors({ ...base, storyPages: 15 })).toEqual([]);
   });
-  it('credits = story pages + 2 cover images at ~$0.067', () => {
+  it('credits = story pages + 2 cover images at ~$0.07', () => {
     expect(dreamBookCostEstimate(5).images).toBe(7);
-    expect(dreamBookCostEstimate(5).costUsd).toBeCloseTo(0.469, 3);
+    expect(dreamBookCostEstimate(5).costUsd).toBeCloseTo(0.49, 3);
     expect(dreamBookCostEstimate(15).images).toBe(17);
-    expect(dreamBookCostEstimate(15).costUsd).toBeCloseTo(1.139, 3);
+    expect(dreamBookCostEstimate(15).costUsd).toBeCloseTo(1.19, 3);
     expect(dreamBookCostEstimate().images).toBe(12);
   });
 });

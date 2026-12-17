@@ -83,7 +83,7 @@ const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 // Book structure (16 Dec 2026): front cover + typed story pages
 // (5-15) + back cover. Dedication/About removed. Front and back
 // covers each get their OWN generated image, so generated images
-// = story pages + 2 and credits say so (5 story = 7 ≈ $0.47).
+// = story pages + 2 and credits say so (5 story = 7 ≈ $0.49).
 
 export interface SuperheroStoryBookSectionProps {
   externalPhoto?: string;
