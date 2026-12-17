@@ -51,7 +51,7 @@ import {
   pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
-import { buildStoryboardPdf, storyboardPanels, type StoryboardPdfMeta } from '../engines/storyboardPdf';
+import { buildStoryboardPdf, storyboardPictureCropUrls, storyboardPictureCropUrlsByKinds, type StoryboardPdfMeta } from '../engines/storyboardPdf';
 import StoryboardPdfPreview from '../components/StoryboardPdfPreview';
 import { buildSuperheroProject } from '../engines/superheroProject';
 import {
@@ -293,6 +293,27 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     setBackCoverState(reusable && savedBack ? 'done' : 'waiting');
     setLegacyCovers(reusable && (!savedCover || !savedBack));
     setStoryboardSheets(saved.superhero.storyboardSheets || []);
+    // Saved storyboard books stored WHOLE panels (baked banner/
+    // title/paragraph inside the reader picture — user screenshot
+    // 17 Dec 2026). Re-crop picture-only from the saved sheet:
+    // free, no generation, preview + PDF both fixed.
+    const savedSheet = saved.superhero.storyboardSheets?.length === 1
+      && (saved.superhero.engineVersion || '').startsWith('master-2026-12-17-storyboard')
+      ? saved.superhero.storyboardSheets[0] : null;
+    if (savedSheet && reusable) {
+      const plan = storyboardPlan(savedPages);
+      const kinds = Array.from({ length: plan.panels }, (_, i) =>
+        i === 0 ? 'cover' as const
+          : plan.hasBackPanel && i === plan.panels - 1 ? 'back' as const
+            : 'chapter' as const);
+      void storyboardPictureCropUrlsByKinds(savedSheet, plan, kinds)
+        .then((crops) => {
+          setCoverImage(crops[0] || null);
+          setImages(crops.slice(1, 1 + savedPages));
+          if (plan.hasBackPanel) setBackCoverImage(crops[crops.length - 1] || null);
+        })
+        .catch(() => { /* keep saved images */ });
+    }
     setCustomStoryPages(saved.superhero.customChapters || []);
     setCustomBackBlurb(saved.superhero.customBackBlurb || '');
     if (!reusable) setError('This book was started with an older picture engine, so its finished pages will be remade from the cover for a consistent face.');
@@ -455,7 +476,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       setStoryboardSheets([result.image]);
       // Slice panels for the reader preview + My Creations save.
       try {
-        const sliced = await storyboardPanels(result.image, plan);
+        const sliced = await storyboardPictureCropUrls(result.image, plan, panels);
         setCoverImage(sliced[0] || null);
         setCoverState(sliced[0] ? 'done' : 'waiting');
         const chapterImgs = sliced.slice(1, 1 + storyPages);

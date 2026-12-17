@@ -38,7 +38,7 @@ import {
   pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
-import { buildStoryboardPdf, storyboardPanels, type StoryboardPdfMeta } from '../engines/storyboardPdf';
+import { buildStoryboardPdf, storyboardPictureCropUrls, type StoryboardPdfMeta } from '../engines/storyboardPdf';
 import StoryboardPdfPreview from '../components/StoryboardPdfPreview';
 import { buildDreamJobProject } from '../engines/dreamJobProject';
 import {
@@ -448,7 +448,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       setStoryboardPlanState(plan);
       setStoryboardPanelsState(panels);
       try {
-        const sliced = await storyboardPanels(result.image, plan);
+        const sliced = await storyboardPictureCropUrls(result.image, plan, panels);
         setCoverImage(sliced[0] || null);
         setCoverState(sliced[0] ? 'done' : 'waiting');
         const chapterImgs = sliced.slice(1, 1 + PAGES);

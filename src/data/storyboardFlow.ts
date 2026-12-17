@@ -154,6 +154,108 @@ export function pictureCropRects(
   });
 }
 
+/** Per-row colour stats for one panel, evenly spaced top→bottom.
+ * purple = fraction of sampled pixels in the deep-purple banner/
+ * footer colour; cream = fraction in the warm cream paragraph
+ * colour. Computed from real pixels in storyboardPdf.ts. */
+export interface PanelRowStats { purple: number; cream: number }
+
+/** Dynamic picture-zone detection (user screenshot 17 Dec 2026:
+ * the generated panel layout did NOT match the prompted 34%
+ * illustration start, so fixed-fraction crops kept the baked
+ * purple banner + title + paragraph inside the "picture").
+ * Finds the baked purple banner band, then the cream paragraph
+ * block under it, and starts the crop below that text block —
+ * wherever the model actually put it. Footer: solid purple band
+ * at the panel bottom is excluded the same way. Any doubt falls
+ * back to PICTURE_FRACTIONS, and the result is clamped so it can
+ * never eat most of the illustration or keep the text zones. */
+export function detectPictureFractions(
+  rows: PanelRowStats[], kind: StoryboardPanel['kind'],
+): { top: number; bottom: number; detected: boolean } {
+  const fallback = PICTURE_FRACTIONS[kind];
+  const n = rows.length;
+  if (n < 40) return { ...fallback, detected: false };
+  const at = (i: number) => i / n;
+  const isPurple = (i: number) => rows[i].purple > 0.5;
+  const isCream = (i: number) => rows[i].cream > 0.45;
+
+  // Footer: sustained solid-purple band touching the bottom zone.
+  let bottom: number = fallback.bottom;
+  let footerDetected = false;
+  for (let i = n - 1; i >= Math.floor(n * 0.78); i--) {
+    if (rows[i].purple > 0.65) {
+      let j = i;
+      while (j >= 0 && rows[j].purple > 0.5) j--;
+      const bandH = at(i - j);
+      if (bandH >= 0.02 && bandH <= 0.16) {
+        bottom = Math.max(0.8, Math.min(0.97, at(j + 1) - 0.004));
+        footerDetected = true;
+      }
+      break;
+    }
+  }
+
+  // Baked banner: first sustained purple band in the top 30%.
+  let bannerEnd = -1;
+  for (let i = 0; i < Math.floor(n * 0.3); i++) {
+    if (!isPurple(i)) continue;
+    let j = i;
+    while (j < n && (isPurple(j) || (j + 1 < n && isPurple(j + 1)))) j++;
+    if (at(j - i) >= 0.03) { bannerEnd = j; break; }
+    i = j;
+  }
+  if (bannerEnd < 0) return { top: fallback.top, bottom, detected: footerDetected };
+
+  // Cream paragraph block under the banner (text rows are still
+  // mostly cream). Illustration starts where cream stops for a
+  // sustained run — small gaps (text lines, rules) are bridged.
+  let creamStart = -1;
+  for (let i = bannerEnd; i < Math.min(n, bannerEnd + Math.floor(n * 0.12)); i++) {
+    if (isCream(i)) { creamStart = i; break; }
+  }
+  if (creamStart < 0) {
+    // Banner but no cream block (e.g. cover title band): crop
+    // just below the banner if that is sane, else fallback.
+    const top = at(bannerEnd) + 0.004;
+    return top >= 0.12 && top <= 0.45
+      ? { top, bottom, detected: true }
+      : { top: fallback.top, bottom, detected: footerDetected };
+  }
+  let lastCream = creamStart;
+  let gap = 0;
+  for (let i = creamStart; i < Math.floor(n * 0.62); i++) {
+    if (isCream(i)) { lastCream = i; gap = 0; }
+    else if (++gap > Math.max(2, Math.floor(n * 0.025))) break;
+  }
+  if (at(lastCream - creamStart) < 0.03) {
+    return { top: fallback.top, bottom, detected: footerDetected };
+  }
+  const top = at(lastCream + 1) + 0.004;
+  if (top < 0.16 || top > 0.58 || bottom - top < 0.3) {
+    return { top: fallback.top, bottom, detected: footerDetected };
+  }
+  return { top, bottom, detected: true };
+}
+
+/** Picture rects using detected zones per panel (stats may be
+ * null per panel → fixed-fraction fallback for that panel). */
+export function detectedPictureCropRects(
+  width: number, height: number, plan: StoryboardPlan,
+  kinds: StoryboardPanel['kind'][],
+  rowStats: (PanelRowStats[] | null)[],
+): { x: number; y: number; w: number; h: number }[] {
+  const cells = panelCropRects(width, height, plan.cols, plan.rows, kinds.length);
+  return cells.map((cell, i) => {
+    const stats = rowStats[i];
+    const f = stats
+      ? detectPictureFractions(stats, kinds[i])
+      : PICTURE_FRACTIONS[kinds[i]];
+    const y = Math.round(cell.y + cell.h * f.top);
+    return { x: cell.x, y, w: cell.w, h: Math.round(cell.y + cell.h * f.bottom) - y };
+  });
+}
+
 /** PDF page count: cover + N story + back cover, always. */
 export const storyboardPdfPageCount = (storyPages: number): number => storyPages + 2;
 

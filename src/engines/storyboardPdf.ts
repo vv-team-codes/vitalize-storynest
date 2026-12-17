@@ -10,8 +10,8 @@ import {
   assemblePdf, backCoverPage, coverPage, storyPage, type JpegImage,
 } from './dreamJobPdf';
 import {
-  cleanParagraph, pictureCropRects, shortComplete,
-  type StoryboardPanel, type StoryboardPlan,
+  cleanParagraph, detectedPictureCropRects, panelCropRects, shortComplete,
+  type PanelRowStats, type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
 
 export async function storyboardPanels(
@@ -60,6 +60,62 @@ function sharpen(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.putImageData(out, 0, 0);
 }
 
+/** Scan real pixels: per panel, 200 rows of purple/cream stats
+ * so the picture crop can find the baked banner + paragraph
+ * block wherever the model actually drew it (17 Dec 2026
+ * screenshot: fixed 34% crop kept baked text in the picture).
+ * Returns nulls on any failure → fixed-fraction fallback. */
+export function scanPanelRowStats(
+  img: HTMLImageElement, plan: StoryboardPlan, count: number,
+): (PanelRowStats[] | null)[] {
+  try {
+    const fullW = img.naturalWidth || img.width;
+    const fullH = img.naturalHeight || img.height;
+    const scale = Math.min(1, 1080 / fullW);
+    const w = Math.max(colsMin(plan), Math.round(fullW * scale));
+    const h = Math.round(fullH * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return Array(count).fill(null);
+    ctx.drawImage(img, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const cells = panelCropRects(w, h, plan.cols, plan.rows, count);
+    const ROWS = 200;
+    const COLS = 48;
+    return cells.map((cell) => Array.from({ length: ROWS }, (_, r) => {
+      const y = Math.min(h - 1, Math.floor(cell.y + ((r + 0.5) / ROWS) * cell.h));
+      let purple = 0;
+      let cream = 0;
+      for (let c = 0; c < COLS; c++) {
+        const x = Math.min(w - 1, Math.floor(cell.x + ((c + 0.5) / COLS) * cell.w));
+        const i = (y * w + x) * 4;
+        const R = data[i]; const G = data[i + 1]; const B = data[i + 2];
+        // Deep banner purple (#3a1c6b family): blue > red > green, dark.
+        if (B > R + 12 && R > G + 4 && B < 175 && R < 130) purple++;
+        // Warm cream paragraph ground (#fbf6ea family): bright, R>=G>=B.
+        else if (R > 232 && G > 218 && B > 188 && R >= G && G >= B - 6 && R - B < 52) cream++;
+      }
+      return { purple: purple / COLS, cream: cream / COLS };
+    }));
+  } catch {
+    return Array(count).fill(null);
+  }
+}
+const colsMin = (plan: StoryboardPlan): number => plan.cols * 120;
+
+/** Detected picture rects for the loaded storyboard image. */
+function pictureRectsFor(
+  img: HTMLImageElement, plan: StoryboardPlan, kinds: StoryboardPanel['kind'][],
+): { x: number; y: number; w: number; h: number }[] {
+  const fullW = img.naturalWidth || img.width;
+  const fullH = img.naturalHeight || img.height;
+  return detectedPictureCropRects(
+    fullW, fullH, plan, kinds, scanPanelRowStats(img, plan, kinds.length),
+  );
+}
+
 /** Crop ONLY the illustration zone of each panel and encode ONCE
  * at JPEG q0.98 (previously crop q0.95 was re-encoded q0.95 by
  * toJpeg — double JPEG loss). Returns embed-ready images. */
@@ -67,9 +123,7 @@ export async function storyboardPictureCrops(
   storyboardImage: string, plan: StoryboardPlan, panels: StoryboardPanel[],
 ): Promise<JpegImage[]> {
   const img = await loadImage(storyboardImage);
-  const fullW = img.naturalWidth || img.width;
-  const fullH = img.naturalHeight || img.height;
-  const rects = pictureCropRects(fullW, fullH, plan, panels.map((p) => p.kind));
+  const rects = pictureRectsFor(img, plan, panels.map((p) => p.kind));
   return rects.map((r) => {
     const { width, height } = hdEmbedSize(r.w, r.h);
     const canvas = document.createElement('canvas');
@@ -144,11 +198,26 @@ export async function storyboardPictureCropUrls(
   storyboardImage: string, plan: StoryboardPlan, panels: StoryboardPanel[],
 ): Promise<string[]> {
   const img = await loadImage(storyboardImage);
-  const rects = pictureCropRects(
-    img.naturalWidth || img.width, img.naturalHeight || img.height,
-    plan, panels.map((p) => p.kind),
-  );
+  const rects = pictureRectsFor(img, plan, panels.map((p) => p.kind));
   return rects.map((r) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = r.w;
+    canvas.height = r.h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no canvas');
+    ctx.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    return canvas.toDataURL('image/jpeg', 0.92);
+  });
+}
+
+/** Picture-only crops by panel kind — re-crops a SAVED storyboard
+ * sheet for the reader preview (old saves stored whole panels
+ * with baked text; re-cropping is free, no generation). */
+export async function storyboardPictureCropUrlsByKinds(
+  storyboardImage: string, plan: StoryboardPlan, kinds: StoryboardPanel['kind'][],
+): Promise<string[]> {
+  const img = await loadImage(storyboardImage);
+  return pictureRectsFor(img, plan, kinds).map((r) => {
     const canvas = document.createElement('canvas');
     canvas.width = r.w;
     canvas.height = r.h;

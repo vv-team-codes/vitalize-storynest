@@ -112,7 +112,7 @@ describe('storyboard PDF: native text top, picture-only crop below (17 Dec 2026)
     expect(pdf).toContain('coverPage(');
     expect(pdf).toContain('storyPage(');
     expect(pdf).toContain('backCoverPage(');
-    expect(pdf).toContain('pictureCropRects');
+    expect(pdf).toContain('detectedPictureCropRects');
     expect(pdf).not.toContain('PAGE_H - h) / 2'); // no letterboxed panel page
   });
 
@@ -184,5 +184,77 @@ describe('HD photo + PDF preview (17 Dec 2026)', () => {
       expect(src).toContain('StoryboardPdfPreview');
       expect(src).not.toContain('Storyboard preview — check every panel');
     }
+  });
+});
+
+describe('dynamic picture-zone detection (user screenshot 17 Dec 2026)', () => {
+  // Synthetic panel rows: purple banner, cream paragraph, picture,
+  // purple footer — at layout offsets that differ from the prompt.
+  const synth = (bannerEnd: number, creamEnd: number, footerStart: number) =>
+    Array.from({ length: 200 }, (_, i) => {
+      const y = i / 200;
+      if (y < bannerEnd) return { purple: 0.9, cream: 0 };
+      if (y < creamEnd) return { purple: 0, cream: i % 7 === 0 ? 0.5 : 0.92 }; // text lines
+      if (y >= footerStart) return { purple: 0.95, cream: 0 };
+      return { purple: 0.05, cream: 0.08 }; // illustration
+    });
+
+  it('crop starts below baked banner+paragraph at many offsets', async () => {
+    const { detectPictureFractions } = await import('../src/data/storyboardFlow');
+    for (const [bannerEnd, creamEnd] of [
+      [0.18, 0.33], // as prompted
+      [0.22, 0.44], // screenshot case: text block much lower
+      [0.14, 0.26], // compact text block
+      [0.25, 0.52], // very tall text block
+      [0.1, 0.2],
+    ]) {
+      const f = detectPictureFractions(synth(bannerEnd, creamEnd, 0.92), 'chapter');
+      expect(f.detected).toBe(true);
+      expect(f.top).toBeGreaterThanOrEqual(creamEnd - 0.01); // baked text excluded
+      expect(f.top).toBeLessThan(creamEnd + 0.03); // illustration retained
+      expect(f.bottom).toBeGreaterThan(0.88);
+      expect(f.bottom).toBeLessThanOrEqual(0.925); // footer excluded
+    }
+  });
+
+  it('footer band at other heights excluded; no band keeps fallback', async () => {
+    const { detectPictureFractions, PICTURE_FRACTIONS } = await import('../src/data/storyboardFlow');
+    expect(detectPictureFractions(synth(0.18, 0.33, 0.86), 'chapter').bottom).toBeLessThan(0.87);
+    const noFooter = synth(0.18, 0.33, 1.01);
+    expect(detectPictureFractions(noFooter, 'chapter').bottom).toBe(PICTURE_FRACTIONS.chapter.bottom);
+  });
+
+  it('no banner/cream structure falls back to fixed fractions', async () => {
+    const { detectPictureFractions, PICTURE_FRACTIONS } = await import('../src/data/storyboardFlow');
+    const plain = Array.from({ length: 200 }, () => ({ purple: 0.05, cream: 0.1 }));
+    const f = detectPictureFractions(plain, 'chapter');
+    expect(f.top).toBe(PICTURE_FRACTIONS.chapter.top);
+    expect(f.detected).toBe(false);
+    expect(detectPictureFractions([], 'cover').top).toBe(PICTURE_FRACTIONS.cover.top);
+  });
+
+  it('detected rects: preview/PDF/reader all picture-only, both flows', async () => {
+    const { detectedPictureCropRects, panelCropRects } = await import('../src/data/storyboardFlow');
+    const plan = storyboardPlan(5);
+    const kinds = ['cover', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter'] as const;
+    const stats = kinds.map(() => synth(0.22, 0.44, 0.92));
+    const rects = detectedPictureCropRects(1800, 2400, plan, [...kinds], stats);
+    const cells = panelCropRects(1800, 2400, plan.cols, plan.rows, 6);
+    rects.forEach((r, i) => {
+      expect((r.y - cells[i].y) / cells[i].h).toBeGreaterThan(0.43); // below baked text
+      expect((r.y + r.h - cells[i].y) / cells[i].h).toBeLessThan(0.93);
+      expect(r.h).toBeGreaterThan(cells[i].h * 0.4); // picture kept
+    });
+    const pdf = readFileSync('src/engines/storyboardPdf.ts', 'utf8');
+    expect(pdf).toContain('scanPanelRowStats');
+    expect(pdf).toContain('detectedPictureCropRects');
+    for (const f of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
+      const src = readFileSync(f, 'utf8');
+      // Reader preview/save: picture-only crops, never whole panels.
+      expect(src).toContain('storyboardPictureCropUrls(result.image, plan, panels)');
+      expect(src).not.toContain('storyboardPanels(result.image');
+    }
+    const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
+    expect(hero).toContain('storyboardPictureCropUrlsByKinds'); // saved sheet re-crop
   });
 });
