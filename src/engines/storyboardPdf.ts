@@ -32,7 +32,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 /** HD embed size: 2x the native crop. Upscaling adds no real
  * detail, but a high-quality smooth upscale + mild sharpen stops
  * PDF viewers doing their own poor scaling of a ~570px crop over
- * a 184mm box (17 Dec 2026 "photo not HD in PDF"). */
+ * the picture box (17 Dec 2026 "photo not HD in PDF"). */
 export const HD_UPSCALE = 2;
 export const hdEmbedSize = (w: number, h: number): { width: number; height: number } => ({
   width: Math.round(w * HD_UPSCALE), height: Math.round(h * HD_UPSCALE),
@@ -246,13 +246,13 @@ export async function buildStoryboardPdf(
   const pages: string[] = storyboardPdfPages(plan, title, panels, meta).map((page) => {
     const i = page.imageIndex;
     if (page.kind === 'cover') {
-      return coverPage(names, i, images[i], page.banner, page.titleLines, page.paragraph, page.footer);
+      return coverPage(names, i, images[i], page.banner, page.titleLines, page.paragraph, page.footer, true);
     }
     if (page.kind === 'back') {
-      return backCoverPage(names, i, images[i], page.titleLines, page.paragraph, page.taglines ?? []);
+      return backCoverPage(names, i, images[i], page.titleLines, page.paragraph, page.taglines ?? [], true);
     }
     return storyPage(names, i, images[i],
-      { kicker: page.banner, heading: page.titleLines[0], paragraph: page.paragraph }, page.footer);
+      { kicker: page.banner, heading: page.titleLines[0], paragraph: page.paragraph }, page.footer, true);
   });
   return assemblePdf(pages, images, names, title);
 }

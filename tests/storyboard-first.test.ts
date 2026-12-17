@@ -139,7 +139,7 @@ describe('HD photo + storyboard-only preview (17 Dec 2026)', () => {
       const kinds = Array.from({ length: plan.panels }, (_, i) => (i === 0 ? 'cover' : 'chapter') as const);
       const rects = pictureCropRects(gridW, gridH, plan, [...kinds]);
       const cropRatio = rects[1].w / rects[1].h;
-      // PDF story picture box is 184x219mm = 0.84; crop must sit
+      // PDF story picture box ratio ~0.92; crop must sit
       // close so imageCoverTop does not zoom (old 4:3 grid: 1.53).
       expect(cropRatio).toBeGreaterThan(0.72);
       expect(cropRatio).toBeLessThan(0.98);
@@ -154,6 +154,26 @@ describe('HD photo + storyboard-only preview (17 Dec 2026)', () => {
     expect(pdf).not.toContain('toJpeg(crop');
     const api = readFileSync('api/generate-image-openrouter.js', 'utf8');
     expect(api).toContain('output_compression: 100');
+  });
+
+  it('PDF picture is balanced, not oversized (user 17 Dec 2026: too big in PDF)', async () => {
+    const { PDF_PICTURE_BOX_MM, fitContain, MM, storyPage } = await import('../src/engines/dreamJobPdf');
+    // Noticeably smaller than old 184mm story / 210mm cover-back width.
+    expect(PDF_PICTURE_BOX_MM.story.w).toBeLessThanOrEqual(154);
+    expect(PDF_PICTURE_BOX_MM.cover.w).toBeLessThanOrEqual(168);
+    expect(PDF_PICTURE_BOX_MM.back.w).toBeLessThanOrEqual(164);
+    // Contain: whole crop visible, aspect kept, never zoomed/cropped.
+    const fit = fitContain(571, 663, PDF_PICTURE_BOX_MM.story.w * MM, PDF_PICTURE_BOX_MM.story.h * MM);
+    expect(fit.w / MM).toBeLessThan(150);
+    expect(fit.h / MM).toBeLessThanOrEqual(168);
+    expect(fit.w / fit.h).toBeCloseTo(571 / 663, 5);
+    // Storyboard PDF uses compact picture on every page kind.
+    const pdf = readFileSync('src/engines/storyboardPdf.ts', 'utf8');
+    expect(pdf.match(/, true\)/g)?.length).toBeGreaterThanOrEqual(3);
+    const content = storyPage(['Im1'], 0, { bytes: new Uint8Array(), width: 571, height: 663 },
+      { kicker: 'CHAPTER 1', heading: 'The Problem', paragraph: 'A complete sentence here.' }, 'footer', true);
+    expect(content).toContain('/Im1 Do');
+    expect(content).not.toContain(' re W n'); // no cover-clip zoom
   });
 
   it('PDF page composition: cover + chapters + back', async () => {

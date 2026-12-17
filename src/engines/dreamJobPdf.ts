@@ -153,6 +153,14 @@ export class PageBuilder {
     this.ops.push('Q');
   }
 
+  /** Whole image inside a box (contain, centred) — never zoomed
+   * or cropped into the subject. Returns drawn size in points. */
+  imageContain(index: number, img: JpegImage, boxX: number, boxY: number, boxW: number, boxH: number) {
+    const fit = fitContain(img.width, img.height, boxW, boxH);
+    this.image(index, boxX + (boxW - fit.w) / 2, boxY + (boxH - fit.h) / 2, fit.w, fit.h);
+    return fit;
+  }
+
   roundRect(x: number, y: number, w: number, h: number, r: number, color: string) {
     const k = 0.5523 * r;
     const f = (n: number) => n.toFixed(2);
@@ -179,6 +187,23 @@ export class PageBuilder {
   }
 }
 
+/** Contain-fit size: full picture visible, aspect preserved. */
+export function fitContain(imgW: number, imgH: number, boxW: number, boxH: number): { w: number; h: number } {
+  const scale = Math.min(boxW / imgW, boxH / imgH);
+  return { w: imgW * scale, h: imgH * scale };
+}
+
+/** Balanced storyboard PDF picture boxes (mm, user 17 Dec 2026
+ * 12:17 IST "image romba perusa varudhu" — too big in the PDF).
+ * Was: story 184mm wide x ~201mm tall cover-zoomed, cover/back
+ * full 210mm page width. Now noticeably smaller, centred with
+ * comfortable margins, whole picture visible (contain). */
+export const PDF_PICTURE_BOX_MM = {
+  story: { w: 154, h: 168 },
+  cover: { w: 168, h: 196 },
+  back: { w: 164, h: 178 },
+} as const;
+
 // ---- Storybook format: front cover + story pages + back cover ----
 // Cover (title in its own sky band, NO box over the face), story
 // pages (purple chapter banner, short paragraph, large illustration
@@ -195,6 +220,7 @@ export interface BookPageText {
 export function coverPage(
   imageNames: string[], imgIndex: number, img: JpegImage,
   kicker: string, titleLines: string[], subtitle: string, authorLine: string,
+  compactPicture = false,
 ): string {
   const p = new PageBuilder(imageNames);
   // Title safe zone (Peter book, 16 Dec 2026): the title block sits
@@ -213,7 +239,14 @@ export function coverPage(
     p.rect(0, PAGE_H - titleZoneH + (titleZoneH / bands) * i, PAGE_W, titleZoneH / bands + 1,
       `${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)}`);
   }
-  p.imageCoverTop(imgIndex, img, 0, authorZoneH, PAGE_W, PAGE_H - titleZoneH - authorZoneH);
+  if (compactPicture) {
+    p.rect(0, authorZoneH, PAGE_W, PAGE_H - titleZoneH - authorZoneH, CREAM);
+    const box = PDF_PICTURE_BOX_MM.cover;
+    p.imageContain(imgIndex, img, (PAGE_W - box.w * MM) / 2,
+      authorZoneH + (PAGE_H - titleZoneH - authorZoneH - box.h * MM) / 2, box.w * MM, box.h * MM);
+  } else {
+    p.imageCoverTop(imgIndex, img, 0, authorZoneH, PAGE_W, PAGE_H - titleZoneH - authorZoneH);
+  }
   p.rect(0, 0, PAGE_W, authorZoneH, PURPLE);
   let y = PAGE_H - 15 * MM;
   p.centredShadow(kicker, y, 'F2', 11, YELLOW);
@@ -233,7 +266,7 @@ export function coverPage(
 
 export function storyPage(
   imageNames: string[], imgIndex: number, img: JpegImage,
-  page: BookPageText, footer: string,
+  page: BookPageText, footer: string, compactPicture = false,
 ): string {
   const p = new PageBuilder(imageNames);
   p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
@@ -252,14 +285,21 @@ export function storyPage(
   }
   const imgTop = y - 3 * MM;
   const imgBottom = 20 * MM;
-  p.imageCoverTop(imgIndex, img, margin, imgBottom, PAGE_W - 2 * margin, imgTop - imgBottom);
+  if (compactPicture) {
+    const box = PDF_PICTURE_BOX_MM.story;
+    const boxH = Math.min(box.h * MM, imgTop - imgBottom);
+    p.imageContain(imgIndex, img, (PAGE_W - box.w * MM) / 2,
+      imgBottom + (imgTop - imgBottom - boxH) / 2, box.w * MM, boxH);
+  } else {
+    p.imageCoverTop(imgIndex, img, margin, imgBottom, PAGE_W - 2 * margin, imgTop - imgBottom);
+  }
   p.centred(footer, 12 * MM, 'F1', 9, FOOT);
   return p.build();
 }
 
 export function backCoverPage(
   imageNames: string[], imgIndex: number, img: JpegImage,
-  headingLines: string[], blurb: string, taglines: string[],
+  headingLines: string[], blurb: string, taglines: string[], compactPicture = false,
 ): string {
   const p = new PageBuilder(imageNames);
   // Panel height fits the actual text so there is no large empty
@@ -271,7 +311,15 @@ export function backCoverPage(
     blurbLines.length * 7.4 * MM + 6 * MM +
     taglines.length * 7.5 * MM + 8 * MM + 12 * MM;
   p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
-  p.imageCoverTop(imgIndex, img, 0, panelH, PAGE_W, PAGE_H - panelH);
+  if (compactPicture) {
+    const box = PDF_PICTURE_BOX_MM.back;
+    const areaH = PAGE_H - panelH;
+    const boxH = Math.min(box.h * MM, areaH - 8 * MM);
+    p.imageContain(imgIndex, img, (PAGE_W - box.w * MM) / 2,
+      panelH + (areaH - boxH) / 2, box.w * MM, boxH);
+  } else {
+    p.imageCoverTop(imgIndex, img, 0, panelH, PAGE_W, PAGE_H - panelH);
+  }
   let y = panelH - 15 * MM;
   headingLines.forEach((line, i) => {
     p.centred(line, y, 'F2', 22, i === headingLines.length - 1 ? GOLD : PURPLE);
