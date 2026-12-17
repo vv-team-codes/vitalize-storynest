@@ -472,7 +472,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     coverTitleLines: ['LITTLE DREAMER', `TO ${job.title.toUpperCase()}`],
     backHeadingLines: ['READY TO DREAM WITH', `${childName.trim().toUpperCase()}?`],
     backBlurb: `${childName.trim()} studied, practised and never gave up. Now ${childName.trim()} helps ${job.help} every day.`,
-    backTaglines: dreamSlogan(job).split('\n').map((l) => l.charAt(0) + l.slice(1).toLowerCase()),
+    backTaglines: dreamSlogan(job).split('\n').map((l) => l.charAt(0) + l.slice(1).toLowerCase()), childName: childName.trim(),
   };
 
   const downloadPdf = async () => {

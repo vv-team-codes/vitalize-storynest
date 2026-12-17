@@ -161,6 +161,14 @@ export class PageBuilder {
     return fit;
   }
 
+  circle(cx: number, cy: number, r: number, color: string) {
+    const k = 0.5523 * r; const f = (n: number) => n.toFixed(2);
+    this.ops.push(`${color} rg ${f(cx + r)} ${f(cy)} m ${f(cx + r)} ${f(cy + k)} ${f(cx + k)} ${f(cy + r)} ${f(cx)} ${f(cy + r)} c ` +
+      `${f(cx - k)} ${f(cy + r)} ${f(cx - r)} ${f(cy + k)} ${f(cx - r)} ${f(cy)} c ` +
+      `${f(cx - r)} ${f(cy - k)} ${f(cx - k)} ${f(cy - r)} ${f(cx)} ${f(cy - r)} c ` +
+      `${f(cx + k)} ${f(cy - r)} ${f(cx + r)} ${f(cy - k)} ${f(cx + r)} ${f(cy)} c f`);
+  }
+
   roundRect(x: number, y: number, w: number, h: number, r: number, color: string) {
     const k = 0.5523 * r;
     const f = (n: number) => n.toFixed(2);
@@ -482,4 +490,124 @@ export function assemblePdf(
   );
 
   return new Blob(chunks as BlobPart[], { type: 'application/pdf' });
+}
+
+// ---- Reference-format storyboard PDF (user reference video,
+// 17 Dec 2026: 14 pages for 10 story pages). Original ekiddy
+// branding/text; layout proportions only: full-page cover,
+// dedication, story pages (cream, wide margins, purple pill
+// chapter title, white paragraph card, WIDE landscape picture
+// ~40% of page height, gold page-number circle), about the
+// author, back cover. Total = story pages + 4.
+
+export const REF_PICTURE_MM = { w: 178, h: 118 } as const;
+
+export function refCoverPage(
+  imageNames: string[], imgIndex: number, img: JpegImage,
+  kicker: string, titleLines: string[], subtitle: string, authorLine: string,
+): string {
+  const p = new PageBuilder(imageNames);
+  p.imageCoverTop(imgIndex, img, 0, 0, PAGE_W, PAGE_H);
+  let y = PAGE_H - 16 * MM;
+  p.centredShadow(kicker, y, 'F2', 11, YELLOW);
+  y -= 15 * MM;
+  titleLines.forEach((line, i) => {
+    const size = line.length > 18 ? 30 : 40;
+    p.centredShadow(line, y, 'F2', size, i === titleLines.length - 1 ? YELLOW : WHITE);
+    y -= 15 * MM;
+  });
+  for (const line of wrapText(subtitle, 13, PAGE_W - 36 * MM)) {
+    p.centredShadow(line, y, 'F3', 13, WHITE);
+    y -= 7 * MM;
+  }
+  p.centredShadow(authorLine, 12 * MM, 'F2', 13, WHITE);
+  return p.build();
+}
+
+function refTextPage(
+  imageNames: string[], imgIndex: number, img: JpegImage,
+  heading: string, paragraph: string, footer: string,
+): string {
+  const p = new PageBuilder(imageNames);
+  p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
+  const margin = 16 * MM;
+  p.centred(heading, PAGE_H - 22 * MM, 'F2', 20, PURPLE);
+  p.rect(PAGE_W / 2 - 15 * MM, PAGE_H - 27 * MM, 30 * MM, 0.9 * MM, GOLD);
+  const lines = wrapText(paragraph, 13, PAGE_W - 2 * margin - 10 * MM);
+  const cardH = lines.length * 7.2 * MM + 12 * MM;
+  const cardY = PAGE_H - 34 * MM - cardH;
+  p.roundRect(margin, cardY, PAGE_W - 2 * margin, cardH, 5 * MM, WHITE);
+  let y = cardY + cardH - 11 * MM;
+  for (const line of lines) { p.centred(line, y, 'F1', 13, GREY); y -= 7.2 * MM; }
+  const picW = REF_PICTURE_MM.w * MM; const picH = REF_PICTURE_MM.h * MM;
+  const picY = Math.max(24 * MM, cardY - 10 * MM - picH);
+  p.imageCoverTop(imgIndex, img, (PAGE_W - picW) / 2, picY, picW, picH);
+  p.centred(footer, 13 * MM, 'F1', 9.5, FOOT);
+  return p.build();
+}
+
+export function refDedicationPage(
+  imageNames: string[], imgIndex: number, img: JpegImage, childName: string,
+): string {
+  return refTextPage(imageNames, imgIndex, img, 'A SPECIAL DEDICATION',
+    `This book is dedicated to ${childName}, whose brave, curious and imaginative heart makes every day an adventure. May you always be kind, bold and full of wonder.`,
+    'ekiddy.com');
+}
+
+export function refAboutPage(
+  imageNames: string[], imgIndex: number, img: JpegImage, childName: string,
+): string {
+  return refTextPage(imageNames, imgIndex, img, 'ABOUT THE AUTHOR',
+    `${childName} is the hero of this story, created with ekiddy.com. Every ekiddy storybook is made from a child's own photo, so the hero on every page is the child themselves.`,
+    'ekiddy.com');
+}
+
+export function refStoryPage(
+  imageNames: string[], imgIndex: number, img: JpegImage,
+  heading: string, paragraph: string, pageNumber: number,
+): string {
+  const p = new PageBuilder(imageNames);
+  p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
+  const margin = 16 * MM;
+  const bannerH = 14 * MM;
+  const bannerY = PAGE_H - 16 * MM - bannerH;
+  p.roundRect(margin, bannerY, PAGE_W - 2 * margin, bannerH, bannerH / 2, PURPLE);
+  p.centred(heading.toUpperCase(), bannerY + 4.8 * MM, 'F2', heading.length > 30 ? 13 : 15, WHITE);
+  const lines = wrapText(paragraph, 13, PAGE_W - 2 * margin - 10 * MM);
+  const cardH = lines.length * 7.2 * MM + 12 * MM;
+  const cardY = bannerY - 8 * MM - cardH;
+  p.roundRect(margin, cardY, PAGE_W - 2 * margin, cardH, 5 * MM, WHITE);
+  let y = cardY + cardH - 11 * MM;
+  for (const line of lines) { p.centred(line, y, 'F1', 13, GREY); y -= 7.2 * MM; }
+  const picW = REF_PICTURE_MM.w * MM; const picH = REF_PICTURE_MM.h * MM;
+  const picY = Math.max(18 * MM, cardY - 10 * MM - picH);
+  p.imageCoverTop(imgIndex, img, (PAGE_W - picW) / 2, picY, picW, picH);
+  const cx = (PAGE_W + picW) / 2 - 9 * MM; const cy = picY + 9 * MM;
+  p.circle(cx, cy, 7 * MM, GOLD);
+  p.centred(String(pageNumber), cy - 1.8 * MM, 'F2', 13, WHITE);
+  return p.build();
+}
+
+export function refBackCoverPage(
+  imageNames: string[], imgIndex: number, img: JpegImage,
+  headingLines: string[], blurb: string, taglines: string[],
+): string {
+  const p = new PageBuilder(imageNames);
+  p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
+  const picW = REF_PICTURE_MM.w * MM; const picH = 128 * MM;
+  const picY = PAGE_H - 16 * MM - picH;
+  p.imageCoverTop(imgIndex, img, (PAGE_W - picW) / 2, picY, picW, picH);
+  let y = picY - 16 * MM;
+  headingLines.forEach((line, i) => {
+    p.centred(line, y, 'F2', 22, i === headingLines.length - 1 ? GOLD : PURPLE);
+    y -= 11 * MM;
+  });
+  y -= 3 * MM;
+  for (const line of wrapText(blurb, 13, PAGE_W - 40 * MM)) {
+    p.centred(line, y, 'F1', 13, GREY); y -= 7.4 * MM;
+  }
+  y -= 5 * MM;
+  for (const line of taglines) { p.centred(line, y, 'F3', 13, PURPLE); y -= 7.5 * MM; }
+  p.centred('ekiddy.com', 14 * MM, 'F2', 11, FOOT);
+  return p.build();
 }

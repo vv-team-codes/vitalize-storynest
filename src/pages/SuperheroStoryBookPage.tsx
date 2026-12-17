@@ -511,7 +511,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     coverTitleLines: (() => { const t = heroBookTitle(childName.trim(), heroName).toUpperCase().split(' '); return [t[0], t.slice(1).join(' ')]; })(),
     backHeadingLines: [heroBackHeading(hero, gender), `${childName.trim().toUpperCase()}?`],
     backBlurb: `When trouble came, ${childName.trim()} learned, practised and helped everyone. A real hero has a kind heart.`,
-    backTaglines: ['Be kind. Be brave.', 'Help everyone you can.'],
+    backTaglines: ['Be kind. Be brave.', 'Help everyone you can.'], childName: childName.trim(),
   } : null;
 
   const downloadPdf = async () => {

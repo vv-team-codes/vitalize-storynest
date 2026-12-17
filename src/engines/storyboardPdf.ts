@@ -7,7 +7,7 @@
 // generation in this step; back cover always included.
 import { sliceStoryboardGrid } from './storyboardGrid';
 import {
-  assemblePdf, backCoverPage, coverPage, storyPage, type JpegImage,
+  assemblePdf, refAboutPage, refBackCoverPage, refCoverPage, refDedicationPage, refStoryPage, type JpegImage,
 } from './dreamJobPdf';
 import {
   cleanParagraph, detectedPictureCropRects, panelCropRects, shortComplete,
@@ -149,13 +149,14 @@ export interface StoryboardPdfMeta {
   backHeadingLines: string[];
   backBlurb: string;
   backTaglines: string[];
+  childName?: string;
 }
 
 /** One PDF page as composed for buildStoryboardPdf. (The story
  * PDF preview UI was removed 17 Dec 2026 at the user's word —
  * storyboard preview only, then download the PDF.) */
 export interface StoryboardPdfPage {
-  kind: 'cover' | 'chapter' | 'back';
+  kind: 'cover' | 'dedication' | 'chapter' | 'about' | 'back';
   imageIndex: number; // panel whose picture crop this page shows
   banner: string;
   titleLines: string[];
@@ -173,18 +174,26 @@ export function storyboardPdfPages(
   const lastChapterIdx = panels.map((p, i) => (p.kind === 'chapter' ? i : -1)).filter((i) => i >= 0).pop() ?? coverIdx;
   const backImageIdx = backIdx >= 0 ? backIdx : lastChapterIdx;
   const cover = panels[coverIdx];
-  const totalPages = plan.storyPages + 2;
+  const totalPages = plan.storyPages + 4;
   return [
     {
       kind: 'cover', imageIndex: coverIdx, banner: cover.banner,
       titleLines: meta.coverTitleLines, paragraph: cleanParagraph(cover.paragraph),
       footer: cover.footer,
     },
+    {
+      kind: 'dedication' as const, imageIndex: coverIdx, banner: '',
+      titleLines: ['A SPECIAL DEDICATION'], paragraph: '', footer: 'ekiddy.com',
+    },
     ...chapters.map((panel, n) => ({
       kind: 'chapter' as const, imageIndex: panels.indexOf(panel), banner: panel.banner,
       titleLines: [panel.title], paragraph: shortComplete(panel.paragraph, 42),
-      footer: `${title} - Story page ${n + 1} of ${plan.storyPages} - Book page ${n + 2} of ${totalPages}`,
+      footer: `${title} - Story page ${n + 1} of ${plan.storyPages} - Book page ${n + 3} of ${totalPages}`,
     })),
+    {
+      kind: 'about' as const, imageIndex: lastChapterIdx, banner: '',
+      titleLines: ['ABOUT THE AUTHOR'], paragraph: '', footer: 'ekiddy.com',
+    },
     {
       kind: 'back', imageIndex: backImageIdx, banner: '',
       titleLines: meta.backHeadingLines, paragraph: cleanParagraph(meta.backBlurb),
@@ -243,16 +252,19 @@ export async function buildStoryboardPdf(
   const images = await storyboardPictureCrops(storyboardImage, plan, panels);
   const names = images.map((_, i) => `Im${i + 1}`);
   // Native text top, picture-only crop below — one composition.
-  const pages: string[] = storyboardPdfPages(plan, title, panels, meta).map((page) => {
+  const pages: string[] = storyboardPdfPages(plan, title, panels, meta).map((page, pageIdx) => {
     const i = page.imageIndex;
+    const child = meta.childName?.trim() || title;
     if (page.kind === 'cover') {
-      return coverPage(names, i, images[i], page.banner, page.titleLines, page.paragraph, page.footer, true);
+      return refCoverPage(names, i, images[i], page.banner, page.titleLines, page.paragraph, page.footer);
     }
+    if (page.kind === 'dedication') return refDedicationPage(names, i, images[i], child);
+    if (page.kind === 'about') return refAboutPage(names, i, images[i], child);
     if (page.kind === 'back') {
-      return backCoverPage(names, i, images[i], page.titleLines, page.paragraph, page.taglines ?? [], true);
+      return refBackCoverPage(names, i, images[i], page.titleLines, page.paragraph, page.taglines ?? []);
     }
-    return storyPage(names, i, images[i],
-      { kicker: page.banner, heading: page.titleLines[0], paragraph: page.paragraph }, page.footer, true);
+    const pageNumber = pageIdx + 1;
+    return refStoryPage(names, i, images[i], page.titleLines[0], page.paragraph, pageNumber);
   });
   return assemblePdf(pages, images, names, title);
 }

@@ -275,7 +275,7 @@ export function detectedPictureCropRects(
 }
 
 /** PDF page count: cover + N story + back cover, always. */
-export const storyboardPdfPageCount = (storyPages: number): number => storyPages + 2;
+export const storyboardPdfPageCount = (storyPages: number): number => storyPages + 4;
 
 export const storyboardButtonLabel = (making: boolean, hasStoryboard: boolean): string =>
   making

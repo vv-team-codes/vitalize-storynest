@@ -106,12 +106,12 @@ describe('storyboard PDF: native text top, picture-only crop below (17 Dec 2026)
     expect(cleanParagraph('Everyone safe..  Yes...')).toBe('Everyone safe. Yes.');
   });
 
-  it('PDF always cover + N story + back cover', () => {
-    for (const n of [5, 10, 15]) expect(storyboardPdfPageCount(n)).toBe(n + 2);
+  it('PDF always cover + dedication + N story + about + back cover (reference format)', () => {
+    for (const n of [5, 10, 15]) expect(storyboardPdfPageCount(n)).toBe(n + 4);
     const pdf = readFileSync('src/engines/storyboardPdf.ts', 'utf8');
-    expect(pdf).toContain('coverPage(');
-    expect(pdf).toContain('storyPage(');
-    expect(pdf).toContain('backCoverPage(');
+    expect(pdf).toContain('refCoverPage(');
+    expect(pdf).toContain('refStoryPage(');
+    expect(pdf).toContain('refBackCoverPage(');
     expect(pdf).toContain('detectedPictureCropRects');
     expect(pdf).not.toContain('PAGE_H - h) / 2'); // no letterboxed panel page
   });
@@ -169,7 +169,7 @@ describe('HD photo + storyboard-only preview (17 Dec 2026)', () => {
     expect(fit.w / fit.h).toBeCloseTo(571 / 663, 5);
     // Storyboard PDF uses compact picture on every page kind.
     const pdf = readFileSync('src/engines/storyboardPdf.ts', 'utf8');
-    expect(pdf.match(/, true\)/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(pdf).toContain('refStoryPage'); expect(pdf).toContain('refDedicationPage'); expect(pdf).toContain('refAboutPage');
     const content = storyPage(['Im1'], 0, { bytes: new Uint8Array(), width: 571, height: 663 },
       { kicker: 'CHAPTER 1', heading: 'The Problem', paragraph: 'A complete sentence here.' }, 'footer', true);
     expect(content).toContain('/Im1 Do');
@@ -191,10 +191,10 @@ describe('HD photo + storyboard-only preview (17 Dec 2026)', () => {
       backBlurb: 'Blurb.', backTaglines: ['Be kind.'],
     };
     const pages = storyboardPdfPages(plan, 'Thor the Hero', panels, meta);
-    expect(pages).toHaveLength(7);
-    expect(pages.map((p) => p.kind)).toEqual(['cover', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter', 'back']);
-    expect(pages[1].paragraph).toBe('Paragraph 1 complete sentence.');
-    expect(pages[6].imageIndex).toBe(5); // last chapter picture, no back panel at 5
+    expect(pages).toHaveLength(9); // story 5 + cover/dedication/about/back
+    expect(pages.map((p) => p.kind)).toEqual(['cover', 'dedication', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter', 'about', 'back']);
+    expect(pages[2].paragraph).toBe('Paragraph 1 complete sentence.');
+    expect(pages[8].imageIndex).toBe(5); // last chapter picture, no back panel at 5
     // User reversed the preview choice (17 Dec 2026 11:16 IST):
     // NO story PDF preview — storyboard image only, then Create PDF.
     for (const f of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
