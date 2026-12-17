@@ -126,7 +126,7 @@ describe('storyboard PDF: native text top, picture-only crop below (17 Dec 2026)
   });
 });
 
-describe('HD photo + PDF preview (17 Dec 2026)', () => {
+describe('HD photo + storyboard-only preview (17 Dec 2026)', () => {
   it('portrait grid aspect: crop ratio matches PDF picture box, no cover-zoom', () => {
     expect(storyboardPlan(5).aspectRatio).toBe('3:4');
     expect(storyboardPlan(10).aspectRatio).toBe('2:3');
@@ -156,7 +156,7 @@ describe('HD photo + PDF preview (17 Dec 2026)', () => {
     expect(api).toContain('output_compression: 100');
   });
 
-  it('preview and PDF share one page composition', async () => {
+  it('PDF page composition: cover + chapters + back', async () => {
     const { storyboardPdfPages } = await import('../src/engines/storyboardPdf');
     const plan = storyboardPlan(5);
     const panels: StoryboardPanel[] = [
@@ -175,14 +175,15 @@ describe('HD photo + PDF preview (17 Dec 2026)', () => {
     expect(pages.map((p) => p.kind)).toEqual(['cover', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter', 'back']);
     expect(pages[1].paragraph).toBe('Paragraph 1 complete sentence.');
     expect(pages[6].imageIndex).toBe(5); // last chapter picture, no back panel at 5
-    const preview = readFileSync('src/components/StoryboardPdfPreview.tsx', 'utf8');
-    expect(preview).toContain('storyboardPdfPages');
-    expect(preview).toContain('PDF preview');
-    expect(preview).toContain('Storyboard');
+    // User reversed the preview choice (17 Dec 2026 11:16 IST):
+    // NO story PDF preview — storyboard image only, then Create PDF.
     for (const f of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
       const src = readFileSync(f, 'utf8');
-      expect(src).toContain('StoryboardPdfPreview');
-      expect(src).not.toContain('Storyboard preview — check every panel');
+      expect(src).not.toContain('StoryboardPdfPreview');
+      expect(src).not.toContain('PDF preview');
+      expect(src).toContain('Storyboard — check every panel');
+      expect(src).toContain('alt="Storyboard"');
+      expect(src).toContain('Create PDF');
     }
   });
 });
@@ -256,5 +257,37 @@ describe('dynamic picture-zone detection (user screenshot 17 Dec 2026)', () => {
     }
     const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
     expect(hero).toContain('storyboardPictureCropUrlsByKinds'); // saved sheet re-crop
+  });
+});
+
+describe('scene variety prompt (user, 17 Dec 2026 11:16 IST)', () => {
+  it('every panel different scene/framing, world-specific, same face', () => {
+    const plan = storyboardPlan(5);
+    const panels: StoryboardPanel[] = [
+      { kind: 'cover', banner: 'A SUPERHERO ADVENTURE', title: 'THOR THE HERO', paragraph: 'sub', scene: 'hero pose', outfit: 'suit', footer: 'f' },
+      ...Array.from({ length: 5 }, (_, i) => ({
+        kind: 'chapter' as const, banner: `CHAPTER ${i + 1}`, title: `T${i + 1}`,
+        paragraph: `Paragraph ${i + 1}.`, scene: `scene ${i + 1}`, outfit: 'suit', footer: 'f',
+      })),
+    ];
+    const prompt = storyboardPrompt({
+      plan, childName: 'Thor', gender: 'boy', panels,
+      world: "Thor — thunder, hammer; places from Thor's own world",
+    });
+    expect(prompt).toContain('SCENE VARIETY');
+    expect(prompt).toContain('different place/background');
+    expect(prompt).toContain('Never repeat the same background');
+    expect(prompt).toContain("Thor's own world");
+    expect(prompt).toContain('exact moment its paragraph describes');
+    expect(prompt).toContain('face, hair and age stay exactly the same');
+    // distinct framing instruction per panel
+    const framings = [...prompt.matchAll(/Framing: ([^.]+)\./g)].map((m) => m[1]);
+    expect(framings).toHaveLength(6);
+    expect(new Set(framings).size).toBe(6);
+    // both pages pass their world
+    const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
+    const dream = readFileSync('src/pages/DreamJobStoryBookPage.tsx', 'utf8');
+    expect(hero).toContain('world: `${heroName}');
+    expect(dream).toContain('world: `${job.title}');
   });
 });

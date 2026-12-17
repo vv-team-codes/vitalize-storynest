@@ -18,6 +18,7 @@ import {
   heroBookFileName,
   heroBookImageSlots,
   heroCoverSubtitle,
+  heroAction,
   heroBookTitle,
   heroChapters,
   heroCostume,
@@ -52,7 +53,6 @@ import {
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
 import { buildStoryboardPdf, storyboardPictureCropUrls, storyboardPictureCropUrlsByKinds, type StoryboardPdfMeta } from '../engines/storyboardPdf';
-import StoryboardPdfPreview from '../components/StoryboardPdfPreview';
 import { buildSuperheroProject } from '../engines/superheroProject';
 import {
   realImageErrorText,
@@ -451,7 +451,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           footer: 'ekiddy.com',
         }] : []),
       ];
-      const prompt = storyboardPrompt({ plan, childName: child, gender, panels });
+      const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: `${heroName} — signature power: ${heroAction(hero, gender)}, signature prop: ${heroProp(hero, gender)}, suit: ${heroCostume(hero, gender)}; places and props from ${heroName}'s own world, not a generic village` });
       const faceCrop = await faceCropDataUrl(photo);
       const submitted = await submitRealImage({
         prompt,
@@ -755,14 +755,11 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             </span>
           </div>
         )}
-        {storyboardImage && storyboardPlanState && storyboardPanelsState && storyboardMeta ? (
-          <StoryboardPdfPreview
-            storyboardImage={storyboardImage}
-            plan={storyboardPlanState}
-            title={heroBookTitle(childName.trim(), heroName)}
-            panels={storyboardPanelsState}
-            meta={storyboardMeta}
-          />
+        {storyboardImage ? (
+          <div style={{ marginTop: '0.75rem' }}>
+            <strong>Storyboard — check every panel. Okay? Tap Create PDF above. Not okay? Regenerate storyboard.</strong>
+            <img src={storyboardImage} alt="Storyboard" style={{ width: '100%', borderRadius: 12, marginTop: '0.5rem' }} />
+          </div>
         ) : storyboardSheets.length > 0 && (
           <div style={{ marginTop: '0.75rem' }}>
             <strong>Storyboard (saved sheet)</strong>

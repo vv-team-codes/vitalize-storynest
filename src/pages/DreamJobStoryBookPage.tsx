@@ -39,7 +39,6 @@ import {
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
 import { buildStoryboardPdf, storyboardPictureCropUrls, type StoryboardPdfMeta } from '../engines/storyboardPdf';
-import StoryboardPdfPreview from '../components/StoryboardPdfPreview';
 import { buildDreamJobProject } from '../engines/dreamJobProject';
 import {
   downscaleImage,
@@ -429,7 +428,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           footer: 'ekiddy.com',
         }] : []),
       ];
-      const prompt = storyboardPrompt({ plan, childName: child, gender, panels });
+      const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: `${job.title} — workplace: ${job.place}, helps ${job.help}, outfit: ${job.outfit}; real ${job.title} workplaces, tools and people, not a generic village` });
       const faceCrop = await faceCropDataUrl(photo);
       const submitted = await submitRealImage({
         prompt, aspectRatio: plan.aspectRatio, referenceImage: photo,
@@ -718,14 +717,11 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           )}
         </div>
 
-        {storyboardImage && storyboardPlanState && storyboardPanelsState && (
-          <StoryboardPdfPreview
-            storyboardImage={storyboardImage}
-            plan={storyboardPlanState}
-            title={dreamBookTitle(job)}
-            panels={storyboardPanelsState}
-            meta={storyboardMeta}
-          />
+        {storyboardImage && (
+          <div style={{ marginTop: '0.75rem' }}>
+            <strong>Storyboard — check every panel. Okay? Tap Create PDF above. Not okay? Regenerate storyboard.</strong>
+            <img src={storyboardImage} alt="Storyboard" style={{ width: '100%', borderRadius: 12, marginTop: '0.5rem' }} />
+          </div>
         )}
         {(making || doneCount > 0) && (
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }} aria-label="Storybook progress">

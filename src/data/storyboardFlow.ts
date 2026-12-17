@@ -85,31 +85,49 @@ const short = shortComplete;
 /** Exact prompt for the single storyboard image. Text IS rendered
  * in panels (reference format), so the API must not append its
  * no-text suffix for storyboard requests. */
+// Distinct camera framing per panel (user, 17 Dec 2026: images
+// looked the same in every panel / for every character).
+const PANEL_FRAMINGS = [
+  'dramatic low-angle hero shot',
+  'wide establishing shot showing the whole place',
+  'close-up on the child\'s face and hands doing the action',
+  'side-profile action shot, child moving left to right',
+  'over-the-shoulder shot looking at what the child sees',
+  'high-angle shot looking down on the scene',
+  'medium shot with the key prop large in the foreground',
+  'child small in a big landscape, lots of environment',
+];
+
 export function storyboardPrompt(args: {
   plan: StoryboardPlan;
   childName: string;
   gender: 'boy' | 'girl';
   panels: StoryboardPanel[];
+  /** Chosen hero/job world, e.g. "Thor — thunder, storm clouds,
+   * Asgard-style halls, hammer" or "Doctor — hospital ward...".
+   * Scenes must belong to THIS world, not a generic village. */
+  world?: string;
 }): string {
-  const { plan, childName, gender, panels } = args;
+  const { plan, childName, gender, panels, world } = args;
   if (panels.length !== plan.panels) {
     throw new Error(`Storyboard needs exactly ${plan.panels} panels, got ${panels.length}`);
   }
   const lines = panels.map((p, i) => {
     const pos = `Panel ${i + 1} (row ${Math.floor(i / plan.cols) + 1}, column ${(i % plan.cols) + 1})`;
     if (p.kind === 'cover') {
-      return `${pos} FRONT COVER: kicker "${p.banner}", big title "${p.title}", subtitle "${p.paragraph}". Illustration: ${p.scene} Outfit: ${p.outfit}. Purple footer strip text: "${p.footer}". Title in the sky, never over the face.`;
+      return `${pos} FRONT COVER: kicker "${p.banner}", big title "${p.title}", subtitle "${p.paragraph}". Illustration: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Purple footer strip text: "${p.footer}". Title in the sky, never over the face.`;
     }
     if (p.kind === 'back') {
-      return `${pos} BACK COVER: purple banner "${p.banner}", title "${p.title}", paragraph "${short(p.paragraph)}". Illustration: ${p.scene} Outfit: ${p.outfit}. Footer: "${p.footer}".`;
+      return `${pos} BACK COVER: purple banner "${p.banner}", title "${p.title}", paragraph "${short(p.paragraph)}". Illustration: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Footer: "${p.footer}".`;
     }
-    return `${pos}: purple banner "${p.banner}", title "${p.title}", paragraph "${short(p.paragraph)}". Illustration: ${p.scene} Outfit: ${p.outfit}. Footer: "${p.footer}".`;
+    return `${pos}: purple banner "${p.banner}", title "${p.title}", paragraph "${short(p.paragraph)}". Illustration: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Footer: "${p.footer}".`;
   });
   return [
     `Create ONE storyboard image: an exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, panels in order left to right, top to bottom. No extra panels, no empty cells, no text outside the panels.`,
     `FACE: the child in EVERY panel is the exact same ${gender} as reference image 1 (original photo) — same face, eyes, nose, mouth, skin tone, hairstyle and same age in every panel, recognisable at any angle, only slightly stylised. Reference image 2 is a face close-up of the same child. Never invent a different child.`,
     `Each chapter panel has EXACT vertical layout fractions of panel height: purple banner + title in the top 18%, paragraph on cream from 18% to 33%, large colourful illustration ONLY from 34% to 92% (picture with its background, no text inside it), footer strip in the bottom 8%. Cover panel: kicker/title/subtitle in the top 26%, illustration only from 27% to 92%, footer strip bottom 8%. The PDF crops only the illustration zone, so never put text inside it and never let the illustration enter the text zones. Render every quoted text EXACTLY as written, spelled correctly, no other words anywhere.`,
     `Outfit continuity: normal everyday clothes exactly as in the photo until the suit/uniform-ready panel, then the exact same suit/uniform in every later panel. Correct hands with five fingers. Only the people each scene mentions.`,
+    `SCENE VARIETY — every panel must look clearly DIFFERENT: a different place/background, different time of day or weather, different camera framing (given per panel), different pose and action in each panel. Each illustration must show the exact moment its paragraph describes, in the world of this story${world ? `: ${world}` : ''}. Never repeat the same background, the same sunset village/town scene, the same standing pose or the same composition in two panels, and never use a generic background that could belong to any other character — locations, props, colours and light must be specific to this hero/job and this chapter's content. The child's face, hair and age stay exactly the same while everything around the child changes.`,
     ...lines,
     `The hero of the book is ${childName}. Same face, same hair, same age in all ${plan.panels} panels.`,
   ].join('\n');

@@ -151,9 +151,9 @@ export interface StoryboardPdfMeta {
   backTaglines: string[];
 }
 
-/** One PDF page as composed: shared by the PDF builder AND the
- * website preview (user, 17 Dec 2026: preview must look exactly
- * like the PDF, not the raw storyboard image). */
+/** One PDF page as composed for buildStoryboardPdf. (The story
+ * PDF preview UI was removed 17 Dec 2026 at the user's word —
+ * storyboard preview only, then download the PDF.) */
 export interface StoryboardPdfPage {
   kind: 'cover' | 'chapter' | 'back';
   imageIndex: number; // panel whose picture crop this page shows
@@ -193,7 +193,7 @@ export function storyboardPdfPages(
   ];
 }
 
-/** Picture-only crop data URLs for the on-screen PDF preview. */
+/** Picture-only crop data URLs (reader pages saved with the book). */
 export async function storyboardPictureCropUrls(
   storyboardImage: string, plan: StoryboardPlan, panels: StoryboardPanel[],
 ): Promise<string[]> {
@@ -211,7 +211,7 @@ export async function storyboardPictureCropUrls(
 }
 
 /** Picture-only crops by panel kind — re-crops a SAVED storyboard
- * sheet for the reader preview (old saves stored whole panels
+ * sheet for the reader (old saves stored whole panels
  * with baked text; re-cropping is free, no generation). */
 export async function storyboardPictureCropUrlsByKinds(
   storyboardImage: string, plan: StoryboardPlan, kinds: StoryboardPanel['kind'][],
@@ -242,7 +242,7 @@ export async function buildStoryboardPdf(
   // Single q0.98 encode at 2x embed size (HD fix, 17 Dec 2026).
   const images = await storyboardPictureCrops(storyboardImage, plan, panels);
   const names = images.map((_, i) => `Im${i + 1}`);
-  // Same composition the website preview renders — one source.
+  // Native text top, picture-only crop below — one composition.
   const pages: string[] = storyboardPdfPages(plan, title, panels, meta).map((page) => {
     const i = page.imageIndex;
     if (page.kind === 'cover') {
