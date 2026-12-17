@@ -508,10 +508,10 @@ export const REF_PICTURE_MM = { w: 178, h: 190 } as const;
 /** Vertical layout (mm from page top) for a story page. Exported
  * for geometry tests: wide picture fills to the footer, no
  * large empty cream area (user 17 Dec 2026 18:07 IST). */
-export function refStoryLayout(paragraphLines: number) {
+export function refStoryLayout(paragraphLines: number, extraLines = 0, hasStageLine = false) {
   const pageH = 297;
-  const top = 12; const bannerH = 13; const gap = 5;
-  const cardH = paragraphLines * 6.8 + 11;
+  const top = 12; const bannerH = hasStageLine ? 17 : 13; const gap = 5;
+  const cardH = (paragraphLines + extraLines) * 6 + 13;
   const footerH = 16;
   const pictureH = pageH - top - bannerH - gap - cardH - gap - footerH;
   const contentBottom = top + bannerH + gap + cardH + gap + pictureH;
@@ -539,11 +539,26 @@ function widePicture(
   p.imageCoverTop(imgIndex, img, x, y, w, h);
 }
 
-function paragraphCard(p: PageBuilder, x: number, y: number, w: number, lines: string[]) {
-  const cardH = (lines.length * 6.8 + 11) * MM;
+function paragraphCard(
+  p: PageBuilder, x: number, y: number, w: number, lines: string[],
+  milestoneLines: string[] = [], quoteLines: string[] = [],
+) {
+  const extra = milestoneLines.length + quoteLines.length
+    + (milestoneLines.length ? 1 : 0) + (quoteLines.length ? 1 : 0);
+  const cardH = ((lines.length + extra) * 6 + 13) * MM;
   p.roundRect(x, y, w, cardH, 4 * MM, CARD_BORDER);
   p.roundRect(x + 0.5 * MM, y + 0.5 * MM, w - 1 * MM, cardH - 1 * MM, 3.6 * MM, WHITE);
-  centredLines(p, lines, y + cardH - 10 * MM, 'F1', 13, GREY, 6.8);
+  let cy = centredLines(p, lines, y + cardH - 10 * MM, 'F1', 11.5, GREY, 6);
+  if (milestoneLines.length) {
+    cy -= 1 * MM;
+    p.rect(x + w / 2 - 12 * MM, cy + 3.2 * MM, 24 * MM, 0.7 * MM, GOLD);
+    cy -= 3 * MM;
+    cy = centredLines(p, milestoneLines, cy, 'F2', 11.5, PURPLE, 6);
+  }
+  if (quoteLines.length) {
+    cy -= 1 * MM;
+    centredLines(p, quoteLines, cy, 'F3', 11.5, PURPLE, 6);
+  }
   return cardH;
 }
 
@@ -582,7 +597,7 @@ export function refCoverPage(
 
 function refTextPage(
   imageNames: string[], imgIndex: number, img: JpegImage,
-  heading: string, paragraph: string, footer: string,
+  heading: string, paragraph: string, footer: string, quote = '',
 ): string {
   const p = new PageBuilder(imageNames);
   p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
@@ -590,10 +605,13 @@ function refTextPage(
   const w = PAGE_W - 2 * margin;
   p.centred(heading, PAGE_H - 20 * MM, 'F2', 20, PURPLE);
   p.rect(PAGE_W / 2 - 15 * MM, PAGE_H - 24.5 * MM, 30 * MM, 0.9 * MM, GOLD);
-  const lines = wrapText(paragraph, 13, w - 12 * MM);
-  const cardH = (lines.length * 6.8 + 11) * MM;
+  const lines = paragraph.split(/\n\n+/).flatMap((para, i) =>
+    [...(i ? [''] : []), ...wrapText(para, 11.5, w - 12 * MM)]);
+  const quoteLines = quote ? wrapText(`"${quote}"`, 11.5, w - 12 * MM) : [];
+  const extra = quoteLines.length + (quoteLines.length ? 1 : 0);
+  const cardH = ((lines.length + extra) * 6 + 13) * MM;
   const cardY = PAGE_H - 30 * MM - cardH;
-  paragraphCard(p, margin, cardY, w, lines);
+  paragraphCard(p, margin, cardY, w, lines, [], quoteLines);
   const picTop = cardY - 6 * MM;
   const picY = 18 * MM;
   widePicture(p, imgIndex, img, margin, picY, w, picTop - picY);
@@ -605,20 +623,23 @@ export function refDedicationPage(
   imageNames: string[], imgIndex: number, img: JpegImage, childName: string,
 ): string {
   return refTextPage(imageNames, imgIndex, img, 'A SPECIAL DEDICATION',
-    `This book is dedicated to ${childName}, whose brave, curious and imaginative heart makes every day an adventure. May you always be kind, bold and full of wonder, and may every dream you hold grow a little closer each day. Dream big, study with patience, and never give up.`,
-    'ekiddy.com');
+    `This book is dedicated to ${childName}, whose brave, curious and imaginative heart makes every day an adventure. Inside these pages, a small dream grows step by step - through studying, practising, falling down and getting up again - until it becomes a real and wonderful future.\n\nMay you always be kind, bold and full of wonder, ${childName}. May every dream you hold grow a little closer each day, and may you always remember that the hero of this story was you, from the very first page to the last.`,
+    'ekiddy.com', 'Dream big, study with patience, and never give up.');
 }
 
 export function refAboutPage(
   imageNames: string[], imgIndex: number, img: JpegImage, childName: string,
 ): string {
   return refTextPage(imageNames, imgIndex, img, 'ABOUT THE AUTHOR',
-    `${childName} is the hero of this story, created with ekiddy.com. Every ekiddy storybook is made from a child's own photo, so the hero on every page is the child themselves, growing up page by page into the future they dream of. A keepsake story to read again and again.`,
-    'ekiddy.com');
+    `${childName} is the hero of this story, created with ekiddy.com. Every ekiddy storybook is made from a child's own photo, so the hero on every page is the child themselves, growing up page by page into the future they dream of.\n\nThis book teaches that dreams need patience, that hard lessons become easier with practice, and that real success means helping others along the way. It is a keepsake story to read again and again, and to share with everyone who believes in ${childName}.`,
+    'ekiddy.com', 'Every child is the hero of their own story.');
 }
 
 export interface RefStoryExtras {
   footer?: string;
+  milestone?: string;
+  quote?: string;
+  stageLine?: string;
 }
 
 export function refStoryPage(
@@ -630,16 +651,28 @@ export function refStoryPage(
   p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
   const margin = 16 * MM;
   const w = PAGE_W - 2 * margin;
-  const lines = wrapText(paragraph, 13, w - 12 * MM);
-  const L = refStoryLayout(lines.length);
-  // Dark purple pill banner, chapter title only (reference).
+  const lines = wrapText(paragraph, 11.5, w - 12 * MM);
+  const milestoneLines = extras.milestone
+    ? wrapText(`Milestone: ${extras.milestone}`, 11.5, w - 12 * MM) : [];
+  const quoteLines = extras.quote
+    ? wrapText(`"${extras.quote}"`, 11.5, w - 12 * MM) : [];
+  const extraLines = milestoneLines.length + quoteLines.length
+    + (milestoneLines.length ? 1 : 0) + (quoteLines.length ? 1 : 0);
+  const L = refStoryLayout(lines.length, extraLines, Boolean(extras.stageLine));
+  // Dark purple pill banner: chapter title + chapter/age line.
   const bannerY = PAGE_H - (L.top + L.bannerH) * MM;
   p.roundRect(margin, bannerY, w, L.bannerH * MM, (L.bannerH / 2) * MM, PURPLE);
-  p.centred(heading.toUpperCase(), bannerY + 4.4 * MM, 'F2',
-    heading.length > 30 ? 14 : 16, WHITE);
-  // White rounded paragraph card.
+  if (extras.stageLine) {
+    p.centred(heading.toUpperCase(), bannerY + 9.2 * MM, 'F2',
+      heading.length > 30 ? 14 : 16, WHITE);
+    p.centred(extras.stageLine.toUpperCase(), bannerY + 3.4 * MM, 'F2', 9.5, GOLD);
+  } else {
+    p.centred(heading.toUpperCase(), bannerY + 4.4 * MM, 'F2',
+      heading.length > 30 ? 14 : 16, WHITE);
+  }
+  // White rounded paragraph card with milestone + quote lines.
   const cardY = bannerY - L.gap * MM - L.cardH * MM;
-  paragraphCard(p, margin, cardY, w, lines);
+  paragraphCard(p, margin, cardY, w, lines, milestoneLines, quoteLines);
   // Wide picture below, filling to the footer.
   const picY = 16 * MM;
   const picH = L.pictureH * MM;
@@ -663,9 +696,9 @@ export function refBackCoverPage(
   const margin = 16 * MM;
   const w = PAGE_W - 2 * margin;
   // Picture top, blurb below on cream (reference back cover).
-  const blurbLines = wrapText(blurb, 13, w - 12 * MM);
-  const textH = (headingLines.length * 11 + 8 + blurbLines.length * 6.8
-    + taglines.length * 7.5 + 22) * MM;
+  const blurbLines = wrapText(blurb, 11.5, w - 12 * MM);
+  const textH = (headingLines.length * 11 + 8 + blurbLines.length * 6
+    + taglines.length * 8 + 22) * MM;
   const picY = textH + 8 * MM;
   const picTop = PAGE_H - 14 * MM;
   widePicture(p, imgIndex, img, margin, picY, w, picTop - picY);
@@ -675,7 +708,7 @@ export function refBackCoverPage(
     y -= 11 * MM;
   });
   y -= 3 * MM;
-  for (const line of blurbLines) { p.centred(line, y, 'F1', 13, GREY); y -= 6.8 * MM; }
+  for (const line of blurbLines) { p.centred(line, y, 'F1', 11.5, GREY); y -= 6 * MM; }
   y -= 4 * MM;
   for (const line of taglines) {
     for (const wl of wrapText(line, 12.5, w - 12 * MM)) {

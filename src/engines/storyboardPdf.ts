@@ -10,9 +10,10 @@ import {
   assemblePdf, refAboutPage, refBackCoverPage, refCoverPage, refDedicationPage, refStoryPage, type JpegImage,
 } from './dreamJobPdf';
 import {
-  cleanParagraph, detectedPictureCropRects, panelCropRects, shortComplete,
+  cleanParagraph, detectedPictureCropRects, panelCropRects,
   type PanelRowStats, type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
+import { chapterContents } from '../data/storybookEngine';
 
 export async function storyboardPanels(
   storyboardImage: string, plan: StoryboardPlan,
@@ -163,6 +164,9 @@ export interface StoryboardPdfPage {
   paragraph: string;
   footer: string;
   taglines?: string[];
+  milestone?: string;
+  quote?: string;
+  stageLine?: string;
 }
 
 export function storyboardPdfPages(
@@ -178,26 +182,41 @@ export function storyboardPdfPages(
   return [
     {
       kind: 'cover', imageIndex: coverIdx, banner: cover.banner,
-      titleLines: meta.coverTitleLines, paragraph: cleanParagraph(cover.paragraph),
+      titleLines: meta.coverTitleLines, paragraph: cleanParagraph(`${cover.paragraph}. A story of dreams, hard work and never giving up.`),
       footer: cover.footer,
     },
     {
       kind: 'dedication' as const, imageIndex: coverIdx, banner: '',
       titleLines: ['A SPECIAL DEDICATION'], paragraph: '', footer: 'ekiddy.com',
     },
-    ...chapters.map((panel, n) => ({
-      kind: 'chapter' as const, imageIndex: panels.indexOf(panel), banner: panel.banner,
-      titleLines: [panel.title], paragraph: shortComplete(panel.paragraph, 42),
-      footer: `${title} - Story page ${n + 1} of ${plan.storyPages} - Book page ${n + 3} of ${totalPages} - ekiddy.com`,
-    })),
+    ...chapters.map((panel, n) => {
+      // Fuller contents (user 19:50 IST): 6-8 sentence paragraph
+      // + milestone + quote, deterministic per chapter stage.
+      const contents = chapterContents({
+        childName: meta.childName?.trim() || title,
+        role: title.replace(/^.*?\bthe\s+/i, '') || title,
+        baseParagraph: panel.paragraph,
+        age: panel.age, index: n, total: plan.storyPages,
+      });
+      return {
+        kind: 'chapter' as const, imageIndex: panels.indexOf(panel), banner: panel.banner,
+        titleLines: [panel.title], paragraph: contents.paragraph,
+        milestone: contents.milestone, quote: contents.quote, stageLine: contents.stageLine,
+        footer: `${title} - Story page ${n + 1} of ${plan.storyPages} - Book page ${n + 3} of ${totalPages} - ekiddy.com`,
+      };
+    }),
     {
       kind: 'about' as const, imageIndex: lastChapterIdx, banner: '',
       titleLines: ['ABOUT THE AUTHOR'], paragraph: '', footer: 'ekiddy.com',
     },
     {
       kind: 'back', imageIndex: backImageIdx, banner: '',
-      titleLines: meta.backHeadingLines, paragraph: cleanParagraph(meta.backBlurb),
-      footer: 'ekiddy.com', taglines: meta.backTaglines,
+      titleLines: meta.backHeadingLines,
+      paragraph: cleanParagraph(`${meta.backBlurb} From a small childhood dream to a grown-up promise kept, this is a story about studying with patience, practising with courage, and using every lesson to help others. Read it again whenever you need to remember that big dreams grow one brave day at a time.`),
+      footer: 'ekiddy.com',
+      taglines: [...meta.backTaglines,
+        'The journey: dream, study, practise, achieve, help, give back.',
+        '"Dream big, work hard, be kind, and never give up."'],
     },
   ];
 }
@@ -265,7 +284,7 @@ export async function buildStoryboardPdf(
     }
     const pageNumber = pageIdx + 1;
     return refStoryPage(names, i, images[i], page.titleLines[0], page.paragraph, pageNumber, {
-      footer: page.footer,
+      footer: page.footer, milestone: page.milestone, quote: page.quote, stageLine: page.stageLine,
     });
   });
   return assemblePdf(pages, images, names, title);

@@ -197,7 +197,11 @@ describe('HD photo + storyboard-only preview (17 Dec 2026)', () => {
     const pages = storyboardPdfPages(plan, 'Thor the Hero', panels, meta);
     expect(pages).toHaveLength(9); // story 5 + cover/dedication/about/back
     expect(pages.map((p) => p.kind)).toEqual(['cover', 'dedication', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter', 'about', 'back']);
-    expect(pages[2].paragraph).toBe('Paragraph 1 complete sentence.');
+    expect(pages[2].paragraph).toContain('Paragraph 1 complete sentence.');
+    expect(pages[2].paragraph.match(/[^.!?]+[.!?]+/g)!.length).toBeGreaterThanOrEqual(6);
+    expect(pages[2].milestone).toContain('Milestone'.slice(0, 0) + 'age');
+    expect(pages[2].quote!.length).toBeGreaterThan(10);
+    expect(pages[2].stageLine).toContain('Chapter 1 of 5');
     expect(pages[8].imageIndex).toBe(5); // last chapter picture, no back panel at 5
     // User reversed the preview choice (17 Dec 2026 11:16 IST):
     // NO story PDF preview — storyboard image only, then Create PDF.
@@ -385,6 +389,11 @@ describe('FB reference-video PDF design (user 17 Dec 2026 19:33 IST)', () => {
       expect(L.contentBottom).toBeLessThanOrEqual(L.pageH);
     }
     expect(REF_PICTURE_MM.w).toBe(178);
+    // Fuller contents: ~11 paragraph lines + milestone/quote.
+    const full = refStoryLayout(11, 5, true);
+    expect(full.pictureH).toBeGreaterThanOrEqual(115);
+    expect(full.contentBottom).toBeGreaterThanOrEqual(full.pageH * 0.9);
+    expect(full.contentBottom).toBeLessThanOrEqual(full.pageH);
   });
 
   it('story page: pill title only, paragraph, picture, page circle, no side cards', async () => {
@@ -394,20 +403,24 @@ describe('FB reference-video PDF design (user 17 Dec 2026 19:33 IST)', () => {
     const page = refStoryPage(['Im1'], 0, img, 'The Dream',
       'Ram loved learning how the body works. He dreamed of helping sick people one day.', 3, {
         footer: 'Ram the Doctor - Story page 1 of 5 - Book page 3 of 9 - ekiddy.com',
+        milestone: 'At age 8, Ram first held the big dream in the heart.',
+        quote: 'Every big journey begins with one small dream.',
+        stageLine: 'Chapter 1 of 5 - Age 8 - The Dream Begins',
       });
-    for (const text of ['THE DREAM', 'loved learning', 'ekiddy.com', '/Im1 Do']) {
+    for (const text of ['THE DREAM', 'loved learning', 'ekiddy.com', '/Im1 Do',
+      'Milestone:', 'big journey begins', 'AGE 8']) {
       expect(page).toContain(text);
     }
-    for (const gone of ['MILESTONE', 'REMEMBER', 'THE JOURNEY', 'AGE 8']) {
+    for (const gone of ['REMEMBER', 'THE JOURNEY']) {
       expect(page).not.toContain(gone);
     }
     const ded = refDedicationPage(['Im1'], 0, img, 'Ram');
     expect(ded).toContain('A SPECIAL DEDICATION');
     expect(ded).toContain('dedicated to Ram');
-    expect(ded).not.toContain('WHAT THIS BOOK TEACHES');
+    expect(ded).toContain('never give up');
     const about = refAboutPage(['Im1'], 0, img, 'Ram');
     expect(about).toContain('ABOUT THE AUTHOR');
-    expect(about).not.toContain('MADE WITH EKIDDY');
+    expect(about).toContain('hero of their own story');
     const back = refBackCoverPage(['Im1'], 0, img, ['READY?'], 'Blurb text here.', ['Be kind.']);
     expect(back).toContain('Blurb text here.');
     expect(back).toContain('ekiddy.com');
@@ -417,7 +430,7 @@ describe('FB reference-video PDF design (user 17 Dec 2026 19:33 IST)', () => {
     expect(cover).toContain('/Im1 Do');
   });
 
-  it('chapter pages carry no badge/milestone/quote clutter', async () => {
+  it('chapter pages carry fuller contents: long paragraph, milestone, quote, stage line', async () => {
     const { storyboardPdfPages } = await import('../src/engines/storyboardPdf');
     const plan = storyboardPlan(5);
     const panels: StoryboardPanel[] = [
@@ -434,10 +447,24 @@ describe('FB reference-video PDF design (user 17 Dec 2026 19:33 IST)', () => {
     expect(pages).toHaveLength(9);
     expect(pages.map((p) => p.kind)).toEqual(
       ['cover', 'dedication', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter', 'about', 'back']);
-    for (const c of pages.filter((p) => p.kind === 'chapter')) {
+    const chapterPages = pages.filter((p) => p.kind === 'chapter');
+    for (const c of chapterPages) {
       expect(c.footer).toContain('ekiddy.com');
-      expect((c as Record<string, unknown>).milestone).toBeUndefined();
-      expect((c as Record<string, unknown>).badge).toBeUndefined();
+      const sentences = c.paragraph.match(/[^.!?]+[.!?]+/g) || [];
+      expect(sentences.length).toBeGreaterThanOrEqual(6);
+      expect(sentences.length).toBeLessThanOrEqual(8);
+      expect(c.paragraph).not.toContain('..');
+      expect(c.milestone!.length).toBeGreaterThan(15);
+      expect(c.quote!.length).toBeGreaterThan(10);
+      expect(c.stageLine).toMatch(/Chapter \d+ of 5 - Age \d+/);
     }
+    // Varied per chapter, not repeated text.
+    expect(new Set(chapterPages.map((c) => c.milestone)).size).toBe(5);
+    expect(new Set(chapterPages.map((c) => c.quote)).size).toBe(5);
+    expect(new Set(chapterPages.map((c) => c.paragraph)).size).toBe(5);
+    // Cover tagline + fuller back cover.
+    expect(pages[0].paragraph).toContain('never giving up');
+    expect(pages[8].paragraph.match(/[^.!?]+[.!?]+/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(pages[8].taglines!.join(' ')).toContain('The journey:');
   });
 });

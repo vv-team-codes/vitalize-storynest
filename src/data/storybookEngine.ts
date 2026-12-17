@@ -18,7 +18,7 @@
 //   reused for Continue: an unfinished old book regenerates from
 //   the cover; a finished old book still opens/downloads.
 
-export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-17-storyboard-fbdesign-10';
+export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-17-storyboard-contents-11';
 
 /** Hard cap on QC remakes per picture (each remake is one more
  * paid image, so the cap is small and stated to the user). */
@@ -402,4 +402,162 @@ export function qcDecision(args: {
  * reference), chapters in story order, back cover last. */
 export function generationOrder(storyPages: number): ('cover' | number | 'back')[] {
   return ['cover', ...Array.from({ length: storyPages }, (_, i) => i), 'back'];
+}
+
+// ------------------------------------------------------------------
+// Fuller PDF contents (user 17 Dec 2026 19:50 IST: "contents
+// kamiya irukey" — contents are too little). Deterministic per
+// chapter from stage/age/role/scene data: a 6-8 sentence story
+// paragraph (scene, struggle, action, feeling, lesson), a
+// milestone line and an inspiring quote, varied by journey stage
+// so no two pages repeat the same text. No country anywhere.
+// ------------------------------------------------------------------
+
+export interface ChapterContents {
+  paragraph: string;
+  milestone: string;
+  quote: string;
+  stageLine: string;
+}
+
+interface StageContent {
+  label: string;
+  sentences: (child: string, age: number, role: string) => string[];
+  milestone: (child: string, age: number) => string;
+  quote: string;
+}
+
+const STAGE_CONTENTS: StageContent[] = [
+  {
+    label: 'The Dream Begins',
+    sentences: (c, a) => [
+      `At ${a} years old, ${c} had a dream that felt bigger than the whole sky.`,
+      'Every day the dream came back, while eating, while playing, and even while looking out of the window at school.',
+      'Some days it felt too far away, but the dream never left.',
+    ],
+    milestone: (c, a) => `At age ${a}, ${c} first held the big dream in the heart.`,
+    quote: 'Every big journey begins with one small dream.',
+  },
+  {
+    label: 'Studying Hard',
+    sentences: (c) => [
+      `So ${c} started learning, one page and one question at a time.`,
+      'Some lessons were hard and some answers came slowly, but giving up was never part of the plan.',
+      'Little by little, the hard things began to feel possible.',
+    ],
+    milestone: (c, a) => `At age ${a}, ${c} learned that hard work makes hard things easier.`,
+    quote: 'Study a little every day, and one day you will know a lot.',
+  },
+  {
+    label: 'A Proud Achievement',
+    sentences: (c) => [
+      `Then came a day ${c} would never forget, a small victory that felt like a big celebration.`,
+      'Friends clapped, teachers smiled, and the dream suddenly looked a little closer.',
+      'That proud feeling became fuel for the next step.',
+    ],
+    milestone: (c, a) => `At age ${a}, ${c} earned the first proud achievement.`,
+    quote: 'Small victories grow into big dreams.',
+  },
+  {
+    label: 'Training with Patience',
+    sentences: (c) => [
+      `Training was not easy, and some days ${c} felt tired and slow.`,
+      'But every practice made the hands steadier and the heart braver.',
+      'Mistakes became teachers, and patience became a superpower.',
+    ],
+    milestone: (c, a) => `At age ${a}, ${c} kept practising even on the hard days.`,
+    quote: 'Practice slowly, learn deeply, shine brightly.',
+  },
+  {
+    label: 'A New Beginning',
+    sentences: (c) => [
+      `A new door opened, and ${c} stepped through it with a nervous, hopeful heart.`,
+      'Everything looked bigger and newer than before, and that was exciting and scary at the same time.',
+      'Taking a deep breath, the next chapter began.',
+    ],
+    milestone: (c, a) => `At age ${a}, ${c} took the brave step into a new beginning.`,
+    quote: 'Be brave enough to begin, even when you feel nervous.',
+  },
+  {
+    label: 'Learning the Real Work',
+    sentences: (c, _a, r) => [
+      `Now the learning became real work, the true work of a ${r}.`,
+      `Long days taught ${c} skills that no book alone could teach.`,
+      'Watching, helping and trying again became the rhythm of every day.',
+    ],
+    milestone: (c, a) => `At age ${a}, ${c} learned the real work from the inside.`,
+    quote: 'Real learning happens when your hands and heart work together.',
+  },
+  {
+    label: 'The First Day',
+    sentences: (c, _a, r) => [
+      `The first real day as a ${r} finally arrived.`,
+      `${c} felt proud and a little shy at the same time, remembering the small dream from long ago.`,
+      'This was not the end of the journey, but a beautiful new start.',
+    ],
+    milestone: (c, a) => `At age ${a}, ${c} lived the first real day of the dream.`,
+    quote: 'The dream you water every day will one day bloom.',
+  },
+  {
+    label: 'Helping Everyone',
+    sentences: (c) => [
+      `Day after day, ${c} used every lesson to help people with a kind and serious heart.`,
+      'Some days were busy and some problems were tough, but helping always felt worth it.',
+      'The dream was no longer only about one person.',
+    ],
+    milestone: (c, a) => `At age ${a}, ${c} turned the dream into help for everyone.`,
+    quote: 'The best success is helping others succeed too.',
+  },
+  {
+    label: 'Giving Back',
+    sentences: (c) => [
+      `Now grown up, ${c} looked back at the long road with a warm, grateful smile.`,
+      'The child who once only dreamed had become someone others could look up to.',
+      'And the story was ready to inspire the next little dreamer.',
+    ],
+    milestone: (c, a) => `At age ${a}, ${c} became the dream and shared it with others.`,
+    quote: 'Dream big, work hard, be kind, and never give up.',
+  },
+];
+
+const splitSentences = (text: string): string[] =>
+  (text.replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]+["']?/g) || [])
+    .map((s) => s.trim()).filter(Boolean);
+
+/** Fuller chapter contents for the PDF story page. Base story
+ * sentences are kept whole (never cut mid-sentence); stage
+ * sentences fill the paragraph to 6-8 complete sentences. */
+export function chapterContents(args: {
+  childName: string;
+  role: string;
+  baseParagraph: string;
+  age?: number;
+  index: number;
+  total: number;
+}): ChapterContents {
+  const child = args.childName.trim() || 'the child';
+  const role = args.role.trim() || 'hero';
+  const age = args.age ?? 8;
+  const frac = args.total <= 1 ? 1 : args.index / (args.total - 1);
+  const stage = STAGE_CONTENTS[Math.min(STAGE_CONTENTS.length - 1,
+    Math.round(frac * (STAGE_CONTENTS.length - 1)))];
+  const sentences = splitSentences(args.baseParagraph);
+  const stageIdx = STAGE_CONTENTS.indexOf(stage);
+  // Fill to 7 sentences from this stage, then neighbouring
+  // stages (struggle -> action -> feeling -> lesson arc).
+  for (const off of [0, 1, -1, 2, -2]) {
+    const s = STAGE_CONTENTS[stageIdx + off];
+    if (!s) continue;
+    for (const extra of s.sentences(child, age, role)) {
+      if (sentences.length >= 7) break;
+      if (!sentences.some((x) => x.toLowerCase() === extra.toLowerCase())) sentences.push(extra);
+    }
+    if (sentences.length >= 7) break;
+  }
+  return {
+    paragraph: sentences.slice(0, 8).join(' ').replace(/\.{2,}/g, '.'),
+    milestone: stage.milestone(child, age),
+    quote: stage.quote,
+    stageLine: `Chapter ${args.index + 1} of ${args.total} - Age ${age} - ${stage.label}`,
+  };
 }
