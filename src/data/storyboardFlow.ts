@@ -12,7 +12,7 @@ export interface StoryboardPlan {
   rows: number;
   panels: number; // cols*rows, every cell filled
   hasBackPanel: boolean;
-  aspectRatio: '16:9' | '3:2' | '4:3' | '1:1' | '3:4';
+  aspectRatio: '16:9' | '3:2' | '4:3' | '1:1' | '3:4' | '2:3' | '1:2';
 }
 
 /** Grid for cover + N chapters (+ back panel when it fills a cell).
@@ -24,15 +24,23 @@ export function storyboardPlan(storyPages: number): StoryboardPlan {
     for (let rows = 2; rows <= 5; rows++) {
       const panels = cols * rows;
       if (panels < base || panels > base + 1) continue; // at most one back panel fills
-      const targetAspect = (cols / rows) * 0.85; // portrait-ish panels
-      const score = Math.abs(Math.log(targetAspect / 1.35)) + (panels - base) * 0.01;
+      // HD fix (17 Dec 2026): panels must be tall portrait. The PDF
+      // picture box is 184x219mm (ratio 0.84) and the picture zone
+      // is 58% of panel height, so panel ratio ~0.5 makes the crop
+      // ratio ~0.86 — the whole picture shows with no cover-zoom.
+      // The old landscape grid (4:3 for 5 pages) gave a 744x486
+      // crop zoomed to ~56 effective DPI in the PDF, which read
+      // as "photo not HD" even though the storyboard looked fine.
+      const targetAspect = (cols / rows) * 0.5;
+      const score = Math.abs(Math.log(targetAspect / 0.75)) + (panels - base) * 0.01;
       if (!best || score < best.score) best = { cols, rows, panels, score };
     }
   }
   if (!best) throw new Error(`No storyboard grid for ${storyPages} story pages`);
-  const target = (best.cols / best.rows) * 0.85;
+  const target = (best.cols / best.rows) * 0.487;
   const options: [StoryboardPlan['aspectRatio'], number][] = [
-    ['16:9', 16 / 9], ['3:2', 3 / 2], ['4:3', 4 / 3], ['1:1', 1], ['3:4', 3 / 4],
+    ['16:9', 16 / 9], ['3:2', 3 / 2], ['4:3', 4 / 3], ['1:1', 1],
+    ['3:4', 3 / 4], ['2:3', 2 / 3], ['1:2', 1 / 2],
   ];
   const aspectRatio = options.reduce((a, b) =>
     Math.abs(Math.log(b[1] / target)) < Math.abs(Math.log(a[1] / target)) ? b : a)[0];

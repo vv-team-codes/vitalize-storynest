@@ -215,6 +215,10 @@ async function handleSubmit(req, res, key) {
         aspect_ratio: ar,
         quality: STORYBOOK_QUALITY,
         output_format: 'jpeg',
+        // HD fix (17 Dec 2026): least JPEG compression the model
+        // offers (catalog: output_compression 0-100). Same token
+        // cost — compression is not billed, size/quality are.
+        output_compression: 100,
         input_references: allRefs.map(function (r) { return { type: 'image_url', image_url: { url: r } }; }),
       };
       attempts.push({ url: PROVIDER_URL, key: key, headers: orHeaders, payload: payload, usesReference: true });

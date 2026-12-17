@@ -125,3 +125,64 @@ describe('storyboard PDF: native text top, picture-only crop below (17 Dec 2026)
     expect(hero).not.toContain('${child} ${heroTitleLine(heroName)}');
   });
 });
+
+describe('HD photo + PDF preview (17 Dec 2026)', () => {
+  it('portrait grid aspect: crop ratio matches PDF picture box, no cover-zoom', () => {
+    expect(storyboardPlan(5).aspectRatio).toBe('3:4');
+    expect(storyboardPlan(10).aspectRatio).toBe('2:3');
+    expect(storyboardPlan(15).aspectRatio).toBe('1:2');
+    const ratio: Record<string, number> = { '3:4': 3 / 4, '2:3': 2 / 3, '1:2': 1 / 2, '1:1': 1, '4:3': 4 / 3, '3:2': 3 / 2, '16:9': 16 / 9 };
+    for (let n = 5; n <= 15; n++) {
+      const plan = storyboardPlan(n);
+      const gridH = 2400;
+      const gridW = Math.round(gridH * ratio[plan.aspectRatio]);
+      const kinds = Array.from({ length: plan.panels }, (_, i) => (i === 0 ? 'cover' : 'chapter') as const);
+      const rects = pictureCropRects(gridW, gridH, plan, [...kinds]);
+      const cropRatio = rects[1].w / rects[1].h;
+      // PDF story picture box is 184x219mm = 0.84; crop must sit
+      // close so imageCoverTop does not zoom (old 4:3 grid: 1.53).
+      expect(cropRatio).toBeGreaterThan(0.72);
+      expect(cropRatio).toBeLessThan(0.98);
+    }
+  });
+
+  it('HD embed is 2x, single q0.98 encode, model jpeg compression 100', async () => {
+    const { hdEmbedSize } = await import('../src/engines/storyboardPdf');
+    expect(hdEmbedSize(571, 663)).toEqual({ width: 1142, height: 1326 });
+    const pdf = readFileSync('src/engines/storyboardPdf.ts', 'utf8');
+    expect(pdf).toContain("toDataURL('image/jpeg', 0.98)");
+    expect(pdf).not.toContain('toJpeg(crop');
+    const api = readFileSync('api/generate-image-openrouter.js', 'utf8');
+    expect(api).toContain('output_compression: 100');
+  });
+
+  it('preview and PDF share one page composition', async () => {
+    const { storyboardPdfPages } = await import('../src/engines/storyboardPdf');
+    const plan = storyboardPlan(5);
+    const panels: StoryboardPanel[] = [
+      { kind: 'cover', banner: 'A SUPERHERO ADVENTURE', title: 'THOR THE HERO', paragraph: 'How a kind heart helped', scene: 'pose', outfit: 'suit', footer: 'A storybook starring Thor' },
+      ...Array.from({ length: 5 }, (_, i) => ({
+        kind: 'chapter' as const, banner: `CHAPTER ${i + 1}`, title: `Title ${i + 1}`,
+        paragraph: `Paragraph ${i + 1} complete sentence.`, scene: 's', outfit: 'suit', footer: 'f',
+      })),
+    ];
+    const meta = {
+      coverTitleLines: ['THOR', 'THE HERO'], backHeadingLines: ['READY?', 'THOR?'],
+      backBlurb: 'Blurb.', backTaglines: ['Be kind.'],
+    };
+    const pages = storyboardPdfPages(plan, 'Thor the Hero', panels, meta);
+    expect(pages).toHaveLength(7);
+    expect(pages.map((p) => p.kind)).toEqual(['cover', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter', 'back']);
+    expect(pages[1].paragraph).toBe('Paragraph 1 complete sentence.');
+    expect(pages[6].imageIndex).toBe(5); // last chapter picture, no back panel at 5
+    const preview = readFileSync('src/components/StoryboardPdfPreview.tsx', 'utf8');
+    expect(preview).toContain('storyboardPdfPages');
+    expect(preview).toContain('PDF preview');
+    expect(preview).toContain('Storyboard');
+    for (const f of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
+      const src = readFileSync(f, 'utf8');
+      expect(src).toContain('StoryboardPdfPreview');
+      expect(src).not.toContain('Storyboard preview — check every panel');
+    }
+  });
+});

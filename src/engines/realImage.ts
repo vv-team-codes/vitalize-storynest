@@ -25,7 +25,7 @@ export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-
 
 export interface RealImageRequest {
   prompt: string;
-  aspectRatio?: '16:9' | '4:3' | '3:2' | '1:1' | '9:16' | '3:4';
+  aspectRatio?: '16:9' | '4:3' | '3:2' | '1:1' | '9:16' | '3:4' | '2:3' | '1:2';
   /** Dream Job books: fail honestly instead of a text-only picture that loses the child's face. */
   requireReference?: boolean;
   seed?: number;

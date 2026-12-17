@@ -51,7 +51,8 @@ import {
   pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
-import { buildStoryboardPdf, storyboardPanels } from '../engines/storyboardPdf';
+import { buildStoryboardPdf, storyboardPanels, type StoryboardPdfMeta } from '../engines/storyboardPdf';
+import StoryboardPdfPreview from '../components/StoryboardPdfPreview';
 import { buildSuperheroProject } from '../engines/superheroProject';
 import {
   realImageErrorText,
@@ -484,17 +485,20 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     }
   };
 
+  // One meta for PDF + preview so they cannot diverge.
+  const storyboardMeta: StoryboardPdfMeta | null = hero ? {
+    coverTitleLines: (() => { const t = heroBookTitle(childName.trim(), heroName).toUpperCase().split(' '); return [t[0], t.slice(1).join(' ')]; })(),
+    backHeadingLines: [heroBackHeading(hero, gender), `${childName.trim().toUpperCase()}?`],
+    backBlurb: `When trouble came, ${childName.trim()} learned, practised and helped everyone. A real hero has a kind heart.`,
+    backTaglines: ['Be kind. Be brave.', 'Help everyone you can.'],
+  } : null;
+
   const downloadPdf = async () => {
     if (!hero || (!storyboardImage && !bookReady && !legacyReady)) return;
     setDownloading(true);
     try {
-      const blob = storyboardImage && storyboardPlanState && storyboardPanelsState
-        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, heroBookTitle(childName.trim(), heroName), storyboardPanelsState, {
-            coverTitleLines: (() => { const t = heroBookTitle(childName.trim(), heroName).toUpperCase().split(' '); return [t[0], t.slice(1).join(' ')]; })(),
-            backHeadingLines: [heroBackHeading(hero, gender), `${childName.trim().toUpperCase()}?`],
-            backBlurb: `When trouble came, ${childName.trim()} learned, practised and helped everyone. A real hero has a kind heart.`,
-            backTaglines: ['Be kind. Be brave.', 'Help everyone you can.'],
-          })
+      const blob = storyboardImage && storyboardPlanState && storyboardPanelsState && storyboardMeta
+        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, heroBookTitle(childName.trim(), heroName), storyboardPanelsState, storyboardMeta)
         : await buildSuperheroPdf(hero, childName.trim(), gender, resolvedPowerPath || powerPath, images as string[], storyPages, sanitizeCustomPowerIdea(customIdea), { coverImage, backCoverImage }, customStoryPages.length ? { chapters: customStoryPages, backBlurb: customBackBlurb || undefined } : undefined);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -730,9 +734,17 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             </span>
           </div>
         )}
-        {storyboardSheets.length > 0 && (
+        {storyboardImage && storyboardPlanState && storyboardPanelsState && storyboardMeta ? (
+          <StoryboardPdfPreview
+            storyboardImage={storyboardImage}
+            plan={storyboardPlanState}
+            title={heroBookTitle(childName.trim(), heroName)}
+            panels={storyboardPanelsState}
+            meta={storyboardMeta}
+          />
+        ) : storyboardSheets.length > 0 && (
           <div style={{ marginTop: '0.75rem' }}>
-            <strong>Storyboard preview — check every panel. Storyboard okay? Tap Create PDF above. Not okay? Regenerate storyboard.</strong>
+            <strong>Storyboard (saved sheet)</strong>
             <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.5rem' }}>
               {storyboardSheets.map((sheet, idx) => (
                 <img key={idx} src={sheet} alt={`Master storyboard sheet ${idx + 1}`} style={{ width: '100%', borderRadius: 12 }} />

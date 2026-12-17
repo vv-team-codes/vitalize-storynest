@@ -38,7 +38,8 @@ import {
   pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
-import { buildStoryboardPdf, storyboardPanels } from '../engines/storyboardPdf';
+import { buildStoryboardPdf, storyboardPanels, type StoryboardPdfMeta } from '../engines/storyboardPdf';
+import StoryboardPdfPreview from '../components/StoryboardPdfPreview';
 import { buildDreamJobProject } from '../engines/dreamJobProject';
 import {
   downscaleImage,
@@ -467,17 +468,20 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     }
   };
 
+  // One meta for PDF + preview so they cannot diverge.
+  const storyboardMeta: StoryboardPdfMeta = {
+    coverTitleLines: ['LITTLE DREAMER', `TO ${job.title.toUpperCase()}`],
+    backHeadingLines: ['READY TO DREAM WITH', `${childName.trim().toUpperCase()}?`],
+    backBlurb: `${childName.trim()} studied, practised and never gave up. Now ${childName.trim()} helps ${job.help} every day.`,
+    backTaglines: dreamSlogan(job).split('\n').map((l) => l.charAt(0) + l.slice(1).toLowerCase()),
+  };
+
   const downloadPdf = async () => {
     if (!storyboardImage && !bookReady && !legacyReady) return;
     setDownloading(true);
     try {
       const blob = storyboardImage && storyboardPlanState && storyboardPanelsState
-        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, dreamBookTitle(job), storyboardPanelsState, {
-            coverTitleLines: ['LITTLE DREAMER', `TO ${job.title.toUpperCase()}`],
-            backHeadingLines: ['READY TO DREAM WITH', `${childName.trim().toUpperCase()}?`],
-            backBlurb: `${childName.trim()} studied, practised and never gave up. Now ${childName.trim()} helps ${job.help} every day.`,
-            backTaglines: dreamSlogan(job).split('\n').map((l) => l.charAt(0) + l.slice(1).toLowerCase()),
-          })
+        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, dreamBookTitle(job), storyboardPanelsState, storyboardMeta)
         : await buildDreamJobPdf(job, childName.trim(), gender, images as string[], { coverImage, backCoverImage }, {
         storyPages: PAGES,
         pathId: resolvedPathId || pathChoice || undefined,
@@ -714,11 +718,14 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           )}
         </div>
 
-        {storyboardImage && (
-          <div>
-            <strong>Storyboard preview — check every panel. Storyboard okay? Tap Create PDF above. Not okay? Regenerate storyboard.</strong>
-            <img src={storyboardImage} alt="Storyboard preview" style={{ width: '100%', borderRadius: 12, marginTop: '0.5rem' }} />
-          </div>
+        {storyboardImage && storyboardPlanState && storyboardPanelsState && (
+          <StoryboardPdfPreview
+            storyboardImage={storyboardImage}
+            plan={storyboardPlanState}
+            title={dreamBookTitle(job)}
+            panels={storyboardPanelsState}
+            meta={storyboardMeta}
+          />
         )}
         {(making || doneCount > 0) && (
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }} aria-label="Storybook progress">
