@@ -137,10 +137,9 @@ describe('origin sentence, title, model order, credits', () => {
     }
   });
 
-  it('no AGE in reader/PDF banners', () => {
-    for (const f of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx',
-                     'src/engines/superheroPdf.ts', 'src/engines/dreamJobPdf.ts']) {
-      expect(readFileSync(f, 'utf8')).not.toMatch(/AGE \{|AGE \$\{|Age \$\{/);
+  it('AGE in storyboard banners (age-progression sample approved 17 Dec 2026)', () => {
+    for (const f of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
+      expect(readFileSync(f, 'utf8')).toContain('AGE ${ages[i]}');
     }
   });
 });

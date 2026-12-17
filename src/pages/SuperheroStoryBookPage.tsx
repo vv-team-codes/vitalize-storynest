@@ -49,7 +49,7 @@ import { SMALL_PHOTO_WARNING, faceCropDataUrl, isSmallPhotoSize, photoSize } fro
 import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
 import { buildSuperheroPdf } from '../engines/superheroPdf';
 import {
-  pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
+  chapterAges, expressionForChapter, pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
 import { buildStoryboardPdf, storyboardPictureCropUrls, storyboardPictureCropUrlsByKinds, type StoryboardPdfMeta } from '../engines/storyboardPdf';
@@ -424,29 +424,33 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       const plan = storyboardPlan(storyPages);
       const child = childName.trim();
       const title = heroBookTitle(child, heroName);
+      const ages = chapterAges(storyPages);
       const panels: StoryboardPanel[] = [
         {
-          kind: 'cover', banner: 'A SUPERHERO ADVENTURE',
+          kind: 'cover', banner: 'A SUPERHERO ADVENTURE', age: 30,
+          expression: 'warm confident smile, successful adult hero',
           title: title.toUpperCase(), // heroBookTitle dedupes: never "THOR THE THOR"
           paragraph: heroCoverSubtitle(hero, gender),
-          scene: `the child as ${heroName} in a heroic pose over the town at sunset, holding ${heroProp(hero, gender)}`,
+          scene: `the same person grown up as adult ${heroName} in a heroic pose over the town at sunset, holding ${heroProp(hero, gender)}`,
           outfit: `hero suit: ${heroCostume(hero, gender)}`,
           footer: `A storybook starring ${child}`,
         },
         ...effectiveChapters.map((c, i) => ({
-          kind: 'chapter' as const,
-          banner: `CHAPTER ${i + 1} - POWER ${c.power}% - ${c.suitStatus.toUpperCase()}`,
+          kind: 'chapter' as const, age: ages[i],
+          expression: expressionForChapter(i, storyPages),
+          banner: `CHAPTER ${i + 1} - AGE ${ages[i]} - POWER ${c.power}% - ${c.suitStatus.toUpperCase()}`,
           title: c.heading,
           paragraph: heroShortParagraph(c, child, heroName, gender),
           scene: c.scene,
-          outfit: c.outfit === 'suit' ? `hero suit: ${heroCostume(hero, gender)}` : 'normal everyday clothes exactly as in the photo, no suit yet',
+          outfit: c.outfit === 'suit' ? `hero suit: ${heroCostume(hero, gender)}` : 'age-appropriate everyday clothes, no suit yet',
           footer: `${title} - Story page ${i + 1} of ${storyPages} - Book page ${i + 2} of ${storyPages + 2}`,
         })),
         ...(plan.hasBackPanel ? [{
-          kind: 'back' as const, banner: 'THE END',
+          kind: 'back' as const, banner: 'THE END', age: 30,
+          expression: 'warm confident smile, giving back',
           title: `${heroBackHeading(hero, gender)} ${child}?`,
           paragraph: `When trouble came, ${child} learned, practised and helped everyone. A real hero has a kind heart.`,
-          scene: `the child as ${heroName} waving kindly to the rescued people at sunset`,
+          scene: `the same person grown up as adult ${heroName} waving kindly to the rescued people at sunset`,
           outfit: `hero suit: ${heroCostume(hero, gender)}`,
           footer: 'ekiddy.com',
         }] : []),

@@ -571,7 +571,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
   return [
     {
       heading: 'My Voice', age: 9, power: 10, suitStatus: 'No suit yet', outfit: 'normal', location: 'at home', placement: 'left',
-      scene: 'standing at home in everyday clothes, smiling at the camera, school bag nearby, bright morning',
+      scene: 'standing at home in everyday clothes, dreaming thoughtfully, school bag nearby, bright morning',
       paragraphs: (name, heroName) => [
         `My name is ${name}, and this is my story, in my own voice. I am not the strongest or the fastest, and there are many things I do not know yet. But I know one thing very well: when someone is in trouble, my heart cannot sit quietly.`,
         'I love asking questions. Why does the rain flood our road? How do machines work? What makes a hero a real hero? Grown-ups sometimes smile at my questions, but I keep them all safe in my notebook, because questions are where every big change begins.',
@@ -638,7 +638,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       paragraphs: (_name, _heroName, gender) => {
         const p = pron(gender);
         return [
-          'The rain came again, just like that first day, and the road flooded once more. But this time, when people looked around for help, they saw a small hero arriving through the rain in a shining suit. This time, help had come, and help was me.',
+          'The rain came again, just like that first day, and the road flooded once more. But this time, when people looked around for help, they saw a hero arriving through the rain in a shining suit. This time, help had come, and help was me.',
           'I remembered standing helpless at this same water at the very start, in my everyday clothes, with only a promise. Now my suit hummed with power, and my heart was calm. I called out so everyone could hear: do not be afraid, hold on tight, I am coming for each and every one of you.',
           `One by one, I began carrying people across the rushing water, children first, then the grandfather, then everyone else. ${p.subj === 'she' ? 'She' : 'He'} worked carefully, never rushing, never letting go. In my mind I kept saying, this is why I learned, this is why I never gave up.`,
         ];
@@ -711,7 +711,7 @@ export const heroChapters = (
         scene: 'wearing the complete hero suit, teaching a younger child to be brave on the playground climbing frame, kind encouraging expression',
         paragraphs: (name) => [
           'A younger child at school was afraid of the climbing frame, the way I once feared the flooded road. I stood beside the frame in my suit and said, one step at a time, I am right here. Step by step, the fear became a smile.',
-          'That day I learned that heroes do not only rescue. Heroes teach courage, so that one day there are helpers everywhere, not just one small hero in a suit.',
+          'That day I learned that heroes do not only rescue. Heroes teach courage, so that one day there are helpers everywhere, not just one hero in a suit.',
           `Walking home, I wrote it in my notebook: ${name}, share your courage. A hero who teaches is a hero whose help never ends.`,
         ],
       },
@@ -741,7 +741,7 @@ export const heroChapters = (
         scene: 'wearing the complete hero suit in the town square, neighbours thanking the hero with flowers, children cheering, golden afternoon light',
         paragraphs: (name, heroName) => [
           'The town held a small thank-you day in the square for all the everyday helps, with flowers, songs and too much cake. I stood in my suit feeling shy, because I remembered being the child who only had questions.',
-          `I told everyone the truth: ${heroName} did not begin with a suit. This story began with a problem, a promise, and people who believed a small child could help.`,
+          `I told everyone the truth: ${heroName} did not begin with a suit. This story began with a problem, a promise, and people who believed a young dreamer could help.`,
           `That night I wrote the happiest line in my notebook: ${name} helped, and the town helped ${name} back. That is what a hero story really is.`,
         ],
       },

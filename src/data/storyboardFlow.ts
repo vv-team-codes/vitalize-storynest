@@ -52,6 +52,12 @@ export function storyboardPlan(storyPages: number): StoryboardPlan {
 
 export interface StoryboardPanel {
   kind: 'cover' | 'chapter' | 'back';
+  /** Age of the person in this panel (age-progression style,
+   * approved sample 17 Dec 2026): chapters mature from the
+   * uploaded child's age to an adult ~30; cover/back adult. */
+  age?: number;
+  /** Scene-matched facial expression for this panel. */
+  expression?: string;
   banner: string;   // purple banner line (chapter/back) or kicker (cover)
   title: string;
   paragraph: string; // short, exact text to render ('' for cover subtitle use)
@@ -82,6 +88,38 @@ export const shortComplete = (text: string, maxWords = 34): string => {
 };
 const short = shortComplete;
 
+/** Chapter ages for N story pages: start at the uploaded
+ * child's apparent age (~8), mature gradually to adult 30 in
+ * the final chapter. 5 -> [8,12,18,24,30] (approved sample). */
+export function chapterAges(storyPages: number, startAge = 8, endAge = 30): number[] {
+  if (storyPages <= 1) return [endAge];
+  const ages = Array.from({ length: storyPages }, (_, i) =>
+    Math.round(startAge + (endAge - startAge) * Math.pow(i / (storyPages - 1), 1.2)));
+  ages[0] = startAge; ages[storyPages - 1] = endAge;
+  for (let i = 1; i < ages.length; i++) ages[i] = Math.max(ages[i], ages[i - 1] + 1);
+  ages[storyPages - 1] = endAge;
+  return ages;
+}
+
+/** Scene-matched expressions across the journey (user rule:
+ * NOT smiling in every panel even if the input photo smiles). */
+const STAGE_EXPRESSIONS = [
+  'thoughtful dreaming expression, slight wonder, not a big smile',
+  'focused serious expression while studying/learning',
+  'happy proud smile at an achievement',
+  'determined concentrating expression, mouth closed, while training/practising',
+  'nervous hopeful expression entering college/academy',
+  'tired but focused expression in professional training',
+  'proud small smile on the first day in the role',
+  'serious caring expression while working and helping people',
+  'warm confident smile, successful and giving back',
+];
+export function expressionForChapter(index: number, storyPages: number): string {
+  if (storyPages <= 1) return STAGE_EXPRESSIONS[STAGE_EXPRESSIONS.length - 1];
+  const at = Math.round((index / (storyPages - 1)) * (STAGE_EXPRESSIONS.length - 1));
+  return STAGE_EXPRESSIONS[Math.min(STAGE_EXPRESSIONS.length - 1, at)];
+}
+
 /** Exact prompt for the single storyboard image. Text IS rendered
  * in panels (reference format), so the API must not append its
  * no-text suffix for storyboard requests. */
@@ -90,12 +128,12 @@ const short = shortComplete;
 const PANEL_FRAMINGS = [
   'dramatic low-angle hero shot',
   'wide establishing shot showing the whole place',
-  'close-up on the child\'s face and hands doing the action',
-  'side-profile action shot, child moving left to right',
-  'over-the-shoulder shot looking at what the child sees',
+  'close-up on the person\'s face and hands doing the action',
+  'side-profile action shot, person moving left to right',
+  'over-the-shoulder shot looking at what the person sees',
   'high-angle shot looking down on the scene',
   'medium shot with the key prop large in the foreground',
-  'child small in a big landscape, lots of environment',
+  'person small in a big landscape, lots of environment',
 ];
 
 export function storyboardPrompt(args: {
@@ -115,21 +153,24 @@ export function storyboardPrompt(args: {
   const lines = panels.map((p, i) => {
     const pos = `Panel ${i + 1} (row ${Math.floor(i / plan.cols) + 1}, column ${(i % plan.cols) + 1})`;
     if (p.kind === 'cover') {
-      return `${pos} FRONT COVER: kicker "${p.banner}", big title "${p.title}", subtitle "${p.paragraph}". Illustration: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Purple footer strip text: "${p.footer}". Title in the sky, never over the face.`;
+      return `${pos} FRONT COVER: kicker "${p.banner}", big title "${p.title}", subtitle "${p.paragraph}". Photorealistic picture${p.age ? ` of the same person at age ${p.age}` : ''}${p.expression ? `, expression: ${p.expression}` : ''}: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Purple footer strip text: "${p.footer}". Title in the sky, never over the face.`;
     }
     if (p.kind === 'back') {
-      return `${pos} BACK COVER: purple banner "${p.banner}", title "${p.title}", paragraph "${short(p.paragraph)}". Illustration: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Footer: "${p.footer}".`;
+      return `${pos} BACK COVER: purple banner "${p.banner}", title "${p.title}", paragraph "${short(p.paragraph)}". Photorealistic picture${p.age ? ` of the same person at age ${p.age}` : ''}${p.expression ? `, expression: ${p.expression}` : ''}: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Footer: "${p.footer}".`;
     }
-    return `${pos}: purple banner "${p.banner}", title "${p.title}", paragraph "${short(p.paragraph)}". Illustration: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Footer: "${p.footer}".`;
+    return `${pos}: purple banner "${p.banner}", title "${p.title}", paragraph "${short(p.paragraph)}". Photorealistic picture${p.age ? ` of the same person at age ${p.age}` : ''}${p.expression ? `, expression: ${p.expression}` : ''}: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Footer: "${p.footer}".`;
   });
   return [
     `Create ONE storyboard image: an exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, panels in order left to right, top to bottom. No extra panels, no empty cells, no text outside the panels.`,
-    `FACE: the child in EVERY panel is the exact same ${gender} as reference image 1 (original photo) — same face, eyes, nose, mouth, skin tone, hairstyle and same age in every panel, recognisable at any angle, only slightly stylised. Reference image 2 is a face close-up of the same child. Never invent a different child.`,
-    `Each chapter panel has EXACT vertical layout fractions of panel height: purple banner + title in the top 18%, paragraph on cream from 18% to 33%, large colourful illustration ONLY from 34% to 92% (picture with its background, no text inside it), footer strip in the bottom 8%. Cover panel: kicker/title/subtitle in the top 26%, illustration only from 27% to 92%, footer strip bottom 8%. The PDF crops only the illustration zone, so never put text inside it and never let the illustration enter the text zones. Render every quoted text EXACTLY as written, spelled correctly, no other words anywhere.`,
-    `Outfit continuity: normal everyday clothes exactly as in the photo until the suit/uniform-ready panel, then the exact same suit/uniform in every later panel. Correct hands with five fingers. Only the people each scene mentions.`,
-    `SCENE VARIETY — every panel must look clearly DIFFERENT: a different place/background, different time of day or weather, different camera framing (given per panel), different pose and action in each panel. Each illustration must show the exact moment its paragraph describes, in the world of this story${world ? `: ${world}` : ''}. Never repeat the same background, the same sunset village/town scene, the same standing pose or the same composition in two panels, and never use a generic background that could belong to any other character — locations, props, colours and light must be specific to this hero/job and this chapter's content. The child's face, hair and age stay exactly the same while everything around the child changes.`,
+    `FACE + AGE PROGRESSION: the person in EVERY panel is the exact same ${gender} as reference image 1 (original photo), gradually maturing in age panel by panel exactly as each panel's age says — same face, same identity, facial features, eyes, nose, mouth, skin tone and hairline at every age, recognisable at any angle. Only the age matures; the person never changes. The adult in the cover/final panels must clearly look like that same child grown up. Reference image 2 is a face close-up of the same child. Never invent a different child, never repeat the same image.`,
+    `STYLE: photorealistic photographs in every panel — real skin, real light, real places. Never cartoon, never illustration, never animated style.`,
+    `EXPRESSION RULE: do NOT make the person smile in every panel, even if the reference photo is smiling. Each panel's expression is given per panel and must match its scene (dreaming thoughtful, studying serious, training determined, working caring; smiles only where the panel says). Different pose, camera angle and background in every panel — not all front-facing portraits.`,
+    `NO COUNTRY: never mention or show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign anywhere in the images or panel text. Generic school, home, college and workplace settings only.`,
+    `Each chapter panel has EXACT vertical layout fractions of panel height: purple banner + title in the top 18%, paragraph on cream from 18% to 33%, large photorealistic picture ONLY from 34% to 92% (picture with its background, no text inside it), footer strip in the bottom 8%. Cover panel: kicker/title/subtitle in the top 26%, photorealistic picture only from 27% to 92%, footer strip bottom 8%. The PDF crops only the picture zone, so never put text inside it and never let the picture enter the text zones. Render every quoted text EXACTLY as written, spelled correctly, no other words anywhere.`,
+    `Outfit continuity: age-appropriate everyday/school/training clothes (changing naturally as the person grows) until the suit/uniform-ready panel in the later chapters, then the exact same suit/uniform in every later panel and on the cover. Correct hands with five fingers. Only the people each scene mentions.`,
+    `SCENE VARIETY — every panel must look clearly DIFFERENT: a different place/background, different time of day or weather, different camera framing (given per panel), different pose and action in each panel. Each picture must show the exact moment its paragraph describes, at that panel's age, in the world of this story${world ? `: ${world}` : ''}. Never repeat the same background, the same sunset village/town scene, the same standing pose or the same composition in two panels, and never use a generic background that could belong to any other character — locations, props, colours and light must be specific to this hero/job and this chapter's content. The person's identity and facial features stay exactly the same while age, place, pose and expression change panel by panel.`,
     ...lines,
-    `The hero of the book is ${childName}. Same face, same hair, same age in all ${plan.panels} panels.`,
+    `The hero of the book is ${childName}. Same person in all ${plan.panels} panels, maturing from child to adult exactly as each panel's age says.`,
   ].join('\n');
 }
 

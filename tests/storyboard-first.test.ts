@@ -299,7 +299,7 @@ describe('scene variety prompt (user, 17 Dec 2026 11:16 IST)', () => {
     expect(prompt).toContain('Never repeat the same background');
     expect(prompt).toContain("Thor's own world");
     expect(prompt).toContain('exact moment its paragraph describes');
-    expect(prompt).toContain('face, hair and age stay exactly the same');
+    expect(prompt).toContain('identity and facial features stay exactly the same');
     // distinct framing instruction per panel
     const framings = [...prompt.matchAll(/Framing: ([^.]+)\./g)].map((m) => m[1]);
     expect(framings).toHaveLength(6);
@@ -308,6 +308,64 @@ describe('scene variety prompt (user, 17 Dec 2026 11:16 IST)', () => {
     const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
     const dream = readFileSync('src/pages/DreamJobStoryBookPage.tsx', 'utf8');
     expect(hero).toContain('world: `${heroName}');
-    expect(dream).toContain('world: `${job.title}');
+    expect(dream).toContain('world: `${genTitle}');
+  });
+});
+
+describe('age-progression photorealistic style (approved sample 17 Dec 2026)', () => {
+  it('chapter ages mature child -> adult 30, monotonic for N=5..15', async () => {
+    const { chapterAges, expressionForChapter } = await import('../src/data/storyboardFlow');
+    expect(chapterAges(5)).toEqual([8, 12, 18, 24, 30]);
+    for (let n = 5; n <= 15; n++) {
+      const ages = chapterAges(n);
+      expect(ages).toHaveLength(n);
+      expect(ages[0]).toBe(8);
+      expect(ages[n - 1]).toBe(30);
+      for (let i = 1; i < n; i++) expect(ages[i]).toBeGreaterThan(ages[i - 1]);
+      expect(expressionForChapter(0, n)).toContain('not a big smile');
+      expect(expressionForChapter(n - 1, n)).toContain('warm confident smile');
+    }
+  });
+
+  it('prompt: photorealistic, age per panel, expression rule, no country, no same-age', async () => {
+    const { chapterAges, expressionForChapter } = await import('../src/data/storyboardFlow');
+    const plan = storyboardPlan(5);
+    const ages = chapterAges(5);
+    const panels: StoryboardPanel[] = [
+      { kind: 'cover', age: 30, expression: 'warm confident smile', banner: 'A DREAM JOB ADVENTURE', title: 'RAM THE DOCTOR', paragraph: 'sub', scene: 'adult doctor', outfit: 'white coat', footer: 'starring Ram' },
+      ...ages.map((age, i) => ({
+        kind: 'chapter' as const, age, expression: expressionForChapter(i, 5),
+        banner: `CHAPTER ${i + 1} - AGE ${age}`, title: `T${i + 1}`,
+        paragraph: `Paragraph ${i + 1}.`, scene: `scene ${i + 1}`,
+        outfit: i < 3 ? 'age-appropriate everyday clothes' : 'white coat',
+        footer: `page ${i + 1}`,
+      })),
+    ];
+    const prompt = storyboardPrompt({ plan, childName: 'Ram', gender: 'boy', panels });
+    expect(prompt).toContain('photorealistic');
+    expect(prompt).toContain('Never cartoon');
+    expect(prompt).not.toMatch(/cartoon style|animated body/i);
+    expect(prompt).toContain('gradually maturing in age');
+    expect(prompt).not.toContain('same age in every panel');
+    expect(prompt).toContain('do NOT make the person smile in every panel');
+    expect(prompt).toContain('NO COUNTRY');
+    for (const age of ages) expect(prompt).toContain(`at age ${age}`);
+    expect(prompt).toContain('at age 30');
+  });
+
+  it('occupation generation text has no country wording', async () => {
+    const { DREAM_JOBS, dreamJobGenerationTitle, genericGenerationText, dreamChapters } =
+      await import('../src/data/dreamJobs');
+    for (const job of DREAM_JOBS) {
+      const text = genericGenerationText(
+        `${dreamJobGenerationTitle(job)} ${job.spark} ${job.study} ${job.exam} ${job.training} ${job.outfit} ${job.place} ${job.help}`);
+      expect(text).not.toMatch(/Indian|Tamil Nadu|\bUPSC\b|\bNEET\b|\bIPS\b|\bIAS\b|Mussoorie/i);
+      for (const c of dreamChapters(job, 'study-hard', 10)) {
+        expect(genericGenerationText(c.paragraph('Ram', 'boy')))
+          .not.toMatch(/Indian|Tamil Nadu|UPSC|NEET|IPS Officer|IAS Officer/i);
+        expect(genericGenerationText(c.scene('boy')))
+          .not.toMatch(/Indian|flag/i);
+      }
+    }
   });
 });

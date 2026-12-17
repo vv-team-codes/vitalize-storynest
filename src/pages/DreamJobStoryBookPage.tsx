@@ -17,6 +17,8 @@ import {
   dreamFormErrors,
   dreamPathOptions,
   dreamSlogan,
+  dreamJobGenerationTitle,
+  genericGenerationText,
   pickRandomDreamPath,
   resolveDreamPath,
   sanitizeCustomJobPathIdea,
@@ -35,7 +37,7 @@ import {
 import { faceCropDataUrl } from '../engines/faceCrop';
 import { buildDreamJobPdf } from '../engines/dreamJobPdf';
 import {
-  pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
+  chapterAges, expressionForChapter, pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
 import { buildStoryboardPdf, storyboardPictureCropUrls, type StoryboardPdfMeta } from '../engines/storyboardPdf';
@@ -378,7 +380,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       seeds: effectiveChapters.map((c) => ({
         title: c.heading,
         paragraph: c.paragraph(childName.trim() || 'the child', gender),
-        scene: c.scene(gender) || c.heading,
+        scene: genericGenerationText(c.scene(gender) || c.heading),
         location: job.place,
         outfitState: c.outfitState,
         outfitPhase: c.outfit === 'uniform' ? 'earned' as const : 'normal' as const,
@@ -401,34 +403,39 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       const plan = storyboardPlan(PAGES);
       const child = childName.trim();
       const title = dreamBookTitle(job);
+      const ages = chapterAges(PAGES);
+      const genTitle = dreamJobGenerationTitle(job);
       const panels: StoryboardPanel[] = [
         {
-          kind: 'cover', banner: 'A DREAM JOB ADVENTURE',
+          kind: 'cover', banner: 'A DREAM JOB ADVENTURE', age: 30,
+          expression: 'warm confident smile, successful adult',
           title: `${child} - ${title}`.toUpperCase(),
           paragraph: dreamBookSubtitle(job),
-          scene: `the child proudly wearing the ${job.title} outfit at ${job.place}, smiling at the camera`,
-          outfit: job.outfit,
+          scene: `the same person grown up, proudly wearing the ${genTitle} outfit at ${genericGenerationText(job.place)}`,
+          outfit: genericGenerationText(job.outfit),
           footer: `A storybook starring ${child}`,
         },
         ...effectiveChapters.map((c, i) => ({
-          kind: 'chapter' as const,
-          banner: `CHAPTER ${i + 1} - ${c.stage.toUpperCase()}`,
+          kind: 'chapter' as const, age: ages[i],
+          expression: expressionForChapter(i, PAGES),
+          banner: `CHAPTER ${i + 1} - AGE ${ages[i]} - ${c.stage.toUpperCase()}`,
           title: c.heading,
-          paragraph: c.paragraph(child, gender),
-          scene: c.scene(gender) || c.heading,
-          outfit: c.outfit === 'uniform' ? job.outfit : 'normal everyday clothes exactly as in the photo, no job uniform yet',
+          paragraph: genericGenerationText(c.paragraph(child, gender)),
+          scene: genericGenerationText(c.scene(gender) || c.heading),
+          outfit: c.outfit === 'uniform' ? genericGenerationText(job.outfit) : 'age-appropriate everyday/school clothes, no job uniform yet',
           footer: `${title} - Story page ${i + 1} of ${PAGES} - Book page ${i + 2} of ${PAGES + 2}`,
         })),
         ...(plan.hasBackPanel ? [{
-          kind: 'back' as const, banner: 'THE END',
+          kind: 'back' as const, banner: 'THE END', age: 30,
+          expression: 'warm confident smile, giving back',
           title: dreamSlogan(job),
           paragraph: `${child} studied, practised and never gave up. Now ${child} helps ${job.help} every day.`,
-          scene: `the child as a ${job.title} helping ${job.help} at ${job.place}, everyone smiling`,
-          outfit: job.outfit,
+          scene: `the same person grown up as a ${genTitle} helping ${genericGenerationText(job.help)} at ${genericGenerationText(job.place)}`,
+          outfit: genericGenerationText(job.outfit),
           footer: 'ekiddy.com',
         }] : []),
       ];
-      const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: `${job.title} — workplace: ${job.place}, helps ${job.help}, outfit: ${job.outfit}; real ${job.title} workplaces, tools and people, not a generic village` });
+      const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: `${genTitle} — workplace: ${genericGenerationText(job.place)}, helps ${genericGenerationText(job.help)}, outfit: ${genericGenerationText(job.outfit)}; real ${genTitle} workplaces, tools and people, not a generic village` });
       const faceCrop = await faceCropDataUrl(photo);
       const submitted = await submitRealImage({
         prompt, aspectRatio: plan.aspectRatio, referenceImage: photo,

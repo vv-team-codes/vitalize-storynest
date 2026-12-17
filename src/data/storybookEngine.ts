@@ -18,7 +18,7 @@
 //   reused for Continue: an unfinished old book regenerates from
 //   the cover; a finished old book still opens/downloads.
 
-export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-17-storyboard-refformat-7';
+export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-17-storyboard-ageprogression-8';
 
 /** Hard cap on QC remakes per picture (each remake is one more
  * paid image, so the cap is small and stated to the user). */

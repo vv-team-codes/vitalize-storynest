@@ -106,6 +106,54 @@ export const DREAM_JOBS: DreamJob[] = [
   job('Social Worker', H, 'seeing someone help a poor family without expecting anything', 'languages, civics and kindness', 'the social work entrance examination', 'social work college and field training', 'simple, kind clothes holding a folder of case files', 'in a community centre helping families', 'people in need, every single day', 'HELPING'),
 ];
 
+
+/** Generation-facing job title (user, 17 Dec 2026: no country
+ * mention in generation/story). UI option names stay as-is;
+ * only text fed to the image model / story panels is generic. */
+export function dreamJobGenerationTitle(job: DreamJob): string {
+  const map: Record<string, string> = {
+    'police-ips-officer': 'Police Officer',
+    'ias-officer': 'Civil Service Officer',
+    'armed-forces-officer': 'Armed Forces Officer',
+  };
+  return map[job.id] || job.title;
+}
+
+/** Strip country-specific wording from any text fed to
+ * generation or printed in story panels (no country, flag,
+ * city or country-specific exam/institution/uniform). */
+export function genericGenerationText(text: string): string {
+  return text
+    .replace(/Police IPS Officer/g, 'Police Officer')
+    .replace(/\bIPS police uniform\b/g, 'police uniform')
+    .replace(/\bIAS Officer\b/g, 'Civil Service Officer')
+    .replace(/in a small town in Tamil Nadu,?\s*/gi, 'in a small town, ')
+    .replace(/the Lal Bahadur Shastri National Academy of Administration in Mussoorie/g, 'the civil service training academy')
+    .replace(/the National Defence Academy and then the Indian Military Academy/g, 'the defence academy and then the military academy')
+    .replace(/the National Defence Academy and the Indian Military Academy/g, 'the defence academy and the military academy')
+    .replace(/the Indian Naval Academy/g, 'the naval academy')
+    .replace(/\bUPSC examination\b/g, 'civil service examination')
+    .replace(/\bNEET medical entrance examination\b/g, 'medical entrance examination')
+    .replace(/\bNDA entrance examination\b/g, 'defence academy entrance examination')
+    .replace(/on Independence Day/g, 'at a parade')
+    .replace(/with the Indian flag (beside them|flying high)/g, 'with colleagues nearby')
+    .replace(/, Indian flag behind/g, '')
+    .replace(/\ban Indian school\b/g, 'a school')
+    .replace(/\ban Indian young\b/g, 'a young')
+    .replace(/\ba proud Indian\b/g, 'a proud')
+    .replace(/\ba kind Indian\b/g, 'a kind')
+    .replace(/\ban Indian\b/g, 'a')
+    .replace(/\bIndian\b/g, '')
+    .replace(/the people of their district/g, 'the people of their community')
+    .replace(/across the district/g, 'across the community')
+    .replace(/the nation and its (people|coastline|skies)/g, 'the community and its people')
+    .replace(/\bDistrict Collector\b/g, 'district officer')
+    .replace(/with a (dance )?guru/g, 'with a teacher')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([,.])/g, '$1')
+    .trim();
+}
+
 export const FEATURED_JOB_IDS = ['police-ips-officer', 'ias-officer', 'armed-forces-officer', 'doctor', 'lawyer'];
 
 export interface DreamStage {
@@ -253,11 +301,11 @@ export function dreamBackCoverPrompt(job: DreamJob, gender: DreamGender): string
 export const DREAM_BOOK_IMAGE_SLOTS = { cover: 8, back: 9 };
 
 export function dreamBookTitle(job: DreamJob): string {
-  return `Little Dreamer to ${job.title}`;
+  return `Little Dreamer to ${dreamJobGenerationTitle(job)}`;
 }
 
 export function dreamBookSubtitle(job: DreamJob): string {
-  return `From Grade 3 to ${job.title} — a dream storybook`;
+  return `From childhood to ${dreamJobGenerationTitle(job)} — a dream storybook`;
 }
 
 export function dreamSlogan(job: DreamJob): string {
