@@ -52,10 +52,27 @@ export interface StoryboardPanel {
   footer: string;
 }
 
-const short = (text: string, maxWords = 38): string => {
-  const words = text.replace(/\s+/g, ' ').trim().split(' ');
-  return words.length <= maxWords ? words.join(' ') : `${words.slice(0, maxWords).join(' ').replace(/[,;:]$/, '')}.`;
+/** Clean paragraph: single spaces, no double period, ends once. */
+export const cleanParagraph = (text: string): string =>
+  text.replace(/\s+/g, ' ').trim().replace(/\.{2,}/g, '.').replace(/([.!?])\1+/g, '$1');
+
+/** Shorten to COMPLETE sentences only (proof fault 17 Dec 2026:
+ * word-count cutting left "…and my heart." / "…and I had.").
+ * Keeps whole sentences while they fit; a first sentence longer
+ * than the budget is kept whole rather than cut mid-sentence. */
+export const shortComplete = (text: string, maxWords = 34): string => {
+  const clean = cleanParagraph(text);
+  const sentences = clean.match(/[^.!?]+[.!?]+["']?/g)?.map((x) => x.trim()) || [clean];
+  const kept: string[] = [];
+  let words = 0;
+  for (const sentence of sentences) {
+    const n = sentence.split(/\s+/).length;
+    if (kept.length && words + n > maxWords) break;
+    kept.push(sentence); words += n;
+  }
+  return cleanParagraph(kept.join(' '));
 };
+const short = shortComplete;
 
 /** Exact prompt for the single storyboard image. Text IS rendered
  * in panels (reference format), so the API must not append its
@@ -83,7 +100,7 @@ export function storyboardPrompt(args: {
   return [
     `Create ONE storyboard image: an exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, panels in order left to right, top to bottom. No extra panels, no empty cells, no text outside the panels.`,
     `FACE: the child in EVERY panel is the exact same ${gender} as reference image 1 (original photo) — same face, eyes, nose, mouth, skin tone, hairstyle and same age in every panel, recognisable at any angle, only slightly stylised. Reference image 2 is a face close-up of the same child. Never invent a different child.`,
-    `Each chapter panel: purple rounded banner at top with the banner text in yellow, chapter title in white inside the banner, short paragraph in dark text on cream below the banner, then a large colourful illustration filling the rest of the panel, small footer text at the very bottom. Render every quoted text EXACTLY as written, spelled correctly, no other words anywhere.`,
+    `Each chapter panel has EXACT vertical layout fractions of panel height: purple banner + title in the top 18%, paragraph on cream from 18% to 33%, large colourful illustration ONLY from 34% to 92% (picture with its background, no text inside it), footer strip in the bottom 8%. Cover panel: kicker/title/subtitle in the top 26%, illustration only from 27% to 92%, footer strip bottom 8%. The PDF crops only the illustration zone, so never put text inside it and never let the illustration enter the text zones. Render every quoted text EXACTLY as written, spelled correctly, no other words anywhere.`,
     `Outfit continuity: normal everyday clothes exactly as in the photo until the suit/uniform-ready panel, then the exact same suit/uniform in every later panel. Correct hands with five fingers. Only the people each scene mentions.`,
     ...lines,
     `The hero of the book is ${childName}. Same face, same hair, same age in all ${plan.panels} panels.`,
@@ -105,6 +122,32 @@ export function panelCropRects(
     h: Math.round(cellH - trimY * 2),
   }));
 }
+
+/** Picture-only crop fractions inside a panel (user, 17 Dec 2026:
+ * PDF text is native rendered text on top; only the picture with
+ * its background is cropped from the storyboard, below the text).
+ * Must match the layout fractions ordered in storyboardPrompt. */
+export const PICTURE_FRACTIONS = {
+  cover: { top: 0.27, bottom: 0.92 },
+  chapter: { top: 0.34, bottom: 0.92 },
+  back: { top: 0.34, bottom: 0.92 },
+} as const;
+
+/** Pure geometry: illustration-only rect per panel, reading order.
+ * Excludes banner, title, paragraph and footer zones. */
+export function pictureCropRects(
+  width: number, height: number, plan: StoryboardPlan, kinds: StoryboardPanel['kind'][],
+): { x: number; y: number; w: number; h: number }[] {
+  const cells = panelCropRects(width, height, plan.cols, plan.rows, kinds.length);
+  return cells.map((cell, i) => {
+    const f = PICTURE_FRACTIONS[kinds[i]];
+    const y = Math.round(cell.y + cell.h * f.top);
+    return { x: cell.x, y, w: cell.w, h: Math.round(cell.y + cell.h * f.bottom) - y };
+  });
+}
+
+/** PDF page count: cover + N story + back cover, always. */
+export const storyboardPdfPageCount = (storyPages: number): number => storyPages + 2;
 
 export const storyboardButtonLabel = (making: boolean, hasStoryboard: boolean): string =>
   making

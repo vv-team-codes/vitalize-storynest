@@ -147,6 +147,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   // Storyboard-first (17 Dec 2026): one grid image first, PDF after.
   const [storyboardImage, setStoryboardImage] = useState<string | null>(null);
   const [storyboardPlanState, setStoryboardPlanState] = useState<StoryboardPlan | null>(null);
+  const [storyboardPanelsState, setStoryboardPanelsState] = useState<StoryboardPanel[] | null>(null);
   const [customStoryPages, setCustomStoryPages] = useState<{ heading: string; text: string }[]>([]);
   const [customBackBlurb, setCustomBackBlurb] = useState('');
   const [qcNote, setQcNote] = useState('');
@@ -404,7 +405,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       const panels: StoryboardPanel[] = [
         {
           kind: 'cover', banner: 'A SUPERHERO ADVENTURE',
-          title: `${child} ${heroTitleLine(heroName)}`.toUpperCase(),
+          title: title.toUpperCase(), // heroBookTitle dedupes: never "THOR THE THOR"
           paragraph: heroCoverSubtitle(hero, gender),
           scene: `the child as ${heroName} in a heroic pose over the town at sunset, holding ${heroProp(hero, gender)}`,
           outfit: `hero suit: ${heroCostume(hero, gender)}`,
@@ -417,7 +418,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           paragraph: heroShortParagraph(c, child, heroName, gender),
           scene: c.scene,
           outfit: c.outfit === 'suit' ? `hero suit: ${heroCostume(hero, gender)}` : 'normal everyday clothes exactly as in the photo, no suit yet',
-          footer: `${title} - Story page ${i + 1} of ${storyPages} - Book page ${i + 2} of ${plan.panels}`,
+          footer: `${title} - Story page ${i + 1} of ${storyPages} - Book page ${i + 2} of ${storyPages + 2}`,
         })),
         ...(plan.hasBackPanel ? [{
           kind: 'back' as const, banner: 'THE END',
@@ -449,6 +450,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       if (result.modelUsed) setModelUsed(result.modelUsed);
       setStoryboardImage(result.image);
       setStoryboardPlanState(plan);
+      setStoryboardPanelsState(panels);
       setStoryboardSheets([result.image]);
       // Slice panels for the reader preview + My Creations save.
       try {
@@ -486,8 +488,13 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     if (!hero || (!storyboardImage && !bookReady && !legacyReady)) return;
     setDownloading(true);
     try {
-      const blob = storyboardImage && storyboardPlanState
-        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, heroBookTitle(childName.trim(), heroName))
+      const blob = storyboardImage && storyboardPlanState && storyboardPanelsState
+        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, heroBookTitle(childName.trim(), heroName), storyboardPanelsState, {
+            coverTitleLines: (() => { const t = heroBookTitle(childName.trim(), heroName).toUpperCase().split(' '); return [t[0], t.slice(1).join(' ')]; })(),
+            backHeadingLines: [heroBackHeading(hero, gender), `${childName.trim().toUpperCase()}?`],
+            backBlurb: `When trouble came, ${childName.trim()} learned, practised and helped everyone. A real hero has a kind heart.`,
+            backTaglines: ['Be kind. Be brave.', 'Help everyone you can.'],
+          })
         : await buildSuperheroPdf(hero, childName.trim(), gender, resolvedPowerPath || powerPath, images as string[], storyPages, sanitizeCustomPowerIdea(customIdea), { coverImage, backCoverImage }, customStoryPages.length ? { chapters: customStoryPages, backBlurb: customBackBlurb || undefined } : undefined);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

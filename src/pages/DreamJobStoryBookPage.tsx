@@ -123,6 +123,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const [qcNote, setQcNote] = useState('');
   const [storyboardImage, setStoryboardImage] = useState<string | null>(null);
   const [storyboardPlanState, setStoryboardPlanState] = useState<StoryboardPlan | null>(null);
+  const [storyboardPanelsState, setStoryboardPanelsState] = useState<StoryboardPanel[] | null>(null);
   const [error, setError] = useState('');
   const [page, setPage] = useState(0); // 0 front cover, 1-10 story, 11 back cover
   const [downloading, setDownloading] = useState(false);
@@ -416,7 +417,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           paragraph: c.paragraph(child, gender),
           scene: c.scene(gender) || c.heading,
           outfit: c.outfit === 'uniform' ? job.outfit : 'normal everyday clothes exactly as in the photo, no job uniform yet',
-          footer: `${title} - Story page ${i + 1} of ${PAGES} - Book page ${i + 2} of ${plan.panels}`,
+          footer: `${title} - Story page ${i + 1} of ${PAGES} - Book page ${i + 2} of ${PAGES + 2}`,
         })),
         ...(plan.hasBackPanel ? [{
           kind: 'back' as const, banner: 'THE END',
@@ -444,6 +445,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       if (result.modelUsed) setModelUsed(result.modelUsed);
       setStoryboardImage(result.image);
       setStoryboardPlanState(plan);
+      setStoryboardPanelsState(panels);
       try {
         const sliced = await storyboardPanels(result.image, plan);
         setCoverImage(sliced[0] || null);
@@ -469,8 +471,13 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     if (!storyboardImage && !bookReady && !legacyReady) return;
     setDownloading(true);
     try {
-      const blob = storyboardImage && storyboardPlanState
-        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, dreamBookTitle(job))
+      const blob = storyboardImage && storyboardPlanState && storyboardPanelsState
+        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, dreamBookTitle(job), storyboardPanelsState, {
+            coverTitleLines: ['LITTLE DREAMER', `TO ${job.title.toUpperCase()}`],
+            backHeadingLines: ['READY TO DREAM WITH', `${childName.trim().toUpperCase()}?`],
+            backBlurb: `${childName.trim()} studied, practised and never gave up. Now ${childName.trim()} helps ${job.help} every day.`,
+            backTaglines: dreamSlogan(job).split('\n').map((l) => l.charAt(0) + l.slice(1).toLowerCase()),
+          })
         : await buildDreamJobPdf(job, childName.trim(), gender, images as string[], { coverImage, backCoverImage }, {
         storyPages: PAGES,
         pathId: resolvedPathId || pathChoice || undefined,

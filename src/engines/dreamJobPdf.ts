@@ -39,14 +39,13 @@ export interface JpegImage {
   height: number;
 }
 
-export async function toJpeg(dataUrl: string): Promise<JpegImage> {
+export async function toJpeg(dataUrl: string, maxSide = 1100, quality = 0.88): Promise<JpegImage> {
   const img = new Image();
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
     img.onerror = () => reject(new Error('image load failed'));
     img.src = dataUrl;
   });
-  const maxSide = 1100;
   const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
   const w = Math.max(1, Math.round(img.width * scale));
   const h = Math.max(1, Math.round(img.height * scale));
@@ -58,7 +57,7 @@ export async function toJpeg(dataUrl: string): Promise<JpegImage> {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
-  const jpegUrl = canvas.toDataURL('image/jpeg', 0.88);
+  const jpegUrl = canvas.toDataURL('image/jpeg', quality);
   const b64 = jpegUrl.split(',')[1];
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);

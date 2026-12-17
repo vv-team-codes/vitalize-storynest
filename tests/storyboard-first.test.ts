@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  STORYBOARD_COST_USD_ESTIMATE, panelCropRects, pdfButtonEnabled,
+  PICTURE_FRACTIONS, STORYBOARD_COST_USD_ESTIMATE, cleanParagraph, panelCropRects,
+  pdfButtonEnabled, pictureCropRects, shortComplete, storyboardPdfPageCount,
   storyboardButtonLabel, storyboardPlan, storyboardPrompt, type StoryboardPanel,
 } from '../src/data/storyboardFlow';
 
@@ -74,5 +75,53 @@ describe('storyboard-first grid', () => {
     }
     expect(api).toContain("const STORYBOOK_MODEL = 'openai/gpt-image-2.6-sunburst'");
     expect(api).toContain('storyboard ? prompt : prompt + NO_TEXT_SUFFIX');
+  });
+});
+
+describe('storyboard PDF: native text top, picture-only crop below (17 Dec 2026)', () => {
+  it('picture crop excludes banner/title/paragraph/footer zones', () => {
+    const plan = storyboardPlan(5); // 3x2
+    const kinds = ['cover', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter'] as const;
+    const rects = pictureCropRects(3000, 2000, plan, [...kinds]);
+    const cells = panelCropRects(3000, 2000, plan.cols, plan.rows, 6);
+    rects.forEach((r, i) => {
+      const f = PICTURE_FRACTIONS[kinds[i]];
+      expect(r.y).toBeGreaterThanOrEqual(Math.floor(cells[i].y + cells[i].h * f.top) - 1);
+      expect(r.y + r.h).toBeLessThanOrEqual(Math.ceil(cells[i].y + cells[i].h * f.bottom) + 1);
+      expect(r.h).toBeLessThan(cells[i].h * 0.7); // text zones excluded
+      expect(r.w).toBe(cells[i].w);
+    });
+    // Chapter picture starts below the paragraph zone (34%).
+    expect(rects[1].y - cells[1].y).toBeGreaterThan(cells[1].h * 0.33);
+  });
+
+  it('paragraph shortening keeps complete sentences, no double period', () => {
+    const long = 'Then the big rain came and the whole road was under brown rushing water. ' +
+      'I stood at the edge of the water with my shoes getting wet and my heart beating fast. ' +
+      'Everyone looked at the covered bridge and waited for help to arrive soon.';
+    const out = shortComplete(long, 34);
+    expect(out.endsWith('.')).toBe(true);
+    expect(out).not.toContain('..');
+    expect(long.startsWith(out)).toBe(true); // whole sentences only
+    expect(cleanParagraph('Everyone safe..  Yes...')).toBe('Everyone safe. Yes.');
+  });
+
+  it('PDF always cover + N story + back cover', () => {
+    for (const n of [5, 10, 15]) expect(storyboardPdfPageCount(n)).toBe(n + 2);
+    const pdf = readFileSync('src/engines/storyboardPdf.ts', 'utf8');
+    expect(pdf).toContain('coverPage(');
+    expect(pdf).toContain('storyPage(');
+    expect(pdf).toContain('backCoverPage(');
+    expect(pdf).toContain('pictureCropRects');
+    expect(pdf).not.toContain('PAGE_H - h) / 2'); // no letterboxed panel page
+  });
+
+  it('cover title dedupes hero name (never THOR THE THOR)', async () => {
+    const { heroBookTitle } = await import('../src/data/superheroes');
+    expect(heroBookTitle('Thor', 'Thor')).toBe('Thor the Hero');
+    expect(heroBookTitle('Ram', 'The Flash')).toBe('Ram the Flash');
+    const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
+    expect(hero).toContain('title: title.toUpperCase()');
+    expect(hero).not.toContain('${child} ${heroTitleLine(heroName)}');
   });
 });
