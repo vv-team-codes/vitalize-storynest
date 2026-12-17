@@ -60,7 +60,7 @@ export interface StoryboardPanel {
   expression?: string;
   banner: string;   // purple banner line (chapter/back) or kicker (cover)
   title: string;
-  paragraph: string; // short, exact text to render ('' for cover subtitle use)
+  paragraph: string; // story text for the PDF (never baked into the image)
   scene: string;     // illustration description
   outfit: string;    // outfit state for this panel
   footer: string;
@@ -86,7 +86,6 @@ export const shortComplete = (text: string, maxWords = 34): string => {
   }
   return cleanParagraph(kept.join(' '));
 };
-const short = shortComplete;
 
 /** Chapter ages for N story pages: start at the uploaded
  * child's apparent age (~8), mature gradually to adult 30 in
@@ -150,23 +149,22 @@ export function storyboardPrompt(args: {
   if (panels.length !== plan.panels) {
     throw new Error(`Storyboard needs exactly ${plan.panels} panels, got ${panels.length}`);
   }
+  // IMAGE-ONLY panels (user 18:08 IST: storyboard-la image
+  // mattum create pannitu contents PDF-la add pannu): no baked
+  // banner/title/paragraph/footer in the grid; all contents are
+  // native text added by the PDF builder from story data.
   const lines = panels.map((p, i) => {
     const pos = `Panel ${i + 1} (row ${Math.floor(i / plan.cols) + 1}, column ${(i % plan.cols) + 1})`;
-    if (p.kind === 'cover') {
-      return `${pos} FRONT COVER: kicker "${p.banner}", big title "${p.title}", subtitle "${p.paragraph}". Photorealistic picture${p.age ? ` of the same person at age ${p.age}` : ''}${p.expression ? `, expression: ${p.expression}` : ''}: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Purple footer strip text: "${p.footer}". Title in the sky, never over the face.`;
-    }
-    if (p.kind === 'back') {
-      return `${pos} BACK COVER: purple banner "${p.banner}", title "${p.title}", paragraph "${short(p.paragraph)}". Photorealistic picture${p.age ? ` of the same person at age ${p.age}` : ''}${p.expression ? `, expression: ${p.expression}` : ''}: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Footer: "${p.footer}".`;
-    }
-    return `${pos}: purple banner "${p.banner}", title "${p.title}", paragraph "${short(p.paragraph)}". Photorealistic picture${p.age ? ` of the same person at age ${p.age}` : ''}${p.expression ? `, expression: ${p.expression}` : ''}: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Footer: "${p.footer}".`;
+    const kind = p.kind === 'cover' ? 'FRONT COVER PICTURE' : p.kind === 'back' ? 'BACK COVER PICTURE' : 'CHAPTER PICTURE';
+    return `${pos} ${kind}: full-bleed photorealistic picture filling the WHOLE panel edge to edge${p.age ? ` of the same person at age ${p.age}` : ''}${p.expression ? `, expression: ${p.expression}` : ''}: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Keep the whole head and face inside the panel with space above the head.`;
   });
   return [
-    `Create ONE storyboard image: an exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, panels in order left to right, top to bottom. No extra panels, no empty cells, no text outside the panels.`,
+    `Create ONE storyboard image: an exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, panels in order left to right, top to bottom. No extra panels, no empty cells, absolutely no text anywhere in the image.`,
     `FACE + AGE PROGRESSION: the person in EVERY panel is the exact same ${gender} as reference image 1 (original photo), gradually maturing in age panel by panel exactly as each panel's age says — same face, same identity, facial features, eyes, nose, mouth, skin tone and hairline at every age, recognisable at any angle. Only the age matures; the person never changes. The adult in the cover/final panels must clearly look like that same child grown up. Reference image 2 is a face close-up of the same child. Never invent a different child, never repeat the same image.`,
     `STYLE: photorealistic photographs in every panel — real skin, real light, real places. Never cartoon, never illustration, never animated style.`,
     `EXPRESSION RULE: do NOT make the person smile in every panel, even if the reference photo is smiling. Each panel's expression is given per panel and must match its scene (dreaming thoughtful, studying serious, training determined, working caring; smiles only where the panel says). Different pose, camera angle and background in every panel — not all front-facing portraits.`,
-    `NO COUNTRY: never mention or show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign anywhere in the images or panel text. Generic school, home, college and workplace settings only.`,
-    `Each chapter panel has EXACT vertical layout fractions of panel height: purple banner + title in the top 18%, paragraph on cream from 18% to 33%, large photorealistic picture ONLY from 34% to 92% (picture with its background, no text inside it), footer strip in the bottom 8%. Cover panel: kicker/title/subtitle in the top 26%, photorealistic picture only from 27% to 92%, footer strip bottom 8%. The PDF crops only the picture zone, so never put text inside it and never let the picture enter the text zones. Render every quoted text EXACTLY as written, spelled correctly, no other words anywhere.`,
+    `NO COUNTRY: never mention or show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign anywhere in the images. Generic school, home, college and workplace settings only.`,
+    `IMAGE ONLY — NO TEXT AT ALL: every panel is one full-bleed photorealistic picture filling the whole panel. NO banner, NO title, NO paragraph, NO footer, NO caption, NO words, NO letters, NO numbers anywhere in any panel. All book contents (titles, story text, page numbers) are added later in the PDF, never in this image.`,
     `Outfit continuity: age-appropriate everyday/school/training clothes (changing naturally as the person grows) until the suit/uniform-ready panel in the later chapters, then the exact same suit/uniform in every later panel and on the cover. Correct hands with five fingers. Only the people each scene mentions.`,
     `SCENE VARIETY — every panel must look clearly DIFFERENT: a different place/background, different time of day or weather, different camera framing (given per panel), different pose and action in each panel. Each picture must show the exact moment its paragraph describes, at that panel's age, in the world of this story${world ? `: ${world}` : ''}. Never repeat the same background, the same sunset village/town scene, the same standing pose or the same composition in two panels, and never use a generic background that could belong to any other character — locations, props, colours and light must be specific to this hero/job and this chapter's content. The person's identity and facial features stay exactly the same while age, place, pose and expression change panel by panel.`,
     ...lines,
@@ -195,9 +193,9 @@ export function panelCropRects(
  * its background is cropped from the storyboard, below the text).
  * Must match the layout fractions ordered in storyboardPrompt. */
 export const PICTURE_FRACTIONS = {
-  cover: { top: 0.27, bottom: 0.92 },
-  chapter: { top: 0.34, bottom: 0.92 },
-  back: { top: 0.34, bottom: 0.92 },
+  cover: { top: 0.005, bottom: 0.995 },
+  chapter: { top: 0.005, bottom: 0.995 },
+  back: { top: 0.005, bottom: 0.995 },
 } as const;
 
 /** Pure geometry: illustration-only rect per panel, reading order.
@@ -257,7 +255,7 @@ export function detectPictureFractions(
 
   // Baked banner: first sustained purple band in the top 30%.
   let bannerEnd = -1;
-  for (let i = 0; i < Math.floor(n * 0.3); i++) {
+  for (let i = 0; i < Math.floor(n * 0.08); i++) {
     if (!isPurple(i)) continue;
     let j = i;
     while (j < n && (isPurple(j) || (j + 1 < n && isPurple(j + 1)))) j++;
@@ -290,7 +288,10 @@ export function detectPictureFractions(
   if (at(lastCream - creamStart) < 0.03) {
     return { top: fallback.top, bottom, detected: footerDetected };
   }
-  const top = at(lastCream + 1) + 0.004;
+  // Slight headroom above the detected picture start so a face
+  // near the top of the picture is never cut (user screenshot
+  // 17 Dec 2026 18:07 IST); at most a hairline cream edge shows.
+  const top = at(lastCream + 1) - 0.006;
   if (top < 0.16 || top > 0.58 || bottom - top < 0.3) {
     return { top: fallback.top, bottom, detected: footerDetected };
   }

@@ -30,7 +30,7 @@ describe('storyboard-first grid', () => {
     expect(rects[5].x).toBeGreaterThan(rects[3].x);
   });
 
-  it('prompt has exact panel count, titles, banners, footers', () => {
+  it('prompt is IMAGE-ONLY: no baked banner/title/paragraph/footer (user 18:08 IST)', () => {
     const plan = storyboardPlan(5);
     const panels: StoryboardPanel[] = [
       { kind: 'cover', banner: 'A SUPERHERO ADVENTURE', title: 'RAM THE FLASH', paragraph: 'How Ram helped', scene: 'hero pose', outfit: 'suit', footer: 'A storybook starring Ram' },
@@ -43,11 +43,16 @@ describe('storyboard-first grid', () => {
     ];
     const prompt = storyboardPrompt({ plan, childName: 'Ram', gender: 'boy', panels });
     expect(prompt).toContain('3 columns x 2 rows grid of 6 equal panels');
-    expect(prompt).toContain('RAM THE FLASH');
+    expect(prompt).toContain('IMAGE ONLY');
+    expect(prompt).toContain('NO banner, NO title, NO paragraph, NO footer');
+    expect(prompt).toContain('full-bleed photorealistic picture filling the WHOLE panel');
+    // Story contents live in the PDF, never in the generated image.
+    expect(prompt).not.toContain('RAM THE FLASH');
     for (let i = 1; i <= 5; i++) {
-      expect(prompt).toContain(`Title ${i}`);
-      expect(prompt).toContain(`CHAPTER ${i}`);
-      expect(prompt).toContain(`Story page ${i} of 5`);
+      expect(prompt).not.toContain(`Title ${i}`);
+      expect(prompt).not.toContain(`Paragraph ${i} text`);
+      expect(prompt).not.toContain(`Story page ${i} of 5`);
+      expect(prompt).toContain(`scene ${i}`);
     }
     expect(prompt).toContain('same face');
     expect(() => storyboardPrompt({ plan, childName: 'Ram', gender: 'boy', panels: panels.slice(0, 5) })).toThrow();
@@ -62,7 +67,7 @@ describe('storyboard-first grid', () => {
     expect(STORYBOARD_COST_USD_ESTIMATE).toBe(0.07);
   });
 
-  it('UI wiring: two buttons both flows, OpenAI pin, no no-text on storyboard', () => {
+  it('UI wiring: two buttons both flows, OpenAI pin, no-text suffix on storyboard too', () => {
     const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
     const dream = readFileSync('src/pages/DreamJobStoryBookPage.tsx', 'utf8');
     const api = readFileSync('api/generate-image-openrouter.js', 'utf8');
@@ -74,12 +79,12 @@ describe('storyboard-first grid', () => {
       expect(src).not.toContain('Continue my storybook');
     }
     expect(api).toContain("const STORYBOOK_MODEL = 'openai/gpt-image-2.6-sunburst'");
-    expect(api).toContain('storyboard ? prompt : prompt + NO_TEXT_SUFFIX');
+    expect(api).toContain('prompt: prompt + NO_TEXT_SUFFIX');
   });
 });
 
 describe('storyboard PDF: native text top, picture-only crop below (17 Dec 2026)', () => {
-  it('picture crop excludes banner/title/paragraph/footer zones', () => {
+  it('picture crop is the WHOLE panel (image-only storyboard)', () => {
     const plan = storyboardPlan(5); // 3x2
     const kinds = ['cover', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter'] as const;
     const rects = pictureCropRects(3000, 2000, plan, [...kinds]);
@@ -88,11 +93,10 @@ describe('storyboard PDF: native text top, picture-only crop below (17 Dec 2026)
       const f = PICTURE_FRACTIONS[kinds[i]];
       expect(r.y).toBeGreaterThanOrEqual(Math.floor(cells[i].y + cells[i].h * f.top) - 1);
       expect(r.y + r.h).toBeLessThanOrEqual(Math.ceil(cells[i].y + cells[i].h * f.bottom) + 1);
-      expect(r.h).toBeLessThan(cells[i].h * 0.7); // text zones excluded
+      expect(r.h).toBeGreaterThan(cells[i].h * 0.95); // whole panel is picture
       expect(r.w).toBe(cells[i].w);
     });
-    // Chapter picture starts below the paragraph zone (34%).
-    expect(rects[1].y - cells[1].y).toBeGreaterThan(cells[1].h * 0.33);
+    expect(rects[1].y - cells[1].y).toBeLessThan(cells[1].h * 0.02);
   });
 
   it('paragraph shortening keeps complete sentences, no double period', () => {
@@ -139,10 +143,10 @@ describe('HD photo + storyboard-only preview (17 Dec 2026)', () => {
       const kinds = Array.from({ length: plan.panels }, (_, i) => (i === 0 ? 'cover' : 'chapter') as const);
       const rects = pictureCropRects(gridW, gridH, plan, [...kinds]);
       const cropRatio = rects[1].w / rects[1].h;
-      // PDF story picture box ratio ~0.92; crop must sit
-      // close so imageCoverTop does not zoom (old 4:3 grid: 1.53).
-      expect(cropRatio).toBeGreaterThan(0.72);
-      expect(cropRatio).toBeLessThan(0.98);
+      // Whole image-only panel is a tall portrait (~0.5); the PDF
+      // frames it contain-fit, so no zoom and no face cut.
+      expect(cropRatio).toBeGreaterThan(0.42);
+      expect(cropRatio).toBeLessThan(0.6);
     }
   });
 
@@ -367,5 +371,69 @@ describe('age-progression photorealistic style (approved sample 17 Dec 2026)', (
           .not.toMatch(/Indian|flag/i);
       }
     }
+  });
+});
+
+describe('premium PDF design, no empty space (user 17 Dec 2026 18:07 IST)', () => {
+  it('story layout fills the A4 page, picture large', async () => {
+    const { refStoryLayout, REF_PICTURE_MM } = await import('../src/engines/dreamJobPdf');
+    for (const lines of [2, 3, 4, 5]) {
+      const L = refStoryLayout(lines);
+      expect(L.pictureH).toBeGreaterThanOrEqual(150);
+      expect(L.contentBottom).toBeGreaterThanOrEqual(L.pageH * 0.85);
+      expect(L.contentBottom).toBeLessThanOrEqual(L.pageH);
+    }
+    expect(REF_PICTURE_MM.h).toBeGreaterThanOrEqual(180);
+    expect(REF_PICTURE_MM.w).toBe(94);
+  });
+
+  it('story page carries badge, milestone, quote, footer, page number', async () => {
+    const { refStoryPage, refDedicationPage, refAboutPage, refBackCoverPage } =
+      await import('../src/engines/dreamJobPdf');
+    const img = { bytes: new Uint8Array(), width: 571, height: 900 };
+    const page = refStoryPage(['Im1'], 0, img, 'The Dream',
+      'Ram loved learning how the body works. He dreamed of helping sick people one day.', 3, {
+        badge: 'CHAPTER 1  -  AGE 8',
+        milestone: 'A small dream begins, and a brave heart believes it.',
+        quote: '"Every great journey begins with one small dream."',
+        footer: 'Ram the Doctor - Story page 1 of 5 - Book page 3 of 9 - ekiddy.com',
+      });
+    for (const text of ['CHAPTER 1', 'AGE 8', 'THE DREAM', 'MILESTONE', 'small dream begins',
+      'REMEMBER', 'great journey', 'ekiddy.com', '/Im1 Do']) {
+      expect(page).toContain(text);
+    }
+    const ded = refDedicationPage(['Im1'], 0, img, 'Ram');
+    expect(ded).toContain('WHAT THIS BOOK TEACHES');
+    expect(ded).toContain('Dream big');
+    const about = refAboutPage(['Im1'], 0, img, 'Ram');
+    expect(about).toContain('MADE WITH EKIDDY');
+    const back = refBackCoverPage(['Im1'], 0, img, ['READY?'], 'Blurb text here.', ['Be kind.']);
+    expect(back).toContain('Your story is just beginning');
+    expect(back).toContain('ekiddy.com');
+  });
+
+  it('chapter pages get milestone/quote/badge from story data', async () => {
+    const { storyboardPdfPages, stageContent } = await import('../src/engines/storyboardPdf');
+    const plan = storyboardPlan(5);
+    const panels: StoryboardPanel[] = [
+      { kind: 'cover', banner: 'K', title: 'T', paragraph: 'Sub.', scene: 's', outfit: 'o', footer: 'f', age: 30 },
+      ...[8, 12, 18, 24, 30].map((age, i) => ({
+        kind: 'chapter' as const, banner: `CHAPTER ${i + 1}`, title: `Title ${i + 1}`,
+        paragraph: `Paragraph ${i + 1} complete sentence.`, scene: 's', outfit: 'o', footer: 'f', age,
+      })),
+    ];
+    const pages = storyboardPdfPages(plan, 'Ram the Doctor', panels, {
+      coverTitleLines: ['RAM', 'THE DOCTOR'], backHeadingLines: ['READY?'],
+      backBlurb: 'Blurb.', backTaglines: [], childName: 'Ram',
+    });
+    const chapters = pages.filter((p) => p.kind === 'chapter');
+    expect(chapters[0].badge).toContain('AGE 8');
+    expect(chapters[4].badge).toContain('AGE 30');
+    for (const c of chapters) {
+      expect(c.milestone).toBeTruthy();
+      expect(c.quote).toContain('"');
+      expect(c.footer).toContain('ekiddy.com');
+    }
+    expect(stageContent(0, 5).milestone).not.toBe(stageContent(4, 5).milestone);
   });
 });

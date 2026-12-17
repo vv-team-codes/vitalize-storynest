@@ -493,24 +493,149 @@ export function assemblePdf(
 }
 
 // ---- Reference-format storyboard PDF (user reference video,
-// 17 Dec 2026: 14 pages for 10 story pages). Original ekiddy
-// branding/text; layout proportions only: full-page cover,
-// dedication, story pages (cream, wide margins, purple pill
-// chapter title, white paragraph card, WIDE landscape picture
-// ~40% of page height, gold page-number circle), about the
-// author, back cover. Total = story pages + 4.
+// 17 Dec 2026: 14 pages for 10 story pages; premium design +
+// no empty space, user 17 Dec 2026 18:07 IST "PDF super ha
+// nalla design oda varanum" / "empty space varuthu"). Original
+// ekiddy branding/text; structure: full-page cover, dedication,
+// story pages (purple pill chapter title + age badge, white
+// paragraph card, large framed picture, milestone card, quote
+// card, gold page-number circle, footer), about, back cover.
+// Total = story pages + 4. Every page is composed top-to-bottom
+// so content reaches the footer — no large empty cream area.
 
-export const REF_PICTURE_MM = { w: 178, h: 118 } as const;
+export const REF_PICTURE_MM = { w: 94, h: 208 } as const;
+
+/** Vertical layout (mm from page top) for a story page. Exported
+ * for geometry tests: content must fill the A4 page. */
+export function refStoryLayout(paragraphLines: number) {
+  const pageH = 297;
+  const top = 11; const bannerH = 15; const gap = 5;
+  const cardH = paragraphLines * 6.8 + 10;
+  const footerH = 12;
+  const fixed = top + bannerH + gap + cardH + gap + footerH;
+  // Whole image-only panel is a tall portrait (~0.5 ratio): the
+  // picture sits in a tall frame beside milestone/quote cards.
+  const pictureH = Math.max(150, Math.min(208, pageH - fixed));
+  const milestoneH = Math.round(pictureH * 0.36);
+  const quoteH = Math.round(pictureH * 0.36);
+  const contentBottom = fixed + pictureH; // mm from top
+  return { pageH, top, bannerH, cardH, pictureH, pictureW: 94, milestoneH, quoteH, contentBottom };
+}
+
+const SHADOW_SOFT = '0.855 0.800 0.922'; // pale lavender shadow
+const CARD_BORDER = '0.898 0.792 0.541'; // soft gold border
+const MATTE = '0.165 0.075 0.337'; // deep purple picture matte
+
+/** Decorative corner accents + thin gold frame on cream pages. */
+function pageChrome(p: PageBuilder) {
+  const m = 6 * MM;
+  // thin gold inner frame
+  p.rect(m, PAGE_H - m - 0.45 * MM, PAGE_W - 2 * m, 0.45 * MM, CARD_BORDER);
+  p.rect(m, m, PAGE_W - 2 * m, 0.45 * MM, CARD_BORDER);
+  p.rect(m, m, 0.45 * MM, PAGE_H - 2 * m, CARD_BORDER);
+  p.rect(PAGE_W - m - 0.45 * MM, m, 0.45 * MM, PAGE_H - 2 * m, CARD_BORDER);
+  // corner dots
+  for (const [cx, cy] of [[m, PAGE_H - m], [PAGE_W - m, PAGE_H - m], [m, m], [PAGE_W - m, m]] as const) {
+    p.circle(cx, cy, 1.7 * MM, GOLD);
+    p.circle(cx, cy, 0.8 * MM, PURPLE);
+  }
+}
+
+/** White rounded card with soft shadow + gold border. */
+function card(p: PageBuilder, x: number, y: number, w: number, h: number, fill = WHITE) {
+  p.roundRect(x + 1.2 * MM, y - 1.2 * MM, w, h, 5 * MM, SHADOW_SOFT);
+  p.roundRect(x, y, w, h, 5 * MM, CARD_BORDER);
+  p.roundRect(x + 0.55 * MM, y + 0.55 * MM, w - 1.1 * MM, h - 1.1 * MM, 4.6 * MM, fill);
+}
+
+/** Large framed picture: purple matte + gold inner border, whole
+ * crop visible (contain) so the face is never cut at the top
+ * (user screenshot 17 Dec 2026: face cropped, page empty). */
+function pictureFrame(
+  p: PageBuilder, imgIndex: number, img: JpegImage,
+  x: number, y: number, w: number, h: number,
+) {
+  p.roundRect(x + 1.4 * MM, y - 1.4 * MM, w, h, 6 * MM, SHADOW_SOFT);
+  p.roundRect(x, y, w, h, 6 * MM, MATTE);
+  p.roundRect(x + 1.6 * MM, y + 1.6 * MM, w - 3.2 * MM, h - 3.2 * MM, 5 * MM, GOLD);
+  const ix = x + 2.6 * MM; const iy = y + 2.6 * MM;
+  const iw = w - 5.2 * MM; const ih = h - 5.2 * MM;
+  p.rect(ix, iy, iw, ih, CREAM);
+  p.imageContain(imgIndex, img, ix, iy, iw, ih);
+  // gold corner studs on the frame
+  for (const [cx, cy] of [[x + 4 * MM, y + h - 4 * MM], [x + w - 4 * MM, y + h - 4 * MM],
+    [x + 4 * MM, y + 4 * MM], [x + w - 4 * MM, y + 4 * MM]] as const) {
+    p.circle(cx, cy, 1.5 * MM, GOLD);
+  }
+}
+
+/** Left-column picture sized to the crop's real aspect (new
+ * image-only panels are tall portraits and fill the row; old
+ * saved books have wider crops, so a content card fills the
+ * space under the frame instead of empty cream). */
+function leftColumnPicture(
+  p: PageBuilder, imgIndex: number, img: JpegImage,
+  x: number, rowTop: number, w: number, rowH: number,
+  fillerTitle: string, fillerBody: string,
+) {
+  const ratio = img.width / Math.max(1, img.height);
+  const frameH = Math.min(rowH, (w - 5.2 * MM) / ratio + 5.2 * MM);
+  pictureFrame(p, imgIndex, img, x, rowTop - frameH, w, frameH);
+  const rest = rowH - frameH - 5 * MM;
+  if (rest > 24 * MM) {
+    const y = rowTop - rowH;
+    card(p, x, y, w, rest, PURPLE);
+    const tw = textWidth(fillerTitle, 10, true);
+    p.text(fillerTitle, x + (w - tw) / 2, y + rest - 11 * MM, 'F2', 10, YELLOW);
+    p.rect(x + w / 2 - 9 * MM, y + rest - 14.5 * MM, 18 * MM, 0.7 * MM, GOLD);
+    let ty = y + rest - 23 * MM;
+    for (const wl of wrapText(fillerBody, 12.5, w - 12 * MM)) {
+      const lw = textWidth(wl, 12.5);
+      p.text(wl, x + (w - lw) / 2, ty, 'F1', 12.5, WHITE);
+      ty -= 7.4 * MM;
+    }
+    ty -= 6 * MM;
+    for (const step of ['DREAM', 'STUDY', 'TRAIN', 'HELP', 'SHINE']) {
+      if (ty < y + 18 * MM) break;
+      p.circle(x + w / 2, ty + 1.4 * MM, 1.6 * MM, GOLD);
+      const sw = textWidth(step, 10.5, true);
+      p.text(step, x + (w - sw) / 2, ty - 5.5 * MM, 'F2', 10.5, YELLOW);
+      ty -= 15 * MM;
+    }
+    for (let i = -1; i <= 1; i++) p.circle(x + w / 2 + i * 9 * MM, y + 9 * MM, 1.8 * MM, GOLD);
+  }
+  return frameH;
+}
+
+function centredLines(
+  p: PageBuilder, lines: string[], topY: number, font: FontKey, size: number,
+  color: string, leadingMm: number,
+): number {
+  let y = topY;
+  for (const line of lines) { p.centred(line, y, font, size, color); y -= leadingMm * MM; }
+  return y;
+}
 
 export function refCoverPage(
   imageNames: string[], imgIndex: number, img: JpegImage,
   kicker: string, titleLines: string[], subtitle: string, authorLine: string,
 ): string {
   const p = new PageBuilder(imageNames);
-  p.imageCoverTop(imgIndex, img, 0, 0, PAGE_W, PAGE_H);
-  let y = PAGE_H - 16 * MM;
+  const bandH = 66 * MM;
+  p.imageCoverTop(imgIndex, img, 0, 0, PAGE_W, PAGE_H - bandH);
+  p.rect(0, PAGE_H - bandH, PAGE_W, bandH, PURPLE);
+  p.rect(0, PAGE_H - bandH - 1.1 * MM, PAGE_W, 1.1 * MM, GOLD);
+  // gold frame inset over the full-page art
+  const m = 5 * MM;
+  p.rect(m, PAGE_H - m - 0.7 * MM, PAGE_W - 2 * m, 0.7 * MM, GOLD);
+  p.rect(m, m, PAGE_W - 2 * m, 0.7 * MM, GOLD);
+  p.rect(m, m, 0.7 * MM, PAGE_H - 2 * m, GOLD);
+  p.rect(PAGE_W - m - 0.7 * MM, m, 0.7 * MM, PAGE_H - 2 * m, GOLD);
+  let y = PAGE_H - 15 * MM;
   p.centredShadow(kicker, y, 'F2', 11, YELLOW);
-  y -= 15 * MM;
+  y -= 6 * MM;
+  p.rect(PAGE_W / 2 - 14 * MM, y, 28 * MM, 0.8 * MM, GOLD);
+  y -= 11 * MM;
   titleLines.forEach((line, i) => {
     const size = line.length > 18 ? 30 : 40;
     p.centredShadow(line, y, 'F2', size, i === titleLines.length - 1 ? YELLOW : WHITE);
@@ -520,29 +645,62 @@ export function refCoverPage(
     p.centredShadow(line, y, 'F3', 13, WHITE);
     y -= 7 * MM;
   }
-  p.centredShadow(authorLine, 12 * MM, 'F2', 13, WHITE);
+  // author pill at the bottom
+  const pillW = Math.min(PAGE_W - 30 * MM, textWidth(authorLine, 13, true) + 22 * MM);
+  p.roundRect((PAGE_W - pillW) / 2, 9 * MM, pillW, 11 * MM, 5.5 * MM, PURPLE);
+  p.centred(authorLine, 12.8 * MM, 'F2', 13, WHITE);
   return p.build();
 }
 
 function refTextPage(
   imageNames: string[], imgIndex: number, img: JpegImage,
-  heading: string, paragraph: string, footer: string,
+  heading: string, paragraph: string, extraTitle: string,
+  extraLines: string[], quote: string, footer: string,
 ): string {
   const p = new PageBuilder(imageNames);
   p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
+  pageChrome(p);
   const margin = 16 * MM;
-  p.centred(heading, PAGE_H - 22 * MM, 'F2', 20, PURPLE);
-  p.rect(PAGE_W / 2 - 15 * MM, PAGE_H - 27 * MM, 30 * MM, 0.9 * MM, GOLD);
-  const lines = wrapText(paragraph, 13, PAGE_W - 2 * margin - 10 * MM);
-  const cardH = lines.length * 7.2 * MM + 12 * MM;
-  const cardY = PAGE_H - 34 * MM - cardH;
-  p.roundRect(margin, cardY, PAGE_W - 2 * margin, cardH, 5 * MM, WHITE);
-  let y = cardY + cardH - 11 * MM;
-  for (const line of lines) { p.centred(line, y, 'F1', 13, GREY); y -= 7.2 * MM; }
-  const picW = REF_PICTURE_MM.w * MM; const picH = REF_PICTURE_MM.h * MM;
-  const picY = Math.max(24 * MM, cardY - 10 * MM - picH);
-  p.imageCoverTop(imgIndex, img, (PAGE_W - picW) / 2, picY, picW, picH);
-  p.centred(footer, 13 * MM, 'F1', 9.5, FOOT);
+  const w = PAGE_W - 2 * margin;
+  p.centred(heading, PAGE_H - 20 * MM, 'F2', 20, PURPLE);
+  p.rect(PAGE_W / 2 - 15 * MM, PAGE_H - 24.5 * MM, 30 * MM, 0.9 * MM, GOLD);
+  p.circle(PAGE_W / 2, PAGE_H - 24.05 * MM, 1.6 * MM, PURPLE);
+  const lines = wrapText(paragraph, 13, w - 12 * MM);
+  const cardH = lines.length * 6.8 * MM + 11 * MM;
+  const cardY = PAGE_H - 30 * MM - cardH;
+  card(p, margin, cardY, w, cardH);
+  centredLines(p, lines, cardY + cardH - 10.5 * MM, 'F1', 13, GREY, 6.8);
+  // Row: tall framed picture left, content cards right — the
+  // whole image-only panel is a tall portrait, shown complete.
+  const rowTop = cardY - 7 * MM;
+  const rowH = rowTop - 20 * MM;
+  const picW = 94 * MM;
+  leftColumnPicture(p, imgIndex, img, margin, rowTop, picW, rowH, 'EKIDDY STORYBOOK', 'One photo, one hero, one unforgettable journey from a small dream to a bright future.');
+  const colX = margin + picW + 6 * MM;
+  const colW = w - picW - 6 * MM;
+  const extraH = rowH * 0.52;
+  const extraY = rowTop - extraH;
+  card(p, colX, extraY, colW, extraH, '0.965 0.933 0.996');
+  // centredLines centres on the page; draw column text manually
+  const colText = (text: string, y: number, font: FontKey, size: number, color: string) => {
+    const tw = textWidth(text, size, font === 'F2');
+    p.text(text, colX + (colW - tw) / 2, y, font, size, color);
+  };
+  colText(extraTitle, extraY + extraH - 11 * MM, 'F2', 11, PURPLE);
+  p.rect(colX + colW / 2 - 10 * MM, extraY + extraH - 15 * MM, 20 * MM, 0.7 * MM, GOLD);
+  let ey = extraY + extraH - 24 * MM;
+  for (const line of extraLines) {
+    for (const wl of wrapText(line, 12, colW - 10 * MM)) { colText(wl, ey, 'F1', 12, GREY); ey -= 6.6 * MM; }
+    ey -= 3 * MM;
+  }
+  const quoteH = rowH - extraH - 6 * MM;
+  const quoteY = rowTop - rowH;
+  card(p, colX, quoteY, colW, quoteH);
+  colText('REMEMBER', quoteY + quoteH - 11 * MM, 'F2', 9.5, GOLD);
+  let qy = quoteY + quoteH - 20 * MM;
+  for (const wl of wrapText(quote, 12.5, colW - 10 * MM)) { colText(wl, qy, 'F3', 12.5, PURPLE); qy -= 6.8 * MM; }
+  p.rect(PAGE_W / 2 - 12 * MM, 16.5 * MM, 24 * MM, 0.7 * MM, GOLD);
+  p.centred(footer, 11 * MM, 'F2', 10.5, FOOT);
   return p.build();
 }
 
@@ -550,7 +708,12 @@ export function refDedicationPage(
   imageNames: string[], imgIndex: number, img: JpegImage, childName: string,
 ): string {
   return refTextPage(imageNames, imgIndex, img, 'A SPECIAL DEDICATION',
-    `This book is dedicated to ${childName}, whose brave, curious and imaginative heart makes every day an adventure. May you always be kind, bold and full of wonder.`,
+    `This book is dedicated to ${childName}, whose brave, curious and imaginative heart makes every day an adventure. May you always be kind, bold and full of wonder, and may every dream you hold grow a little closer each day.`,
+    'WHAT THIS BOOK TEACHES',
+    ['Dream big, study with patience, and never give up.',
+     'Kindness and courage can change the world.',
+     'Every small step today builds a brighter tomorrow.'],
+    '"Every great journey begins with one small dream."',
     'ekiddy.com');
 }
 
@@ -558,56 +721,139 @@ export function refAboutPage(
   imageNames: string[], imgIndex: number, img: JpegImage, childName: string,
 ): string {
   return refTextPage(imageNames, imgIndex, img, 'ABOUT THE AUTHOR',
-    `${childName} is the hero of this story, created with ekiddy.com. Every ekiddy storybook is made from a child's own photo, so the hero on every page is the child themselves.`,
+    `${childName} is the hero of this story, created with ekiddy.com. Every ekiddy storybook is made from a child's own photo, so the hero on every page is the child themselves, growing up page by page into the future they dream of.`,
+    'MADE WITH EKIDDY',
+    ['A personalised storybook from one photo.',
+     'The same face on every page, from child to hero.',
+     'A keepsake story to read again and again.'],
+    '"You are the hero of your own story."',
     'ekiddy.com');
+}
+
+export interface RefStoryExtras {
+  badge?: string;      // e.g. "CHAPTER 1 - AGE 8"
+  milestone?: string;
+  quote?: string;
+  footer?: string;
 }
 
 export function refStoryPage(
   imageNames: string[], imgIndex: number, img: JpegImage,
   heading: string, paragraph: string, pageNumber: number,
+  extras: RefStoryExtras = {},
 ): string {
   const p = new PageBuilder(imageNames);
   p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
+  pageChrome(p);
   const margin = 16 * MM;
-  const bannerH = 14 * MM;
-  const bannerY = PAGE_H - 16 * MM - bannerH;
-  p.roundRect(margin, bannerY, PAGE_W - 2 * margin, bannerH, bannerH / 2, PURPLE);
-  p.centred(heading.toUpperCase(), bannerY + 4.8 * MM, 'F2', heading.length > 30 ? 13 : 15, WHITE);
-  const lines = wrapText(paragraph, 13, PAGE_W - 2 * margin - 10 * MM);
-  const cardH = lines.length * 7.2 * MM + 12 * MM;
-  const cardY = bannerY - 8 * MM - cardH;
-  p.roundRect(margin, cardY, PAGE_W - 2 * margin, cardH, 5 * MM, WHITE);
-  let y = cardY + cardH - 11 * MM;
-  for (const line of lines) { p.centred(line, y, 'F1', 13, GREY); y -= 7.2 * MM; }
-  const picW = REF_PICTURE_MM.w * MM; const picH = REF_PICTURE_MM.h * MM;
-  const picY = Math.max(18 * MM, cardY - 10 * MM - picH);
-  p.imageCoverTop(imgIndex, img, (PAGE_W - picW) / 2, picY, picW, picH);
-  const cx = (PAGE_W + picW) / 2 - 9 * MM; const cy = picY + 9 * MM;
-  p.circle(cx, cy, 7 * MM, GOLD);
-  p.centred(String(pageNumber), cy - 1.8 * MM, 'F2', 13, WHITE);
+  const w = PAGE_W - 2 * margin;
+  const lines = wrapText(paragraph, 13, w - 12 * MM);
+  const L = refStoryLayout(lines.length);
+  // chapter pill banner with gold edge + badge line
+  const bannerY = PAGE_H - (L.top + L.bannerH) * MM;
+  p.roundRect(margin + 1.2 * MM, bannerY - 1.2 * MM, w, L.bannerH * MM, (L.bannerH / 2) * MM, SHADOW_SOFT);
+  p.roundRect(margin, bannerY, w, L.bannerH * MM, (L.bannerH / 2) * MM, GOLD);
+  p.roundRect(margin + 0.7 * MM, bannerY + 0.7 * MM, w - 1.4 * MM, (L.bannerH - 1.4) * MM,
+    ((L.bannerH - 1.4) / 2) * MM, PURPLE);
+  if (extras.badge) {
+    p.centred(extras.badge, bannerY + L.bannerH * MM - 5.2 * MM, 'F2', 8.5, YELLOW);
+    p.centred(heading.toUpperCase(), bannerY + 3.6 * MM, 'F2', heading.length > 30 ? 13 : 15.5, WHITE);
+  } else {
+    p.centred(heading.toUpperCase(), bannerY + 5.2 * MM, 'F2', heading.length > 30 ? 13 : 15.5, WHITE);
+  }
+  // paragraph card
+  const cardY = bannerY - 5 * MM - L.cardH * MM;
+  card(p, margin, cardY, w, L.cardH * MM);
+  centredLines(p, lines, cardY + L.cardH * MM - 10 * MM, 'F1', 13, GREY, 6.8);
+  // Row: tall framed picture left (whole panel, face complete),
+  // milestone + quote + journey cards right. Fills the page.
+  const rowTop = cardY - 5 * MM;
+  const rowH = L.pictureH * MM;
+  const picW = L.pictureW * MM;
+  const picY = rowTop - rowH;
+  leftColumnPicture(p, imgIndex, img, margin, rowTop, picW, rowH, extras.badge || 'THE JOURNEY', 'Every page is one brave step closer to the dream. Keep reading, hero.');
+  const cx = margin + picW - 8 * MM; const cy = picY + 8 * MM;
+  p.circle(cx, cy, 7.4 * MM, WHITE);
+  p.circle(cx, cy, 6.6 * MM, GOLD);
+  p.text(String(pageNumber), cx - textWidth(String(pageNumber), 13, true) / 2, cy - 1.9 * MM, 'F2', 13, WHITE);
+  const colX = margin + picW + 6 * MM;
+  const colW = w - picW - 6 * MM;
+  const colText = (text: string, y: number, font: FontKey, size: number, color: string) => {
+    const tw = textWidth(text, size, font === 'F2');
+    p.text(text, colX + (colW - tw) / 2, y, font, size, color);
+  };
+  const sideCard = (topY: number, h: number, title: string, body: string, italic: boolean, fill = WHITE) => {
+    const y = topY - h;
+    card(p, colX, y, colW, h, fill);
+    colText(title, y + h - 10 * MM, 'F2', 9.5, GOLD);
+    p.rect(colX + colW / 2 - 9 * MM, y + h - 13.5 * MM, 18 * MM, 0.7 * MM, GOLD);
+    let ty = y + h - 22 * MM;
+    for (const wl of wrapText(body, 12.5, colW - 10 * MM)) {
+      colText(wl, ty, italic ? 'F3' : 'F1', 12.5, italic ? PURPLE : GREY);
+      ty -= 7 * MM;
+    }
+    for (let i = -1; i <= 1; i++) p.circle(colX + colW / 2 + i * 8 * MM, y + 8 * MM, 1.5 * MM, GOLD);
+    return y;
+  };
+  const mileH = L.milestoneH * MM;
+  const quoteH = L.quoteH * MM;
+  const journeyH = rowH - mileH - quoteH - 10 * MM;
+  let topY = rowTop;
+  topY = sideCard(topY, mileH, 'MILESTONE',
+    extras.milestone || 'One more brave step on the journey.', false, '0.965 0.933 0.996') - 5 * MM;
+  topY = sideCard(topY, quoteH, 'REMEMBER',
+    extras.quote || '"Small steps every day make big dreams come true."', true) - 5 * MM;
+  sideCard(topY, journeyH, 'THE JOURNEY',
+    'Dream, study, train and help others. Every page brings the hero closer to the future.',
+    false, '0.965 0.933 0.996');
+  // footer branding
+  p.centred(extras.footer || 'ekiddy.com', 7.5 * MM, 'F1', 9, FOOT);
   return p.build();
 }
 
 export function refBackCoverPage(
   imageNames: string[], imgIndex: number, img: JpegImage,
   headingLines: string[], blurb: string, taglines: string[],
+  quote = '"Your story is just beginning."',
 ): string {
   const p = new PageBuilder(imageNames);
   p.rect(0, 0, PAGE_W, PAGE_H, CREAM);
-  const picW = REF_PICTURE_MM.w * MM; const picH = 128 * MM;
-  const picY = PAGE_H - 16 * MM - picH;
-  p.imageCoverTop(imgIndex, img, (PAGE_W - picW) / 2, picY, picW, picH);
-  let y = picY - 16 * MM;
+  pageChrome(p);
+  const margin = 16 * MM;
+  const w = PAGE_W - 2 * margin;
+  let y = PAGE_H - 20 * MM;
   headingLines.forEach((line, i) => {
     p.centred(line, y, 'F2', 22, i === headingLines.length - 1 ? GOLD : PURPLE);
     y -= 11 * MM;
   });
-  y -= 3 * MM;
-  for (const line of wrapText(blurb, 13, PAGE_W - 40 * MM)) {
-    p.centred(line, y, 'F1', 13, GREY); y -= 7.4 * MM;
+  p.rect(PAGE_W / 2 - 15 * MM, y + 3 * MM, 30 * MM, 0.9 * MM, GOLD);
+  const rowTop = y - 6 * MM;
+  const rowH = rowTop - 20 * MM;
+  const picW = 94 * MM;
+  leftColumnPicture(p, imgIndex, img, margin, rowTop, picW, rowH, 'EKIDDY STORYBOOK', 'Create your own personalised storybook from one photo at ekiddy.com.');
+  const colX = margin + picW + 6 * MM;
+  const colW = w - picW - 6 * MM;
+  const colText = (text: string, ty: number, font: FontKey, size: number, color: string) => {
+    const tw = textWidth(text, size, font === 'F2');
+    p.text(text, colX + (colW - tw) / 2, ty, font, size, color);
+  };
+  const blurbLines = wrapText(blurb, 13, colW - 10 * MM);
+  const cardH = Math.max(blurbLines.length * 6.8 * MM + 14 * MM, rowH * 0.52);
+  const cardY = rowTop - cardH;
+  card(p, colX, cardY, colW, cardH);
+  colText('ABOUT THIS BOOK', cardY + cardH - 10 * MM, 'F2', 10, PURPLE);
+  let by = cardY + cardH - 19 * MM;
+  for (const line of blurbLines) { colText(line, by, 'F1', 13, GREY); by -= 6.8 * MM; }
+  const quoteH = rowH - cardH - 6 * MM;
+  const quoteY = rowTop - rowH;
+  card(p, colX, quoteY, colW, quoteH, '0.965 0.933 0.996');
+  colText('REMEMBER', quoteY + quoteH - 10 * MM, 'F2', 9.5, GOLD);
+  let qy = quoteY + quoteH - 19 * MM;
+  for (const line of [...taglines, quote]) {
+    for (const wl of wrapText(line, 12.5, colW - 10 * MM)) { colText(wl, qy, 'F3', 12.5, PURPLE); qy -= 7 * MM; }
+    qy -= 2 * MM;
   }
-  y -= 5 * MM;
-  for (const line of taglines) { p.centred(line, y, 'F3', 13, PURPLE); y -= 7.5 * MM; }
-  p.centred('ekiddy.com', 14 * MM, 'F2', 11, FOOT);
+  p.rect(PAGE_W / 2 - 12 * MM, 16.5 * MM, 24 * MM, 0.7 * MM, GOLD);
+  p.centred('ekiddy.com', 11 * MM, 'F2', 11, FOOT);
   return p.build();
 }

@@ -175,8 +175,9 @@ async function handleSubmit(req, res, key) {
   const allRefs = reference ? [reference].concat(extraRefs) : [];
   const ar = typeof body.aspect_ratio === 'string' ? body.aspect_ratio : '16:9';
   const storybook = body.storybook === true;
-  // Storyboard grid (17 Dec 2026): panels carry printed banner/
-  // paragraph/footer text, so the no-text suffix must NOT apply.
+  // Storyboard grid (17 Dec 2026 18:08 IST): IMAGE-ONLY panels,
+  // contents are added natively in the PDF — so the no-text
+  // suffix DOES apply to storyboard requests too.
   const storyboard = storybook && body.storyboard === true;
   const want2K = body.resolution === '2K' && !storybook;
   const requestId = typeof body.request_id === 'string' && ID_RE.test(body.request_id) ? body.request_id : '';
@@ -211,7 +212,7 @@ async function handleSubmit(req, res, key) {
     if (key) {
       const payload = {
         model: STORYBOOK_MODEL,
-        prompt: storyboard ? prompt : prompt + NO_TEXT_SUFFIX,
+        prompt: prompt + NO_TEXT_SUFFIX,
         aspect_ratio: ar,
         quality: STORYBOOK_QUALITY,
         output_format: 'jpeg',

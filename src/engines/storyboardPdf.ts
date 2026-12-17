@@ -163,6 +163,43 @@ export interface StoryboardPdfPage {
   paragraph: string;
   footer: string;
   taglines?: string[];
+  badge?: string;
+  milestone?: string;
+  quote?: string;
+}
+
+/** Milestone + quote content for story pages (user 17 Dec 2026
+ * 18:07 IST: add contents, empty space is coming). Derived from
+ * the chapter's stage in the age-progression journey; generic,
+ * no country, complete sentences. */
+const STAGE_MILESTONES = [
+  'A small dream begins, and a brave heart believes it.',
+  'Studying hard turns curiosity into real knowledge.',
+  'A proud achievement proves that effort works.',
+  'Training every day builds skill, patience and courage.',
+  'A new chapter begins with hope and determination.',
+  'Learning from experts makes the dream stronger.',
+  'The first day in the role the dream becomes real.',
+  'Helping people turns success into kindness.',
+  'A dream fulfilled now gives back to everyone.',
+];
+const STAGE_QUOTES = [
+  '"Every great journey begins with one small dream."',
+  '"Small steps every day make big dreams come true."',
+  '"Believe in yourself, and keep going."',
+  '"Practice today makes tomorrow easier."',
+  '"Courage is starting even when you feel nervous."',
+  '"Learn from every teacher and every mistake."',
+  '"Your hard work has brought you here."',
+  '"Kindness is the greatest superpower of all."',
+  '"You are the hero of your own story."',
+];
+export function stageContent(index: number, storyPages: number): { milestone: string; quote: string } {
+  const at = storyPages <= 1
+    ? STAGE_MILESTONES.length - 1
+    : Math.round((index / (storyPages - 1)) * (STAGE_MILESTONES.length - 1));
+  const i = Math.min(STAGE_MILESTONES.length - 1, Math.max(0, at));
+  return { milestone: STAGE_MILESTONES[i], quote: STAGE_QUOTES[i] };
 }
 
 export function storyboardPdfPages(
@@ -188,7 +225,9 @@ export function storyboardPdfPages(
     ...chapters.map((panel, n) => ({
       kind: 'chapter' as const, imageIndex: panels.indexOf(panel), banner: panel.banner,
       titleLines: [panel.title], paragraph: shortComplete(panel.paragraph, 42),
-      footer: `${title} - Story page ${n + 1} of ${plan.storyPages} - Book page ${n + 3} of ${totalPages}`,
+      footer: `${title} - Story page ${n + 1} of ${plan.storyPages} - Book page ${n + 3} of ${totalPages} - ekiddy.com`,
+      badge: `CHAPTER ${n + 1}${panel.age ? `  -  AGE ${panel.age}` : ''}`,
+      ...stageContent(n, plan.storyPages),
     })),
     {
       kind: 'about' as const, imageIndex: lastChapterIdx, banner: '',
@@ -264,7 +303,9 @@ export async function buildStoryboardPdf(
       return refBackCoverPage(names, i, images[i], page.titleLines, page.paragraph, page.taglines ?? []);
     }
     const pageNumber = pageIdx + 1;
-    return refStoryPage(names, i, images[i], page.titleLines[0], page.paragraph, pageNumber);
+    return refStoryPage(names, i, images[i], page.titleLines[0], page.paragraph, pageNumber, {
+      badge: page.badge, milestone: page.milestone, quote: page.quote, footer: page.footer,
+    });
   });
   return assemblePdf(pages, images, names, title);
 }
