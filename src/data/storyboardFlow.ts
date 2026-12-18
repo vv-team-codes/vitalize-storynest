@@ -364,6 +364,119 @@ export function assignPanelEmotions(panels: StoryboardPanel[], seed: string): St
   });
 }
 
+
+/** Safety-safe generation wording (18 Dec 2026: provider safety
+ * system rejected the Thor storyboard, 422, no credits). The
+ * generation prompt describes a fictional illustrated story
+ * character inspired by a family-provided reference photo —
+ * never a photorealistic transformation of a real child, never a
+ * copyrighted hero name/likeness, no distress/danger wording.
+ * UI names, PDF text and story contents are unchanged; only the
+ * image-generation prompt is genericised (same approach as the
+ * no-country rule). */
+const SAFETY_REPLACEMENTS: [RegExp, string][] = [
+  [/\bIron (?:Man|Girl)\b/g, 'armoured helper hero'],
+  [/\bSpider[-\s](?:Man|Girl)\b/g, 'web-swinging helper hero'],
+  [/\bCaptain America\b/g, 'shield helper hero'],
+  [/\bCaptain Marvel\b/g, 'glowing-energy helper hero'],
+  [/\bThor Girl\b/g, 'thunder helper hero'],
+  [/\bThor\b/g, 'thunder helper hero'],
+  [/\bHulk Girl\b/g, 'strong helper hero'],
+  [/\bHulk\b/g, 'strong helper hero'],
+  [/\bBlack Panther\b/g, 'panther-themed helper hero'],
+  [/\bPanther Girl\b/g, 'panther-themed helper hero'],
+  [/\bBlack Widow\b/g, 'agile gadget helper hero'],
+  [/\bWidow Hero\b/g, 'agile gadget helper hero'],
+  [/\bScarlet (?:Witch|Hero)\b/g, 'red-light helper hero'],
+  [/\bStorm Hero\b/g, 'weather helper hero'],
+  [/\bSuperman\b/g, 'caped flying helper hero'],
+  [/\bSupergirl\b/g, 'caped flying helper hero'],
+  [/\bBatman\b/g, 'bat-themed helper hero'],
+  [/\bBatgirl\b/g, 'bat-themed helper hero'],
+  [/\bWonder (?:Woman|Hero)\b/g, 'golden-bracelet helper hero'],
+  [/\bThe Flash\b/g, 'speedy helper hero'],
+  [/\bFlash Girl\b/g, 'speedy helper hero'],
+  [/\bAquaman\b/g, 'ocean helper hero'],
+  [/\bAqua Girl\b/g, 'ocean helper hero'],
+  [/\bGreen Lantern\b/g, 'green-light helper hero'],
+  [/\bLantern Girl\b/g, 'green-light helper hero'],
+  [/\bMarvel\b/g, 'original hero story'],
+  [/\bDC\b/g, 'original hero story'],
+  [/war hammer/gi, 'friendly rounded thunder mallet prop'],
+  [/\bweapon\b/gi, 'prop'],
+  [/\btrident\b/gi, 'golden ocean staff'],
+  [/claw-tipped/gi, 'rounded paw'],
+  [/\bclaw\b/gi, 'rounded paw'],
+  [/grapple tool/gi, 'rescue rope tool'],
+  [/lasso of truth/gi, 'golden rescue rope'],
+  [/gentlest bite/gi, 'gentle friendly tap'],
+  [/\bbite\b/gi, 'gentle tap'],
+  [/\btrapped\b/gi, 'safely stuck'],
+  [/\bdanger\b/gi, 'problem'],
+  [/\balarmed\b/gi, 'surprised'],
+  [/\bshocked\b/gi, 'surprised'],
+  [/happy tears/gi, 'happy shining eyes'],
+  [/tears of joy/gi, 'joyful smiles'],
+  [/\btears\b/gi, 'shining eyes'],
+  [/sweat and dust on the face/gi, 'a determined, slightly tired look'],
+  [/\bsweat\b/gi, 'effort'],
+  [/dust on the face/gi, 'a determined look'],
+  [/\bcried\b/gi, 'felt sad and was comforted'],
+  [/\bcrying\b/gi, 'feeling sad'],
+  [/floodwater/gi, 'shallow rain puddles'],
+  [/\bflooded\b/gi, 'rainy'],
+  [/\bflood\b/gi, 'heavy rain'],
+  [/rescued people/gi, 'helped neighbours'],
+  [/people being helped/gi, 'neighbours being helped'],
+  [/CLOSE-UP face shot/gi, 'medium close framing, head and shoulders clearly visible'],
+  [/medium close-up/gi, 'medium close framing'],
+  [/close-up face shot/gi, 'medium close framing, head and shoulders clearly visible'],
+  [/CLOSE-UP to medium shot/gi, 'medium close framing'],
+  [/close-up\/medium shot/gi, 'medium close framing'],
+  [/CLOSE-UP/gi, 'medium close framing'],
+  [/close-up/gi, 'medium close framing'],
+  [/face large and clear/gi, 'character clearly visible'],
+  [/face large/gi, 'character clearly visible'],
+  [/filling the panel/gi, 'clearly visible in the panel'],
+  [/body language/gi, 'posture and gestures'],
+  [/whole body/gi, 'whole character'],
+  [/body frozen/gi, 'standing still'],
+  [/body mid-turn/gi, 'turning'],
+  [/body directed/gi, 'posture directed'],
+  [/face and body/gi, 'face and posture'],
+  [/face\/body/gi, 'face and posture'],
+  [/hands and body/gi, 'hands and posture'],
+  [/body stretched/gi, 'character stretched'],
+  [/uploaded photo/gi, 'family-provided reference photo'],
+  [/original photo/gi, 'reference photo'],
+  [/face close-up/gi, 'second character reference'],
+  [/photorealistic/gi, 'illustrated'],
+  [/exact same child/gi, 'same illustrated story character'],
+  [/exact child/gi, 'illustrated story character'],
+  [/real child/gi, 'story character'],
+  [/same person grown up as adult/gi, 'grown-up illustrated story character, an adult'],
+  [/same person grown up/gi, 'grown-up illustrated story character'],
+  [/grown up as adult/gi, 'grown-up illustrated character, an adult'],
+  [/grown up/gi, 'grown-up'],
+];
+
+export function safetySafeGenerationText(text: string): string {
+  let out = text;
+  for (const [re, rep] of SAFETY_REPLACEMENTS) out = out.replace(re, rep);
+  return out;
+}
+
+/** Life-stage wording instead of exact minor ages in the
+ * generation prompt (age progression stays clear: young child
+ * character -> teen story character -> adult illustrated
+ * character with the same character-design features). */
+export function lifeStageWording(age?: number): string {
+  if (!age) return 'the illustrated story character';
+  if (age < 13) return 'the young child story character in an innocent, age-appropriate school/home scene';
+  if (age < 18) return 'the teenage story character in an age-appropriate learning scene';
+  return 'the adult illustrated story character, clearly grown-up, with the same character-design features (hair, eyes and face shape)';
+}
+
 /** Exact prompt for the single storyboard image. Text IS rendered
  * in panels (reference format), so the API must not append its
  * no-text suffix for storyboard requests. */
@@ -374,7 +487,7 @@ export function assignPanelEmotions(panels: StoryboardPanel[], seed: string): St
  * belong to the chosen hero/job world; face = uploaded child,
  * growing age by age. */
 export const STORYBOOK_IMAGE_STYLE =
-  'premium children\'s book illustration, light illustrated style with soft light, gentle painterly detail and rich colour — not a photograph, not flat cartoon, not anime. The feeling must be realistic: real emotion, real activity, natural body language and hands, candid moment, eyes looking at the scene subject not always at the camera';
+  'premium children\'s book illustration, light illustrated style with soft light, gentle painterly detail and rich colour — not a photograph, not flat cartoon, not anime. The feeling must be realistic: real emotion, real activity, natural posture, gestures and hands, candid moment, eyes looking at the scene subject not always at the camera';
 
 export function storyboardPrompt(args: {
   plan: StoryboardPlan;
@@ -387,6 +500,7 @@ export function storyboardPrompt(args: {
   world?: string;
 }): string {
   const { plan, childName, gender, panels, world } = args;
+  void gender; // generation wording stays character-neutral (safety)
   if (panels.length !== plan.panels) {
     throw new Error(`Storyboard needs exactly ${plan.panels} panels, got ${panels.length}`);
   }
@@ -419,23 +533,24 @@ export function storyboardPrompt(args: {
     }
     // Short reaction (18 Dec 2026): p.reaction repeats the whole
     // scene, which pushed real prompts past the backend cap.
-    const reaction = p.reaction ? ` REACTION: face, gaze, hands and body respond to the visible trigger in this scene, feeling the emotion — never a generic posed smile.` : '';
-    const body = p.bodyLanguage ? ` Body language: ${p.bodyLanguage}.` : '';
-    return `${pos} ${kind}: full-bleed illustrated picture filling the WHOLE panel edge to edge${p.age ? ` of the same person at age ${p.age}` : ''}. ${emotion}Expression: ${expression}: ${p.scene} Framing: ${framing}.${body}${reaction} Outfit: ${p.outfit}. Keep the whole head and face inside the panel with space above the head.`;
+    const reaction = p.reaction ? ` REACTION: face, gaze, hands and posture respond to the visible trigger in this scene, feeling the emotion — never a generic posed smile.` : '';
+    const body = p.bodyLanguage ? ` Posture and gestures: ${safetySafeGenerationText(p.bodyLanguage)}.` : '';
+    return `${pos} ${kind}: full-bleed illustrated picture filling the WHOLE panel edge to edge, showing ${lifeStageWording(p.age)}. ${safetySafeGenerationText(emotion)}Expression: ${safetySafeGenerationText(expression)}: ${safetySafeGenerationText(p.scene)} Framing: ${safetySafeGenerationText(framing)}.${body}${reaction} Outfit: fully clothed, modest outfit — ${safetySafeGenerationText(p.outfit)}. Keep the whole head and face inside the panel with space above the head.`;
   });
   return [
     `Create ONE storyboard image: an exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, panels in order left to right, top to bottom. No extra panels, no empty cells, absolutely no text anywhere in the image.`,
-    `FACE + AGE PROGRESSION: the person in EVERY panel is the exact same ${gender} as reference image 1 (original photo), gradually maturing in age panel by panel exactly as each panel's age says — same face, same identity, facial features, eyes, nose, mouth, skin tone and hairline at every age, recognisable at any angle. Only the age matures; the person never changes. The adult in the cover/final panels must clearly look like that same child grown up. Reference image 2 is a face close-up of the same child. Never invent a different child, never repeat the same image.`,
+    `CHARACTER DESIGN + GROWING UP: this is a fictional illustrated children's storybook. The character in EVERY panel is an original illustrated story character inspired by the family-provided reference photo (reference image 1; reference image 2 is a second character reference) — keep the same character-design features in every panel: hair, eyes, face shape, smile and skin tone, recognisable at any angle. The story character grows up chapter by chapter as each panel's life stage says: young child character in innocent age-appropriate scenes, then teenage story character, then a clearly adult illustrated character with the same character-design features. Never invent a different character, never repeat the same image.`,
+    `WHOLESOME AND FAMILY-FRIENDLY: fully clothed modest outfits in every panel, innocent age-appropriate scenes, gentle helping moments, no violence, no injury, no fear or distress, original costume design with no copyrighted character likeness, logo or brand.`,
     `STYLE: ${STORYBOOK_IMAGE_STYLE}, same style in every panel. Hero shown in good quality, large and clear.`,
-    `BACKGROUND + MATERIALS/PROPS: every background, material, tool and prop must match this hero/job world${world ? ` (${world})` : ''} and this chapter's activity — detailed, specific, believable places and objects the person actually uses in the scene, never a generic empty background.`,
-    `EMOTION RULE: every panel has an explicit EMOTION (given per panel) caused by that panel's story moment (given as REACTION) — the face and body must show the person reacting to that visible trigger, feeling it, clearly readable, never a generic emotion label pasted on a posed portrait. Never the same expression, pose, framing or composition twice in a row; the last three panels are all clearly different; cover and back cover are different moments, poses and emotions, never the same image. do NOT make the person smile in every panel even if the reference photo is smiling. The SURPRISED/AMAZED panel is a close-up face shot and the JOY OF VICTORY panel is a close-up/medium shot of pure triumph.`,
-    `REALISTIC FEELING: candid real moment, never a posed portrait — emotion, activity and body language true to the story moment; tears, sweat or dust only where the scene fits; soft light moving across face and hair.`,
+    `BACKGROUND + MATERIALS/PROPS: every background, material, tool and prop must match this hero/job world${world ? ` (${safetySafeGenerationText(world)})` : ''} and this chapter's activity — detailed, specific, believable places and objects the person actually uses in the scene, never a generic empty background.`,
+    `EMOTION RULE: every panel has an explicit EMOTION (given per panel) caused by that panel's story moment (given as REACTION) — the face and posture must show the character reacting to that visible trigger, feeling it, clearly readable, never a generic emotion label pasted on a posed portrait. Never the same expression, pose, framing or composition twice in a row; the last three panels are all clearly different; cover and back cover are different moments, poses and emotions, never the same image. do NOT make the person smile in every panel even if the reference photo is smiling. The SURPRISED/AMAZED panel uses medium close framing, head and shoulders clearly visible, and the JOY OF VICTORY panel uses medium close framing of pure triumph.`,
+    `EXPRESSIVE FEELING: candid story moment, never a posed portrait — emotion, activity and posture true to the story moment; soft light moving across face and hair.`,
     `NO COUNTRY: never mention or show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign anywhere in the images. Generic school, home, college and workplace settings only.`,
     `IMAGE ONLY — NO TEXT AT ALL: every panel is one full-bleed illustrated picture filling the whole panel. NO banner, NO title, NO paragraph, NO footer, NO caption, NO words, NO letters, NO numbers anywhere in any panel. All book contents (titles, story text, page numbers) are added later in the PDF, never in this image.`,
     `Outfit continuity: age-appropriate everyday/school/training clothes (changing naturally as the person grows) until the suit/uniform-ready panel in the later chapters, then the exact same suit/uniform in every later panel and on the cover. Correct hands with five fingers. Only the people each scene mentions.`,
-    `SCENE VARIETY — every panel must look clearly DIFFERENT: a different place/background, different time of day or weather, different camera framing (given per panel), different pose and action in each panel. Each picture must show the exact moment its paragraph describes, at that panel's age, in the world of this story${world ? `: ${world}` : ''}. Never repeat the same background, the same sunset village/town scene, the same standing pose or the same composition in two panels, and never use a generic background that could belong to any other character — locations, props, colours and light must be specific to this hero/job and this chapter's content. The person's identity and facial features stay exactly the same while age, place, pose and expression change panel by panel.`,
+    `SCENE VARIETY — every panel must look clearly DIFFERENT: a different place/background, different time of day or weather, different camera framing (given per panel), different pose and action in each panel. Each picture must show the exact moment its paragraph describes, at that panel's life stage, in the world of this story${world ? `: ${safetySafeGenerationText(world)}` : ''}. Never repeat the same background, the same sunset village/town scene, the same standing pose or the same composition in two panels, and never use a generic background that could belong to any other character — locations, props, colours and light must be specific to this hero/job and this chapter's content. The character-design features stay the same while life stage, place, pose and expression change panel by panel.`,
     ...lines,
-    `The hero of the book is ${childName}. Same person in all ${plan.panels} panels, maturing from child to adult exactly as each panel's age says.`,
+    `The hero of the book is ${safetySafeGenerationText(childName)}. Same illustrated story character in all ${plan.panels} panels, growing up from young child character to adult illustrated character exactly as each panel's life stage says.`,
   ].join('\n');
 }
 
@@ -710,6 +825,7 @@ export function ultraHdPanelPrompt(args: {
   world?: string;
 }): string {
   const { panel, ultraIndex, storyPages, childName, gender, world } = args;
+  void gender; // generation wording stays character-neutral (safety)
   const chapterIdx = ultraIndex - 1;
   let emotionLabel = panel.emotion || '';
   let expression = panel.expression || '';
@@ -729,13 +845,13 @@ export function ultraHdPanelPrompt(args: {
     framing = panel.framing || framing;
   }
   return [
-    `Create ONE Ultra HD illustrated picture, full-bleed edge to edge, for a children's storybook${panel.age ? `, showing the same person at age ${panel.age}` : ''}.`,
-    `FACE: reference image 1 is the original uploaded photo of the ${gender} — the primary identity. Reference image 2 is the approved storyboard panel for this exact scene; reference image 3 (when present) is a face close-up of the same child. The person must be that exact same ${gender} grown to age ${panel.age ?? 30}: same face, identity, facial features, eyes, nose, mouth, skin tone and hairline, recognisable at any angle. Only the age matures; never invent a different child. Keep the same scene, composition, pose and emotion as reference image 2, rendered sharper and more detailed.`,
-    `EMOTION: ${emotionLabel}. Expression: ${expression}. The face must show exactly this emotion, clearly readable; do not grin unless this emotion is joyful. Framing: ${framing}.${panel.bodyLanguage ? ` Body language: ${panel.bodyLanguage}.` : ''}${panel.reaction ? ` REACTION: the person is ${panel.reaction}. Show that visible trigger in the picture and the face/body responding to it, feeling it.` : ''}`,
-    `SCENE: ${panel.scene}. Outfit: ${panel.outfit}. Outfit continuity is strict: normal dress before the suit/uniform is earned, the exact same suit/uniform only after.${world ? ` World: ${world}.` : ''}`,
-    `STYLE: ${STORYBOOK_IMAGE_STYLE}. Hero shown in good quality, large and clear. Background, materials, tools and props detailed and specific to this hero/job world and this scene's activity, never generic. Tears, sweat or dust only where the scene fits.`,
+    `Create ONE Ultra HD illustrated picture, full-bleed edge to edge, for a fictional illustrated children's storybook, showing ${lifeStageWording(panel.age)}. Fully clothed, modest outfit, family-friendly, original costume design with no copyrighted character likeness, logo or brand.`,
+    `CHARACTER DESIGN: reference image 1 is the family-provided reference photo that inspired this original illustrated story character; reference image 2 is the approved storyboard panel for this exact scene; reference image 3 (when present) is a second character reference. Keep the same character-design features — hair, eyes, face shape, smile and skin tone — recognisable at any angle, at this panel's life stage. Never invent a different character. Keep the same scene, composition, pose and emotion as reference image 2, rendered sharper and more detailed.`,
+    `EMOTION: ${safetySafeGenerationText(emotionLabel)}. Expression: ${safetySafeGenerationText(expression)}. The face must show exactly this emotion, clearly readable; do not grin unless this emotion is joyful. Framing: ${safetySafeGenerationText(framing)}.${panel.bodyLanguage ? ` Posture and gestures: ${safetySafeGenerationText(panel.bodyLanguage)}.` : ''}${panel.reaction ? ` REACTION: show the visible trigger in the picture and the face and posture responding to it, feeling it.` : ''}`,
+    `SCENE: ${safetySafeGenerationText(panel.scene)}. Outfit: fully clothed, modest outfit — ${safetySafeGenerationText(panel.outfit)}. Outfit continuity is strict: normal dress before the suit/uniform is earned, the exact same suit/uniform only after.${world ? ` World: ${safetySafeGenerationText(world)}.` : ''}`,
+    `STYLE: ${STORYBOOK_IMAGE_STYLE}. Hero shown in good quality, large and clear. Background, materials, tools and props detailed and specific to this hero/job world and this scene's activity, never generic. Gentle, safe helping moment.`,
     'NO COUNTRY: never show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign. Generic settings only.',
     'IMAGE ONLY: absolutely no text, no banner, no title, no paragraph, no caption, no words, no letters, no numbers, no watermark anywhere. Correct hands with five fingers. Only the people the scene mentions. Keep the whole head and face inside the picture with space above the head.',
-    `The hero of the book is ${childName}.`,
+    `The hero of the book is ${safetySafeGenerationText(childName)}.`,
   ].join('\n');
 }

@@ -74,9 +74,9 @@ describe('HD pictures automatic in Create PDF (corrected flow 18 Dec 2026)', () 
       world: 'Flash — lightning, speed trails',
     }));
     prompts.forEach((prompt, i) => {
-      expect(prompt).toContain(`age ${ultra[i].age}`);
-      expect(prompt).toContain('reference image 1 is the original uploaded photo');
-      expect(prompt).toContain('Reference image 2 is the approved storyboard panel');
+      expect(prompt).not.toMatch(/at age \d+/);
+      expect(prompt).toContain('family-provided reference photo');
+      expect(prompt).toContain('reference image 2 is the approved storyboard panel');
       expect(prompt).toContain('NO COUNTRY');
       expect(prompt).toContain("premium children's book illustration");
       expect(prompt).toContain('Background, materials, tools and props');

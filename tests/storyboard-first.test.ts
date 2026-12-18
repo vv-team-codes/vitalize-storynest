@@ -52,7 +52,7 @@ describe('storyboard-first grid', () => {
     expect(prompt).toContain('light illustrated style with soft light');
     expect(prompt).toContain('BACKGROUND + MATERIALS/PROPS');
     expect(prompt).toContain('match this hero/job world');
-    expect(prompt).toContain('gradually maturing in age');
+    expect(prompt).toContain('grows up chapter by chapter');
     expect(prompt).not.toContain('photorealistic');
     // Story contents live in the PDF, never in the generated image.
     expect(prompt).not.toContain('RAM THE FLASH');
@@ -62,7 +62,7 @@ describe('storyboard-first grid', () => {
       expect(prompt).not.toContain(`Story page ${i} of 5`);
       expect(prompt).toContain(`scene ${i}`);
     }
-    expect(prompt).toContain('same face');
+    expect(prompt).toContain('same character-design features');
     expect(() => storyboardPrompt({ plan, childName: 'Ram', gender: 'boy', panels: panels.slice(0, 5) })).toThrow();
   });
 
@@ -313,9 +313,10 @@ describe('scene variety prompt (user, 17 Dec 2026 11:16 IST)', () => {
     expect(prompt).toContain('SCENE VARIETY');
     expect(prompt).toContain('different place/background');
     expect(prompt).toContain('Never repeat the same background');
-    expect(prompt).toContain("Thor's own world");
+    expect(prompt).not.toContain('Thor');
+    expect(prompt).toContain("thunder helper hero's own world");
     expect(prompt).toContain('exact moment its paragraph describes');
-    expect(prompt).toContain('identity and facial features stay exactly the same');
+    expect(prompt).toContain('character-design features stay the same');
     // distinct framing instruction per panel
     const framings = [...prompt.matchAll(/Framing: ([^.]+)\./g)].map((m) => m[1]);
     expect(framings).toHaveLength(6);
@@ -362,12 +363,13 @@ describe('age-progression illustrated style (light illustration, 18 Dec 2026)', 
     expect(prompt).toContain('not flat cartoon');
     expect(prompt).not.toContain('photorealistic');
     expect(prompt).not.toMatch(/cartoon style|animated body/i);
-    expect(prompt).toContain('gradually maturing in age');
+    expect(prompt).toContain('grows up chapter by chapter');
     expect(prompt).not.toContain('same age in every panel');
     expect(prompt).toContain('do NOT make the person smile in every panel');
     expect(prompt).toContain('NO COUNTRY');
-    for (const age of ages) expect(prompt).toContain(`at age ${age}`);
-    expect(prompt).toContain('at age 30');
+    expect(prompt).not.toMatch(/at age \d+/);
+    expect(prompt).toContain('young child story character');
+    expect(prompt).toContain('adult illustrated story character');
   });
 
   it('occupation generation text has no country wording', async () => {
@@ -526,13 +528,13 @@ describe('emotion arc: surprised close-up + joy of victory (sir, 18 Dec 2026)', 
       expect(prompt).toContain('EMOTION RULE');
       expect(prompt).toContain('EMOTION: Surprised');
       expect(prompt).toContain('EMOTION: Joy of Victory');
-      expect(prompt).toContain('CLOSE-UP face shot');
-      expect(prompt).toContain('REALISTIC FEELING: candid real moment, never a posed portrait');
+      expect(prompt).toContain('medium close framing, head and shoulders clearly visible');
+      expect(prompt).toContain('EXPRESSIVE FEELING: candid story moment, never a posed portrait');
       expect(prompt).toContain('real emotion, real activity');
       expect(prompt).toContain('not always at the camera');
       expect(prompt).toContain('NO COUNTRY');
       expect(prompt).not.toMatch(/\bIndia\b|\bIndian\b|flag of/i);
-      expect(prompt.length).toBeLessThanOrEqual(12000);
+      expect(prompt.length).toBeLessThanOrEqual(30000); // backend storyboard cap
       const framings = [...prompt.matchAll(/Framing: ([^.]+)\./g)].map((m) => m[1]);
       expect(framings).toHaveLength(plan.panels);
       for (let i = 1; i < framings.length; i++) expect(framings[i]).not.toBe(framings[i - 1]);
