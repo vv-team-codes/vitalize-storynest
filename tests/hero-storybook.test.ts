@@ -88,3 +88,18 @@ describe('themed hero storybook (2 pictures per page)', () => {
     expect(text).toContain('MediaBox [0 0 612 792]');
   });
 });
+
+describe('outline backup story', () => {
+  it('gives every theme a 12-page story with two pictures per page', async () => {
+    const { HERO_THEMES } = await import('../src/data/heroThemes');
+    const { outlineThemeStory } = await import('../src/engines/heroThemeBook');
+    for (const theme of HERO_THEMES) {
+      const s = outlineThemeStory(theme);
+      expect(s.pages.length).toBe(12);
+      for (const p of s.pages) {
+        expect(p.narration.length).toBeGreaterThan(40);
+        expect(p.wide.scene && p.close.scene).toBeTruthy();
+      }
+    }
+  });
+});

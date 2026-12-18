@@ -19,26 +19,20 @@ import { ProjectsPage } from './pages/ProjectsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { StoryPage } from './pages/StoryPage';
 
-// Hidden test page (18 Dec 2026): only at #/hero-book, no menu link.
-const HERO_BOOK_HASH = '#/hero-book';
-const useHeroBookHash = (): boolean => {
-  const [on, setOn] = React.useState(() => typeof window !== 'undefined' && window.location.hash === HERO_BOOK_HASH);
-  React.useEffect(() => {
-    const sync = () => setOn(window.location.hash === HERO_BOOK_HASH);
-    window.addEventListener('hashchange', sync);
-    return () => window.removeEventListener('hashchange', sync);
-  }, []);
-  return on;
-};
-
 const ActiveRouteView: React.FC = () => {
-  const { activeRoute } = useEkiddy();
-  const heroBook = useHeroBookHash();
-  if (heroBook) return <HeroBookPage />;
+  const { activeRoute, navigate, user } = useEkiddy();
+  // Shareable link ekiddy.com/#/hero-book opens the Superhero Storybook
+  // (after sign-in when login is required).
+  React.useEffect(() => {
+    if (window.location.hash === '#/hero-book' && activeRoute !== 'herobook' && user.signedIn) navigate('herobook');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.signedIn]);
 
   switch (activeRoute) {
     case 'home':
       return <HomePage />;
+    case 'herobook':
+      return <HeroBookPage />;
     case 'story':
       return <StoryPage />;
     case 'book':

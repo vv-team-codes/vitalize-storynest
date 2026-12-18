@@ -4,6 +4,7 @@ import {
   BookText,
   FolderKanban,
   Library,
+  Shield,
 } from 'lucide-react';
 import { EmptyState } from '../components/common/EmptyState';
 import { StartBox } from '../components/home/StartBox';
@@ -38,6 +39,19 @@ export const HomePage: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--section-gap)' }}>
+      {/* New (18 Dec 2026): Superhero Storybook */}
+      <section className="card" aria-label="Superhero Storybook" style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', background: 'linear-gradient(135deg, #1b1f3b 0%, #3a1c6b 60%, #6b2b8f 100%)', color: '#fff', border: 'none' }}>
+        <Shield size={40} style={{ color: '#ffd13f', flexShrink: 0 }} />
+        <div style={{ flex: '1 1 260px' }}>
+          <div style={{ fontSize: '0.75rem', fontWeight: 800, letterSpacing: '0.08em', color: '#ffd13f' }}>NEW</div>
+          <h2 style={{ margin: '0.15rem 0', color: '#fff' }}>Superhero Storybook</h2>
+          <p style={{ margin: 0, opacity: 0.9 }}>Upload your child's photo and get a realistic, cinematic 12-page superhero adventure with two pictures on every page, ready to print in HD.</p>
+        </div>
+        <button type="button" className="btn btn-accent btn-full-mobile" onClick={() => navigate('herobook')}>
+          Make a Superhero Book <ArrowRight size={16} />
+        </button>
+      </section>
+
       {/* One-shot start: photo -> storybook or animation */}
       <StartBox />
 

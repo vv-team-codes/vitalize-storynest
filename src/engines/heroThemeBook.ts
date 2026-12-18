@@ -6,7 +6,8 @@
 // pictures, page 1's wide frame for everyday-clothes pictures.
 
 import type { HeroGender } from '../data/superheroes';
-import type { PictureOutfit, ThemePicture, ThemeStory } from '../data/heroThemeStories';
+import type { PictureOutfit, ThemePicture, ThemeStory, ThemeStoryPage } from '../data/heroThemeStories';
+import type { HeroTheme } from '../data/heroThemes';
 import { CINEMA, HERO_PROMPT_CAP, SAFETY, softenHeroPrompt, type HeroImageGenerator } from './heroStorybookPipeline';
 
 export interface ThemeBookOptions {
@@ -82,7 +83,12 @@ function identity(book: ThemeBook, anchors: Anchor[], close: boolean): string {
 }
 
 function castNotes(book: ThemeBook, scene: string): string {
-  const hits = book.story.cast.filter((c) => scene.includes(c.split(',')[0].replace(/^the /, '')) || scene.includes(c.split(' ')[0]));
+  // A recurring character is described when one of the first words of
+  // its description (its name or main noun) appears in the scene.
+  const low = scene.toLowerCase();
+  const hits = book.story.cast.filter((c) => c.split(/[,(]/)[0].toLowerCase().split(/[^a-z0-9'-]+/)
+    .filter((w) => w.length > 3 && !['with', 'that', 'this', 'from', 'their', 'about'].includes(w)).slice(0, 4)
+    .some((w) => low.includes(w)));
   return hits.length ? `Recurring characters (keep identical across the book): ${hits.join('; ')}.` : '';
 }
 
@@ -157,4 +163,94 @@ export async function generateThemeBookImages(args: {
     while (next < rest.length) await run(rest[next++]);
   }));
   return { images, failures };
+}
+
+// ---- Stories for every theme (18 Dec 2026) --------------------------
+// 1. hand-written story (THEME_STORIES) when the theme has one;
+// 2. otherwise a fresh story from the writer service
+//    (api/generate-hero-story.js, ChatGPT, ~2-3 minutes);
+// 3. if the writer is unavailable, a backup story built from the
+//    theme outline, so a parent always gets a book.
+
+
+export async function writeThemeStory(apiBase: string, theme: HeroTheme, opts: { gender: HeroGender; age: number; pages?: number }): Promise<ThemeStory> {
+  const res = await fetch(`${apiBase.replace(/\/$/, '')}/api/generate-hero-story`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      theme: { label: theme.label, heroTitle: theme.heroTitle, powerLine: theme.powerLine, setting: theme.setting, beats: theme.beats },
+      gender: opts.gender, age: opts.age, pages: Math.min(12, opts.pages || 12),
+    }),
+  });
+  const data = await res.json().catch(() => null) as { story?: Omit<ThemeStory, 'themeId' | 'heroTitle' | 'powerLine' | 'defaultSuitColours'> } | null;
+  if (!res.ok || !data?.story?.pages?.length) throw new Error(`story writer failed (${res.status})`);
+  const s = data.story;
+  return {
+    themeId: theme.id,
+    heroTitle: theme.heroTitle,
+    powerLine: theme.powerLine,
+    defaultSuitColours: theme.suitColours,
+    title: s.title,
+    subtitle: s.subtitle || `A ${theme.label} Adventure`,
+    villain: s.villain || undefined,
+    cast: (s.cast || []).filter(Boolean),
+    cover: s.cover,
+    back: s.back,
+    pages: s.pages.slice(0, 12),
+  };
+}
+
+const GENERIC: Record<string, { heading: string; text: string; dialogue: string; acting: string; outfit: PictureOutfit }> = {
+  learn: { heading: 'Learning the Power', outfit: 'suit', text: 'Powers do not come with instructions. At sunrise {name} practised in an empty field: too fast, too slow, wobbling, tumbling into the grass and laughing every time. Little by little the power began to listen, the way a new friend learns your name. By the time the sun was high, {name} could {power}. It felt wonderful, and a little bit scary. Because a power like this was not a toy. Somewhere, someday soon, somebody was going to need it.', dialogue: '"Okay... one more try. I can do this!"', acting: 'determined concentration with a playful edge: biting the lower lip, eyes narrowed, a small grin escaping' },
+  small: { heading: 'The First Small Rescue', outfit: 'suit', text: 'The first rescue was a small one: a kitten stuck high in a tree, crying for its family. Nobody else could reach it. {name} took a deep breath, used the new power very, very gently, and carried the trembling kitten down. The little girl who owned it hugged it so tightly that it squeaked. "Thank you!" she said, and stared at the suit with enormous eyes. {name} felt something warm and bright that had nothing to do with the power. Helping, it turned out, was the best feeling in the world.', dialogue: '"Here you go. Hold him close, he was very brave."', acting: 'gentle and proud: a soft warm smile, kind eyes looking at the little girl' },
+  doubt: { heading: 'When It Felt Too Big', outfit: 'suit', text: 'For a moment, it was all too much. {name} stopped, breathing hard, and looked at how big the problem had become. Maybe a kid could not fix something this huge. Maybe somebody stronger should do it. Then {name} saw the faces of the people waiting, a grandmother holding a small child, a family pressed together, all looking up with hope. {name} remembered the first rescue, and the kitten, and the warm bright feeling. Heroes are not people who never feel afraid. Heroes are people who help anyway.', dialogue: '"I am scared. But I am not giving up."', acting: 'frightened then resolved: wide worried eyes, a deep breath, the jaw setting with new courage; not smiling' },
+  home: { heading: 'The Hero Next Door', outfit: 'everyday', text: 'That night, back home in everyday clothes, {name} sat by the window and looked up at the stars. Nobody at school would ever guess. Tomorrow there would be homework, and breakfast, and a lost shoe to find. But deep inside, the power hummed softly, like a heartbeat, ready for the next time someone needed help. {name} smiled. Being a hero was never really about the suit. It was about a kind heart that always shows up.', dialogue: '"Whenever someone needs help... I will be there."', acting: 'quiet contentment: a soft sleepy smile, peaceful eyes looking up at the sky' },
+};
+
+/** Backup 12-page story from a theme outline (used if the writer fails). */
+export function outlineThemeStory(theme: HeroTheme): ThemeStory {
+  const [o1, o2, o3, ...mission] = theme.beats;
+  const fromBeat = (beat: string, i: number, outfit: PictureOutfit): ThemeStoryPage => {
+    const [head, ...rest] = beat.split(':');
+    const body = rest.join(':').trim() || beat;
+    const sentence = body.charAt(0).toUpperCase() + body.slice(1);
+    const narration = `${sentence} In ${theme.setting}, everything seemed to hold its breath. {name} felt the moment arrive like a drumbeat in the chest: this was why the power had come. ` +
+      `Every second mattered, every choice mattered, and every person mattered. {name} thought about the people who were counting on help, took one steady breath, and moved. ` +
+      `${i >= mission.length - 1 ? 'When it was over, the cheers rose like music, and {name} finally let out a long, happy breath.' : 'There was no time to be scared, only time to be brave.'}`;
+    return {
+      heading: head.trim().length < 30 ? head.trim() : 'The Mission',
+      narration, dialogue: '"I am here. Let me help!"',
+      wide: { outfit, scene: `${beat.replace(/^[^:]+:\s*/, '')} - set in ${theme.setting}, {name} at the heart of the action`, acting: 'brave and focused, body ready for action', camera: 'cinematic wide shot', light: 'dramatic film lighting' },
+      close: { outfit, scene: `{name} in the middle of this moment: ${body}`, acting: i === mission.length - 1 ? 'joyful and proud, a huge beaming smile' : 'determined and caring, brows drawn together, eyes fixed on the people who need help', camera: 'emotional close-up', light: 'cinematic light matching the scene' },
+    };
+  };
+  const generic = (k: keyof typeof GENERIC): ThemeStoryPage => {
+    const g = GENERIC[k];
+    const text = g.text.replace('{power}', theme.powerLine.replace(/^(can |has )/, ''));
+    return {
+      heading: g.heading, narration: text, dialogue: g.dialogue,
+      wide: { outfit: g.outfit, scene: `${g.heading}: ${text.split('. ')[0]}, in ${theme.setting}`, acting: g.acting, camera: 'cinematic wide shot', light: 'warm cinematic light' },
+      close: { outfit: g.outfit, scene: `{name} close-up during "${g.heading}"`, acting: g.acting, camera: 'emotional close-up', light: 'soft cinematic light on the face' },
+    };
+  };
+  const origin = (beat: string, outfit: PictureOutfit, heading: string): ThemeStoryPage => {
+    const p = fromBeat(beat, 0, outfit);
+    return { ...p, heading, narration: `${beat.split(':').slice(1).join(':').trim().replace(/^./, (c) => c.toUpperCase())} It was the kind of moment {name} would remember forever. The air seemed to sparkle, the world seemed to slow down, and {name}'s heart beat fast with wonder. Something new was beginning, something nobody else could see yet. {name} did not know it, but the whole city would soon be very glad that this kind, curious kid had been in exactly the right place at exactly the right time.` };
+  };
+  const m = mission.map((b, i) => fromBeat(b, i, 'suit'));
+  const pages: ThemeStoryPage[] = [
+    origin(o1, 'everyday', 'An Ordinary Day'),
+    origin(o2, 'everyday', 'The Gift'),
+    origin(o3, 'transforming', 'The Transformation'),
+    generic('learn'), generic('small'),
+    m[0], m[1], m[2], generic('doubt'), m[3], m[4],
+    generic('home'),
+  ].slice(0, 12);
+  return {
+    themeId: theme.id, heroTitle: theme.heroTitle, powerLine: theme.powerLine, defaultSuitColours: theme.suitColours,
+    title: `{name}: ${theme.heroTitle.replace(/^the /, 'The ')}`, subtitle: `A ${theme.label} Adventure`, cast: [],
+    cover: { outfit: 'suit', scene: `{name} as the hero of a movie poster above ${theme.setting}, power glowing`, acting: 'confident heroic look into the lens, a brave half smile', camera: 'hero key-art, low angle', light: 'epic backlight, volumetric rays' },
+    back: { outfit: 'suit', scene: `{name} resting peacefully at sunset above ${theme.setting}, everyone safe below`, acting: 'peaceful and proud, soft smile', camera: 'wide calm shot', light: 'warm sunset', blurb: `When trouble comes to ${theme.setting}, one kind kid discovers a power to protect everyone. Every hero starts as a kid with a kind heart.` },
+    pages,
+  };
 }

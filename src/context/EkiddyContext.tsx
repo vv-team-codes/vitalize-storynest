@@ -322,6 +322,11 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setEditingProjectId(null);
     }
     setActiveRoute(route);
+    // Superhero Storybook has a shareable link: ekiddy.com/#/hero-book
+    if (typeof window !== 'undefined') {
+      const wantHash = route === 'herobook' ? '#/hero-book' : '';
+      if (window.location.hash !== wantHash) window.history.replaceState(null, '', window.location.pathname + window.location.search + wantHash);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

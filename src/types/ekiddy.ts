@@ -2,6 +2,7 @@ import type { StoryboardPanel } from '../data/storyboardFlow';
 
 export type RouteId =
   | 'home'
+  | 'herobook'
   | 'story'
   | 'book'
   | 'animation'
