@@ -269,6 +269,53 @@ export async function buildStoryboardPdf(
   }
   // Single q0.98 encode at 2x embed size (HD fix, 17 Dec 2026).
   const images = await storyboardPictureCrops(storyboardImage, plan, panels);
+  return composeStoryboardPdf(images, plan, title, panels, meta);
+}
+
+/** One Ultra HD panel picture at native size (no upscale: the
+ * generated picture itself is ~1536px wide, ~219 DPI in the
+ * 178mm picture box). Single JPEG q0.95 encode. */
+export async function ultraHdJpegImage(dataUrl: string): Promise<JpegImage> {
+  const img = await loadImage(dataUrl);
+  const width = img.naturalWidth || img.width;
+  const height = img.naturalHeight || img.height;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no canvas');
+  ctx.drawImage(img, 0, 0, width, height);
+  const b64 = canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { bytes, width, height };
+}
+
+/** PDF from separately generated Ultra HD panels (cover + N
+ * chapters + back, aligned with ultraHdPanels order), same FB
+ * design and contents as the standard storyboard PDF. */
+export async function buildUltraHdStoryboardPdf(
+  ultraImages: string[],
+  plan: StoryboardPlan,
+  title: string,
+  panels: StoryboardPanel[],
+  meta: StoryboardPdfMeta,
+): Promise<Blob> {
+  if (ultraImages.length !== panels.length || ultraImages.some((i) => !i)) {
+    throw new Error(`Ultra HD PDF needs ${panels.length} finished pictures, got ${ultraImages.filter(Boolean).length}`);
+  }
+  const images = await Promise.all(ultraImages.map(ultraHdJpegImage));
+  return composeStoryboardPdf(images, plan, title, panels, meta);
+}
+
+function composeStoryboardPdf(
+  images: JpegImage[],
+  plan: StoryboardPlan,
+  title: string,
+  panels: StoryboardPanel[],
+  meta: StoryboardPdfMeta,
+): Blob {
   const names = images.map((_, i) => `Im${i + 1}`);
   // Native text top, picture-only crop below — one composition.
   const pages: string[] = storyboardPdfPages(plan, title, panels, meta).map((page, pageIdx) => {

@@ -10,6 +10,7 @@ import {
   type DreamJob,
 } from '../data/dreamJobs';
 import type { EkiddyProject } from '../types/ekiddy';
+import type { StoryboardPanel } from '../data/storyboardFlow';
 
 /** Build the My Creations project for a Dream Job story book. */
 export function buildDreamJobProject(args: {
@@ -32,6 +33,9 @@ export function buildDreamJobProject(args: {
   engineVersion?: string;
   characterProfile?: unknown;
   storyBible?: unknown;
+  storyboardSheets?: string[];
+  storyboardPanels?: StoryboardPanel[];
+  ultraHdImages?: (string | null)[];
 }): EkiddyProject {
   const name = args.childName.trim() || 'Little Dreamer';
   const storyPages = args.storyPages ?? args.images.length;
@@ -67,6 +71,9 @@ export function buildDreamJobProject(args: {
       engineVersion: args.engineVersion,
       characterProfile: args.characterProfile,
       storyBible: args.storyBible,
+      storyboardSheets: args.storyboardSheets?.length ? args.storyboardSheets : undefined,
+      storyboardPanels: args.storyboardPanels?.length ? args.storyboardPanels : undefined,
+      ultraHdImages: args.ultraHdImages?.some(Boolean) ? args.ultraHdImages : undefined,
     },
     pages: args.images.flatMap((image, i) =>
       image

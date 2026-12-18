@@ -1,3 +1,5 @@
+import type { StoryboardPanel } from '../data/storyboardFlow';
+
 export type RouteId =
   | 'home'
   | 'story'
@@ -153,6 +155,11 @@ export interface EkiddyProject {
     characterProfile?: unknown;
     /** Story Bible the pictures were generated from. */
     storyBible?: unknown;
+    /** Storyboard sheet + panels (resume Ultra HD / free re-download). */
+    storyboardSheets?: string[];
+    storyboardPanels?: StoryboardPanel[];
+    /** Ultra HD per-panel pictures, cover + chapters + back. */
+    ultraHdImages?: (string | null)[];
   };
   superhero?: {
     heroId: string;
@@ -181,6 +188,9 @@ export interface EkiddyProject {
     /** Vision-matched story headings/paragraphs (earlier books). */
     customChapters?: { heading: string; text: string }[];
     customBackBlurb?: string;
+    storyboardPanels?: StoryboardPanel[];
+    /** Ultra HD per-panel pictures, cover + chapters + back. */
+    ultraHdImages?: (string | null)[];
   };
   type: ProjectType;
   title: string;

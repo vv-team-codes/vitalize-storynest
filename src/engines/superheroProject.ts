@@ -11,6 +11,7 @@ import {
   type Superhero,
 } from '../data/superheroes';
 import type { EkiddyProject } from '../types/ekiddy';
+import type { StoryboardPanel } from '../data/storyboardFlow';
 
 /** Build the My Creations project for a Superhero Adventure book. */
 export function buildSuperheroProject(args: {
@@ -32,6 +33,8 @@ export function buildSuperheroProject(args: {
   characterProfile?: unknown;
   storyBible?: unknown;
   storyboardSheets?: string[];
+  storyboardPanels?: StoryboardPanel[];
+  ultraHdImages?: (string | null)[];
   customChapters?: ({ heading: string; text: string } | null)[];
   customBackBlurb?: string;
 }): EkiddyProject {
@@ -68,6 +71,8 @@ export function buildSuperheroProject(args: {
       characterProfile: args.characterProfile,
       storyBible: args.storyBible,
       storyboardSheets: args.storyboardSheets?.length ? args.storyboardSheets : undefined,
+      storyboardPanels: args.storyboardPanels?.length ? args.storyboardPanels : undefined,
+      ultraHdImages: args.ultraHdImages?.some(Boolean) ? args.ultraHdImages : undefined,
       customChapters: args.customChapters?.every(Boolean) ? (args.customChapters as { heading: string; text: string }[]) : undefined,
       customBackBlurb: args.customBackBlurb || undefined,
     },
