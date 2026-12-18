@@ -18,7 +18,8 @@ describe('realistic style, no illustration', () => {
     for (const w of ['photorealistic cinematic real-life photography',
       'real skin texture', 'real hair strands', 'real fabric weave',
       'natural true-to-life light', 'realistic emotion, activity and posture',
-      'NOT illustration, NOT comic book, NOT cartoon, NOT anime',
+      'NOT illustration, NOT illustrated comic art, NOT cartoon, NOT anime',
+      'realistic photo comic-panel layout',
       'no ink outlines, no halftone dots']) {
       expect(STORYBOOK_IMAGE_STYLE).toContain(w);
     }

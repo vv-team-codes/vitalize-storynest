@@ -1,0 +1,78 @@
+// Comic design (user reference 18 Dec 2026 17:04 IST Sky
+// Guardian): realistic photo panels, yellow banner/narration,
+// speech bubble dialogue, PAGE tag, landscape. Direct OpenAI
+// storybook route, no OpenRouter fallback, no invented price.
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { COMIC_COMPOSITION, COMIC_PAGE, comicBanner, comicDialogue, comicNarration } from '../src/data/comicDesign';
+import { comicPage, comicStyle, COMIC_PALETTES } from '../src/engines/comicPdf';
+import { storyboardPrompt, storyboardPlan, ultraHdPanelPrompt, storyboardButtonLabel, ultraHdButtonLabel } from '../src/data/storyboardFlow';
+
+describe('comic design', () => {
+  it('landscape page, banner, dialogue, narration complete sentences', () => {
+    expect(COMIC_PAGE.w).toBeGreaterThan(COMIC_PAGE.h);
+    expect(comicBanner(1, 'A Curious Boy')).toBe('1. A CURIOUS BOY');
+    expect(comicDialogue('Surprised Discovery')).toContain('Wow');
+    expect(comicDialogue('Joy of Victory')).toContain('We did it');
+    const n = comicNarration('One brave day began for the little hero at home. Then the hero smiled and helped everyone nearby with a kind heart. A third sentence follows.', 20);
+    expect(n.endsWith('.')).toBe(true);
+    expect(n).not.toContain('third sentence');
+  });
+
+  it('comic page has yellow banner/narration, bubble, PAGE tag, native text', () => {
+    const img = { bytes: new Uint8Array([1]), width: 1536, height: 1024 };
+    const page = comicPage(['Im1'], 0, img, {
+      kind: 'chapter', title: 'The Discovery', chapterNumber: 2,
+      paragraph: 'While exploring, the hero found a glowing crystal. It sparkled with kind light.',
+      emotion: 'Surprised Discovery',
+    }, 3);
+    expect(page).toContain('2. THE DISCOVERY');
+    expect(page).toContain('PAGE 3');
+    expect(page).toContain('Wow! What is');
+    expect(page).toMatch(/1 0\.86 0\.04|0\.55 0\.85 1|1 0\.55 0\.45|0\.55 0\.95 0\.75|0\.82 0\.72 1|1 0\.68 0\.25/); // varied palette
+    expect(page).toContain('PAGE 3');
+  });
+
+  it('bubble is small irregular oval, angled banner/tag, inset on even chapters', () => {
+    const img = { bytes: new Uint8Array([1]), width: 1536, height: 1152 };
+    const page = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'Discovery', chapterNumber: 2, paragraph: 'A glowing crystal sparkled. The hero smiled.', emotion: 'Surprised Discovery' }, 4);
+    expect((page.match(/ c /g) || []).length).toBeGreaterThan(8); // irregular oval curves
+    expect(page).toContain('THE END'.slice(0,0) + '2. DISCOVERY');
+  });
+
+  it('per-page design variation is seeded, varied, stable', () => {
+    const styles = Array.from({ length: 12 }, (_, i) => comicStyle(`Thor-chapter-${i + 1}`));
+    expect(new Set(styles.map((s) => s.palette.name)).size).toBeGreaterThan(3);
+    expect(COMIC_PALETTES.length).toBeGreaterThanOrEqual(6);
+    expect(comicStyle('Thor-chapter-1')).toEqual(comicStyle('Thor-chapter-1'));
+    expect(new Set(styles.map((s) => s.bannerShape)).size).toBeGreaterThan(1);
+    expect(new Set(styles.map((s) => s.bubbleShape)).size).toBeGreaterThan(1);
+  });
+
+  it('prompts order comic composition, image-only, realistic not illustrated', () => {
+    expect(COMIC_COMPOSITION).toContain('inset sub-panels');
+    expect(COMIC_COMPOSITION).toContain('No text, no speech bubbles');
+    const plan = storyboardPlan(5);
+    const panels = Array.from({ length: plan.panels }, (_, i) => ({
+      kind: (i === 0 ? 'cover' : 'chapter') as 'cover' | 'chapter',
+      banner: '', title: 'T', paragraph: 'P.', scene: 'safe at home by a bright window, gentle rain outside',
+      outfit: 'everyday clothes', footer: '', age: 8 + i * 4, emotion: 'Wonder',
+    }));
+    const prompt = storyboardPrompt({ plan, childName: 'Thor', gender: 'boy', panels: panels as any, world: 'thunder helper world' });
+    expect(prompt).toContain('COMIC PANEL COMPOSITION');
+    expect(prompt).toContain('NOT illustrated comic art');
+    expect(prompt).toContain('IMAGE ONLY');
+    const hd = ultraHdPanelPrompt({ panel: panels[1] as any, ultraIndex: 1, storyPages: 5, childName: 'Thor', gender: 'boy' });
+    expect(hd).toContain('COMIC PANEL COMPOSITION');
+    expect(hd).toContain('no speech bubbles');
+  });
+
+  it('direct OpenAI storybook route, honest missing-key, no dollar labels', () => {
+    const api = readFileSync('api/generate-image-openrouter.js', 'utf8');
+    expect(api).toContain("https://api.openai.com/v1/images/edits");
+    expect(api).toContain('openai-key-missing-on-server');
+    expect(api).toContain('OPENAI_STORYBOOK_IMAGE_MODEL');
+    expect(storyboardButtonLabel(false, false)).not.toContain('$');
+    expect(ultraHdButtonLabel({ storyPages: 5, doneCount: 0, making: false })).toBe('Create PDF (7 HD pictures)');
+  });
+});

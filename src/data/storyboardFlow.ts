@@ -4,7 +4,9 @@
 // back-cover panel when it fills the grid). Step 2: PDF cropped
 // panel-by-panel from that same image — no new generation.
 
-export const STORYBOARD_COST_USD_ESTIMATE = 0.07; // one OpenAI image, high quality
+import { COMIC_COMPOSITION } from './comicDesign';
+
+export const STORYBOARD_COST_USD_ESTIMATE = 0.07; // legacy estimate; direct OpenAI price unverified, labels show image count only
 
 export interface StoryboardPlan {
   storyPages: number;
@@ -537,7 +539,7 @@ export function lifeStageWording(age?: number): string {
  * props belong to the chosen hero/job world; same character
  * features recognisable every panel, growing clearly age by age. */
 export const STORYBOOK_IMAGE_STYLE =
-  'photorealistic cinematic real-life photography — real skin texture, real hair strands, real fabric weave, materials and props, natural true-to-life light and shadows, realistic depth of field, like a still from a wholesome family film, with realistic emotion, activity and posture — explicitly NOT illustration, NOT comic book, NOT cartoon, NOT anime, NOT manga, NOT chibi, NOT painterly, no ink outlines, no halftone dots. Natural posture, gestures and hands, candid real-life story moment, eyes looking at the scene subject not always at the camera';
+  'photorealistic cinematic real-life photography in a realistic photo comic-panel layout — real skin texture, real hair strands, real fabric weave, materials and props, natural true-to-life light and shadows, realistic depth of field, like a still from a wholesome family film, with realistic emotion, activity and posture — explicitly NOT illustration, NOT illustrated comic art, NOT cartoon, NOT anime, NOT manga, NOT chibi, NOT painterly, no ink outlines, no halftone dots. Natural posture, gestures and hands, candid real-life story moment, eyes looking at the scene subject not always at the camera';
 
 export function storyboardPrompt(args: {
   plan: StoryboardPlan;
@@ -592,6 +594,7 @@ export function storyboardPrompt(args: {
     `CHARACTER + GROWING UP: this is a wholesome fictional family storybook photographed like real life. The character in EVERY panel is a fictional story character inspired by the family-provided reference photo (reference image 1; reference image 2 is a second character reference) — keep the same facial features in every panel: hair, eyes, face shape, smile and skin tone, recognisable at any angle. The story character grows up VISIBLY chapter by chapter as each panel's life stage says: small young child with round young face, then taller older child, then tall slim teenager, then young adult, then a clearly adult man or woman in their thirties with mature face shape, broader adult build and adult hairstyle — each later panel clearly older and taller than the one before, never the same age twice, cover and back cover clearly adult, never teenage-looking. Same facial features at every age. Never invent a different character, never repeat the same image.`,
     `WHOLESOME AND FAMILY-FRIENDLY: fully clothed modest outfits in every panel, innocent age-appropriate scenes, gentle helping moments, everyone safe and comfortable in every panel, original costume design with no copyrighted character likeness, logo or brand. Early chapters: the young character is safe at home or school, calmly thinking how to help while neighbours wait safely nearby.`,
     `STYLE: ${STORYBOOK_IMAGE_STYLE}, same style in every panel. Hero shown in good quality, large and clear.`,
+    COMIC_COMPOSITION,
     `BACKGROUND + MATERIALS/PROPS: every background, material, tool and prop must match this hero/job world${world ? ` (${safetySafeGenerationText(world)})` : ''} and this chapter's activity — detailed, specific, believable places and objects the person actually uses in the scene, never a generic empty background.`,
     `EMOTION RULE: every panel has an explicit EMOTION (given per panel) caused by that panel's story moment (given as REACTION) — the face and posture must show the character reacting to that visible trigger, feeling it, clearly readable, never a generic emotion label pasted on a posed portrait. Never the same expression, pose, framing or composition twice in a row; the last three panels are all clearly different; cover and back cover are different moments, poses and emotions, never the same image. do NOT make the person smile in every panel even if the reference photo is smiling. The SURPRISED/AMAZED panel uses medium close framing, head and shoulders clearly visible, and the JOY OF VICTORY panel uses medium close framing of pure triumph.`,
     `EXPRESSIVE FEELING: candid real-life story moment, never a posed portrait — realistic emotion, activity and posture true to the story moment.`,
@@ -754,7 +757,7 @@ export const storyboardPdfPageCount = (storyPages: number): number => storyPages
 export const storyboardButtonLabel = (making: boolean, hasStoryboard: boolean): string =>
   making
     ? 'Creating storyboard…'
-    : `${hasStoryboard ? 'Regenerate storyboard' : 'Create storyboard'} (Credits: ~$${STORYBOARD_COST_USD_ESTIMATE.toFixed(2)} for 1 storyboard image)`;
+    : `${hasStoryboard ? 'Regenerate storyboard' : 'Create storyboard'} (1 storyboard image)`;
 
 export const pdfButtonEnabled = (
   hasStoryboard: boolean, making: boolean, hasPhoto = true, hdComplete = false,
@@ -821,10 +824,9 @@ export function ultraHdButtonLabel(args: {
   if (args.making) return `Creating HD pictures for PDF… ${args.progressDone ?? args.doneCount}/${total}`;
   const remaining = total - Math.min(total, Math.max(0, args.doneCount));
   if (remaining <= 0) return 'Create PDF (free — HD pictures already made)';
-  const cost = (remaining * ULTRA_HD_PANEL_COST_USD_ESTIMATE).toFixed(2);
   return args.doneCount > 0
-    ? `Resume Create PDF (Credits: ~$${cost} for ${remaining} remaining HD pictures)`
-    : `Create PDF (Credits: ~$${cost} for ${total} HD pictures)`;
+    ? `Resume Create PDF (${remaining} remaining HD pictures)`
+    : `Create PDF (${total} HD pictures)`;
 }
 
 /** Aspect per panel kind, matching the PDF picture boxes: cover
@@ -919,7 +921,7 @@ export function ultraHdPanelPrompt(args: {
     `CHARACTER: reference image 1 is the family-provided reference photo that inspired this fictional story character; reference image 2 is the approved storyboard panel for this exact scene; reference image 3 (when present) is a second character reference. Keep the same facial features — hair, eyes, face shape, smile and skin tone — recognisable at any angle, shown at exactly this panel's life stage: child panels small with round young face, teenage panels tall and slim, adult panels clearly a grown adult in their thirties with mature face and broader build, never teenage-looking. Never invent a different character. Keep the same scene, composition, pose and emotion as reference image 2, rendered sharper and more detailed.`,
     `EMOTION: ${safetySafeGenerationText(emotionLabel)}. Expression: ${safetySafeGenerationText(expression)}. The face must show exactly this emotion, clearly readable; do not grin unless this emotion is joyful. Framing: ${safetySafeGenerationText(framing)}.${panel.bodyLanguage ? ` Posture and gestures: ${safetySafeGenerationText(panel.bodyLanguage)}.` : ''}${panel.reaction ? ` REACTION: show the visible trigger in the picture and the face and posture responding to it, feeling it.` : ''}`,
     `SCENE: ${safetySafeGenerationText(panel.scene)}. Outfit: fully clothed, modest outfit — ${safetySafeGenerationText(panel.outfit)}. Outfit continuity is strict: normal dress before the suit/uniform is earned, the exact same suit/uniform only after.${world ? ` World: ${safetySafeGenerationText(world)}.` : ''}`,
-    `STYLE: ${STORYBOOK_IMAGE_STYLE}. Hero shown in good quality, large and clear. Background, materials, tools and props detailed and specific to this hero/job world and this scene's activity, never generic. Calm safe story moment: the character and everyone in the picture are safe and comfortable; a gentle helping or thoughtful thinking moment, especially in early chapters where the young character is safe at home or school.`,
+    `STYLE: ${STORYBOOK_IMAGE_STYLE}. ${COMIC_COMPOSITION} Hero shown in good quality, large and clear. Background, materials, tools and props detailed and specific to this hero/job world and this scene's activity, never generic. Calm safe story moment: the character and everyone in the picture are safe and comfortable; a gentle helping or thoughtful thinking moment, especially in early chapters where the young character is safe at home or school.`,
     'NO COUNTRY: never show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign. Generic settings only.',
     'IMAGE ONLY: absolutely no text, no banner, no title, no paragraph, no caption, no speech bubbles, no sound-effect words, no words, no letters, no numbers, no watermark anywhere. Correct hands with five fingers. Only the people the scene mentions. Keep the whole head and face inside the picture with space above the head.',
     `The hero of the book is ${safetySafeGenerationText(childName)}.`,

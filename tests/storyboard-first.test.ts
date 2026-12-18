@@ -49,7 +49,8 @@ describe('storyboard-first grid', () => {
     // Realistic style, no illustration (18 Dec 2026): expressive feeling,
     // hero/job-world backgrounds + props, face growing age by age.
     expect(prompt).toContain('photorealistic cinematic real-life photography');
-    expect(prompt).toContain('NOT illustration, NOT comic book');
+    expect(prompt).toContain('NOT illustration, NOT illustrated comic art');
+    expect(prompt).toContain('COMIC PANEL COMPOSITION');
     expect(prompt).toContain('real skin texture');
     expect(prompt).toContain('BACKGROUND + MATERIALS/PROPS');
     expect(prompt).toContain('match this hero/job world');
@@ -94,7 +95,7 @@ describe('storyboard-first grid', () => {
       expect(src).toContain('savedStoryboardPanelsUsable');
       expect(src).toContain('pdfButtonHint');
     }
-    expect(storyboardButtonLabel(false, false)).toContain('Create storyboard (Credits: ~$0.07');
+    expect(storyboardButtonLabel(false, false)).toBe('Create storyboard (1 storyboard image)');
     expect(storyboardButtonLabel(false, true)).toContain('Regenerate storyboard');
     expect(STORYBOARD_COST_USD_ESTIMATE).toBe(0.07);
   });
@@ -110,7 +111,8 @@ describe('storyboard-first grid', () => {
       expect(src).toContain('buildStoryboardPdf');
       expect(src).not.toContain('Continue my storybook');
     }
-    expect(api).toContain("const STORYBOOK_MODEL = 'openai/gpt-image-2.6-sunburst'");
+    expect(api).toContain('api.openai.com/v1/images/edits');
+    expect(api).toContain('openai-key-missing-on-server');
     expect(api).toContain('prompt: prompt + NO_TEXT_SUFFIX');
   });
 });
@@ -145,9 +147,9 @@ describe('storyboard PDF: native text top, picture-only crop below (17 Dec 2026)
   it('PDF always cover + dedication + N story + about + back cover (reference format)', () => {
     for (const n of [5, 10, 15]) expect(storyboardPdfPageCount(n)).toBe(n + 4);
     const pdf = readFileSync('src/engines/storyboardPdf.ts', 'utf8');
-    expect(pdf).toContain('refCoverPage(');
-    expect(pdf).toContain('refStoryPage(');
-    expect(pdf).toContain('refBackCoverPage(');
+    expect(pdf).toContain('comicPage(');
+    expect(pdf).toContain('COMIC_PAGE');
+    expect(pdf).toContain("kind: 'back'");
     expect(pdf).toContain('detectedPictureCropRects');
     expect(pdf).not.toContain('PAGE_H - h) / 2'); // no letterboxed panel page
   });
@@ -189,7 +191,7 @@ describe('HD photo + storyboard-only preview (17 Dec 2026)', () => {
     expect(pdf).toContain("toDataURL('image/jpeg', 0.98)");
     expect(pdf).not.toContain('toJpeg(crop');
     const api = readFileSync('api/generate-image-openrouter.js', 'utf8');
-    expect(api).toContain('output_compression: 100');
+    expect(api).toContain('api.openai.com/v1/images/edits');
   });
 
   it('PDF picture is balanced, not oversized (user 17 Dec 2026: too big in PDF)', async () => {
@@ -205,7 +207,7 @@ describe('HD photo + storyboard-only preview (17 Dec 2026)', () => {
     expect(fit.w / fit.h).toBeCloseTo(571 / 663, 5);
     // Storyboard PDF uses compact picture on every page kind.
     const pdf = readFileSync('src/engines/storyboardPdf.ts', 'utf8');
-    expect(pdf).toContain('refStoryPage'); expect(pdf).toContain('refDedicationPage'); expect(pdf).toContain('refAboutPage');
+    expect(pdf).toContain('comicPage'); expect(pdf).toContain('A Special Dedication'); expect(pdf).toContain('About the Author');
     const content = storyPage(['Im1'], 0, { bytes: new Uint8Array(), width: 571, height: 663 },
       { kicker: 'CHAPTER 1', heading: 'The Problem', paragraph: 'A complete sentence here.' }, 'footer', true);
     expect(content).toContain('/Im1 Do');

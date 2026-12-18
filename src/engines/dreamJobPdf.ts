@@ -443,6 +443,7 @@ export function assemblePdf(
   images: JpegImage[],
   imageNames: string[],
   title: string,
+  pageSize: { w: number; h: number } = { w: PAGE_W, h: PAGE_H },
 ): Blob {
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
@@ -498,7 +499,7 @@ export function assemblePdf(
   pageContents.forEach((content, i) => {
     writeObject(pageIds[i], (p) =>
       p(
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] ` +
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageSize.w} ${pageSize.h}] ` +
           `/Resources ${resources} /Contents ${contentIds[i]} 0 R >>`,
       ),
     );

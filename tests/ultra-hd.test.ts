@@ -34,12 +34,12 @@ describe('HD pictures automatic in Create PDF (corrected flow 18 Dec 2026)', () 
     expect(ultraHdTotalCost(10)).toBe(0.91);
     expect(ultraHdTotalCost(15)).toBe(1.26);
     expect(ultraHdButtonLabel({ storyPages: 5, doneCount: 0, making: false }))
-      .toBe('Create PDF (Credits: ~$0.49 for 7 HD pictures)');
-    expect(ultraHdButtonLabel({ storyPages: 10, doneCount: 0, making: false })).toContain('~$0.84');
-    expect(ultraHdButtonLabel({ storyPages: 15, doneCount: 0, making: false })).toContain('~$1.19');
+      .toBe('Create PDF (7 HD pictures)');
+    expect(ultraHdButtonLabel({ storyPages: 10, doneCount: 0, making: false })).toBe('Create PDF (12 HD pictures)');
+    expect(ultraHdButtonLabel({ storyPages: 15, doneCount: 0, making: false })).toBe('Create PDF (17 HD pictures)');
     // Partial: resume charges only remaining; complete: free.
     expect(ultraHdButtonLabel({ storyPages: 5, doneCount: 4, making: false }))
-      .toContain('Resume Create PDF (Credits: ~$0.21 for 3 remaining HD pictures)');
+      .toContain('Resume Create PDF (3 remaining HD pictures)');
     expect(ultraHdButtonLabel({ storyPages: 5, doneCount: 7, making: false }))
       .toContain('free — HD pictures already made');
     expect(ultraHdButtonLabel({ storyPages: 5, doneCount: 2, making: true, progressDone: 3 }))

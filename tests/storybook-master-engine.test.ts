@@ -173,7 +173,7 @@ describe('storybook image API strict mode', () => {
   beforeEach(() => {
     vi.resetModules();
     process.env.OPENROUTER_API_KEY = 'test-key';
-    delete process.env.OPENAI_API_KEY;
+    process.env.OPENAI_API_KEY = 'test-openai'; delete process.env.OPENAI_STORYBOOK_IMAGE_MODEL; delete process.env.OPENAI_IMAGE_MODEL;
     process.env.OPENROUTER_IMAGE_MODEL = 'google/gemini-3.1-flash-lite-image';
   });
 
@@ -195,11 +195,11 @@ describe('storybook image API strict mode', () => {
     const res = mockRes();
     await handler({ method: 'POST', headers: { 'x-forwarded-for': '5.5.5.5' }, url: '/', body }, res);
     expect(res.statusCode).toBe(200);
-    expect(res.body.model_used).toBe('openai/gpt-image-2.6-sunburst');
+    expect(res.body.model_used).toBe('gpt-image-2.6-flare');
     expect(calls).toHaveLength(1);
-    expect(calls[0].model).toBe('openai/gpt-image-2.6-sunburst'); // env lite override ignored
-    expect(calls[0].input_references).toHaveLength(3); // photo + crop + cover
-    expect(calls[0].input_references[0].image_url.url).toContain('PHOTO'); // photo primary
+    expect(calls[0].model).toBe('gpt-image-2.6-flare'); // env lite override ignored
+    expect(calls[0].images).toHaveLength(3); // photo + crop + cover
+    expect(calls[0].images[0].image_url).toContain('PHOTO'); // photo primary
     expect(calls[0].quality).toBe('high');
     expect(calls[0].output_format).toBe('jpeg');
     expect(calls[0].resolution).toBeUndefined(); // Gemini-only param not sent to OpenAI model
@@ -230,8 +230,8 @@ describe('storybook image API strict mode', () => {
     }, res);
     expect(res.statusCode).toBe(502);
     expect(res.body.error).toBe('model-unavailable');
-    expect(res.body.model_tried).toBe('openai/gpt-image-2.6-sunburst');
-    expect(models.every((m) => m === 'openai/gpt-image-2.6-sunburst')).toBe(true);
+    expect(res.body.model_tried).toBe('gpt-image-2.6-flare');
+    expect(models.every((m) => m === 'gpt-image-2.6-flare')).toBe(true);
     expect(models).not.toContain('google/gemini-3.1-flash-lite-image');
   });
 });

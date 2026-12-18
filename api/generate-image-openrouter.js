@@ -79,8 +79,13 @@ const PER_IP_MIN_GAP_MS = 3000;
 // supported. Token pricing: $30/1M output image tokens,
 // $8/1M input image tokens, $5/1M text tokens; at 3:4 high
 // quality with up to 4 references ≈ $0.07/image estimate.
-const STORYBOOK_MODEL = 'openai/gpt-image-2.6-sunburst';
-const STORYBOOK_QUALITY = 'high';
+// Direct OpenAI (user 18 Dec 2026: connect ChatGPT directly, no
+// OpenRouter for storybook). Key ONLY from server env
+// OPENAI_API_KEY (Vercel dashboard), never site code/chat.
+// Model configurable via env; no fallback to any other provider.
+const STORYBOOK_MODEL = process.env.OPENAI_STORYBOOK_IMAGE_MODEL || process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-flare';
+const STORYBOOK_QUALITY = process.env.OPENAI_STORYBOOK_IMAGE_QUALITY || 'high';
+const OPENAI_EDITS_URL = 'https://api.openai.com/v1/images/edits';
 const REFERENCE_MODELS = [
   // Stronger face-identity model FIRST (16 Dec 2026, Thor book:
   // the lite model changed the child's face on every page).
@@ -250,20 +255,25 @@ async function handleSubmit(req, res, key) {
     // backoff, same request_id, live status between attempts), so
     // a busy model never looks stuck and never double-charges.
     // The model name is returned to the client — never silent.
-    if (key) {
-      const payload = {
-        model: STORYBOOK_MODEL,
-        prompt: prompt + NO_TEXT_SUFFIX,
-        aspect_ratio: ar,
-        quality: STORYBOOK_QUALITY,
-        output_format: 'jpeg',
-        // HD fix (17 Dec 2026): least JPEG compression the model
-        // offers (catalog: output_compression 0-100). Same token
-        // cost — compression is not billed, size/quality are.
-        output_compression: 100,
-        input_references: allRefs.map(function (r) { return { type: 'image_url', image_url: { url: r } }; }),
-      };
-      attempts.push({ url: PROVIDER_URL, key: key, headers: orHeaders, payload: payload, usesReference: true });
+    if (process.env.OPENAI_API_KEY) {
+      attempts.push({
+        url: OPENAI_EDITS_URL,
+        key: process.env.OPENAI_API_KEY,
+        headers: {},
+        usesReference: true,
+        payload: {
+          model: STORYBOOK_MODEL,
+          prompt: prompt + NO_TEXT_SUFFIX,
+          images: allRefs.map(function (r) { return { image_url: r }; }),
+          size: size,
+          quality: STORYBOOK_QUALITY,
+          output_format: 'jpeg',
+        },
+      });
+    } else {
+      // Honest setup error: storybook never falls back to
+      // OpenRouter or a weaker model (user 18 Dec 2026).
+      return send(res, 503, { error: 'not-configured', reason: 'openai-key-missing-on-server', model_tried: STORYBOOK_MODEL });
     }
   } else if (reference) {
     if (process.env.OPENAI_API_KEY) {

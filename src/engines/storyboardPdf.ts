@@ -5,9 +5,11 @@
 // storyboard panel and shown large below the text. Whole-panel
 // baked-text crops letterboxed on A4 were rejected. No new image
 // generation in this step; back cover always included.
+import { comicPage } from './comicPdf';
+import { COMIC_PAGE } from '../data/comicDesign';
 import { sliceStoryboardGrid } from './storyboardGrid';
 import {
-  assemblePdf, refAboutPage, refBackCoverPage, refCoverPage, refDedicationPage, refStoryPage, type JpegImage,
+  assemblePdf, type JpegImage,
 } from './dreamJobPdf';
 import {
   cleanParagraph, detectedPictureCropRects, panelCropRects,
@@ -166,6 +168,8 @@ export interface StoryboardPdfPage {
   taglines?: string[];
   milestone?: string;
   quote?: string;
+  emotion?: string;
+  chapterNumber?: number;
   stageLine?: string;
 }
 
@@ -203,6 +207,7 @@ export function storyboardPdfPages(
         kind: 'chapter' as const, imageIndex: panels.indexOf(panel), banner: panel.banner,
         titleLines: [panel.title], paragraph: contents.paragraph,
         milestone: contents.milestone, quote: contents.quote, stageLine: contents.stageLine,
+        emotion: panel.emotion, chapterNumber: n + 1,
         footer: `${title} - Story page ${n + 1} of ${plan.storyPages} - Book page ${n + 3} of ${totalPages} - ekiddy.com`,
       };
     }),
@@ -319,22 +324,42 @@ function composeStoryboardPdf(
   meta: StoryboardPdfMeta,
 ): Blob {
   const names = images.map((_, i) => `Im${i + 1}`);
-  // Native text top, picture-only crop below — one composition.
+  // Comic design (user reference 18 Dec 2026): landscape pages,
+  // yellow banner + narration box + speech bubble + PAGE tag,
+  // all native text over image-only realistic panels.
+  const child = meta.childName?.trim() || title;
   const pages: string[] = storyboardPdfPages(plan, title, panels, meta).map((page, pageIdx) => {
     const i = page.imageIndex;
-    const child = meta.childName?.trim() || title;
-    if (page.kind === 'cover') {
-      return refCoverPage(names, i, images[i], page.banner, page.titleLines, page.paragraph, page.footer);
-    }
-    if (page.kind === 'dedication') return refDedicationPage(names, i, images[i], child);
-    if (page.kind === 'about') return refAboutPage(names, i, images[i], child);
-    if (page.kind === 'back') {
-      return refBackCoverPage(names, i, images[i], page.titleLines, page.paragraph, page.taglines ?? []);
-    }
     const pageNumber = pageIdx + 1;
-    return refStoryPage(names, i, images[i], page.titleLines[0], page.paragraph, pageNumber, {
-      footer: page.footer, milestone: page.milestone, quote: page.quote, stageLine: page.stageLine,
-    });
+    if (page.kind === 'cover') {
+      return comicPage(names, i, images[i], {
+        kind: 'cover', seed: `${title}-cover`, title: page.titleLines.join(' '),
+        paragraph: page.paragraph, kicker: page.banner,
+      }, pageNumber);
+    }
+    if (page.kind === 'dedication') {
+      return comicPage(names, i, images[i], {
+        kind: 'text', seed: `${title}-dedication`, title: 'A Special Dedication',
+        paragraph: `This book is dedicated to ${child}, whose brave, curious heart makes every day an adventure. May every dream you hold grow a little closer each day.`,
+        emotion: 'Grateful Heart',
+      }, pageNumber);
+    }
+    if (page.kind === 'about') {
+      return comicPage(names, i, images[i], {
+        kind: 'text', seed: `${title}-about`, title: 'About the Author',
+        paragraph: `${child} is the hero of this story, created with ekiddy.com from a child's own photo. This book teaches patience, practice, and helping others.`,
+        emotion: 'Warm Giving Back',
+      }, pageNumber);
+    }
+    if (page.kind === 'back') {
+      return comicPage(names, i, images[i], {
+        kind: 'back', seed: `${title}-back`, title: page.titleLines.join(' '), paragraph: page.paragraph,
+      }, pageNumber);
+    }
+    return comicPage(names, i, images[i], {
+      kind: 'chapter', seed: `${title}-chapter-${page.chapterNumber}-${page.emotion || ''}`, title: page.titleLines[0], paragraph: page.paragraph,
+      emotion: page.emotion, chapterNumber: page.chapterNumber,
+    }, pageNumber);
   });
-  return assemblePdf(pages, images, names, title);
+  return assemblePdf(pages, images, names, title, COMIC_PAGE);
 }

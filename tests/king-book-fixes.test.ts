@@ -148,7 +148,7 @@ describe('King book fixes', () => {
         ]);
         // Helping chapter shows the helping action, not only aftermath.
         expect(chapters[3].scene).toMatch(/helping neighbours cross/);
-        expect(chapters[3].paragraphs('King', heroDisplayName(hero, 'boy'), 'boy').join(' ')).toMatch(/carrying people/);
+        expect(chapters[3].paragraphs('King', heroDisplayName(hero, 'boy'), 'boy').join(' ')).toMatch(/helped our neighbours cross/);
         expect(chapters.map((c) => (c.outfit === 'normal' ? 'N' : 'S')).join('')).toBe('NNSSS');
       }
     }

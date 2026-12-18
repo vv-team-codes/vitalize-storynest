@@ -53,7 +53,7 @@ describe('hd retry policy', () => {
 });
 
 describe('backend error classification', () => {
-  beforeEach(() => { vi.resetModules(); process.env.OPENROUTER_API_KEY = 'k'; });
+  beforeEach(() => { vi.resetModules(); process.env.OPENROUTER_API_KEY = 'k'; process.env.OPENAI_API_KEY = 'test-openai'; delete process.env.OPENAI_STORYBOOK_IMAGE_MODEL; delete process.env.OPENAI_IMAGE_MODEL; });
 
   it('classifyUpstream distinguishes refusal/credits/limit/auth/transient', () => {
     const handler = require('../api/generate-image-openrouter.js');
@@ -106,7 +106,7 @@ describe('backend error classification', () => {
     expect(res.body.error).toBe('model-unavailable');
     expect(res.body.upstream_status).toBe(503);
     expect(calls).toBe(1);
-    expect(models).toEqual(['openai/gpt-image-2.6-sunburst']);
+    expect(models).toEqual(['gpt-image-2.6-flare']);
   });
 
   it('plain upstream 400 is bad-request, not refusal/unavailable', async () => {
