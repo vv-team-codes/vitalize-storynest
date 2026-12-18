@@ -420,6 +420,46 @@ async function handleSubmit(req, res, key) {
   }, errBody));
 }
 
+// No-spend key verification (18 Dec 2026): GET ?action=key-status
+// proves the direct OpenAI key is configured AND accepted by OpenAI
+// (models list is free, generates nothing) without ever exposing
+// the key value. Also reports whether the storybook model is in
+// the account's model list.
+async function handleKeyStatus(req, res) {
+  const configured = !!process.env.OPENAI_API_KEY;
+  const out = {
+    provider: 'openai-direct',
+    openaiKeyConfigured: configured,
+    openaiKeyValid: false,
+    model: STORYBOOK_MODEL,
+    modelListed: false,
+    openrouterKeyConfigured: !!process.env[KEY_ENV],
+  };
+  if (!configured) return send(res, 200, out);
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 10000);
+    let upstream;
+    try {
+      upstream = await fetch('https://api.openai.com/v1/models', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
+        signal: controller.signal,
+      });
+    } finally { clearTimeout(timer); }
+    out.openaiKeyValid = upstream.ok;
+    out.upstreamStatus = upstream.status;
+    if (upstream.ok) {
+      const data = await upstream.json();
+      const ids = data && Array.isArray(data.data) ? data.data.map(function (m) { return m && m.id; }) : [];
+      out.modelListed = ids.indexOf(STORYBOOK_MODEL) !== -1;
+    }
+  } catch (e) {
+    out.upstreamStatus = 0;
+  }
+  return send(res, 200, out);
+}
+
 async function handleStatus(req, res) {
   const url = new URL(req.url || '', 'http://localhost');
   const id = url.searchParams.get('id') || '';
@@ -435,6 +475,12 @@ async function handleStatus(req, res) {
 
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 200, { ok: true });
+  if (req.method === 'GET') {
+    const u = new URL(req.url || '', 'http://localhost');
+    if (u.searchParams.get('action') === 'key-status' || u.searchParams.get('status') === '1') {
+      return handleKeyStatus(req, res);
+    }
+  }
   const key = process.env[KEY_ENV];
   if (!key && !process.env.OPENAI_API_KEY) return send(res, 503, { error: 'not-configured' });
   if (req.method === 'POST') return handleSubmit(req, res, key);
