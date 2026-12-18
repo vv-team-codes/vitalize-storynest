@@ -9,7 +9,7 @@ import { comicPage } from './comicPdf';
 import { COMIC_PAGE } from '../data/comicDesign';
 import { sliceStoryboardGrid } from './storyboardGrid';
 import {
-  assemblePdf, type JpegImage,
+  assemblePdf, setActiveTamilFont, type JpegImage,
 } from './dreamJobPdf';
 import {
   cleanParagraph, detectedPictureCropRects, panelCropRects,
@@ -153,6 +153,10 @@ export interface StoryboardPdfMeta {
   backBlurb: string;
   backTaglines: string[];
   childName?: string;
+  /** Story language: full English only. */
+  language?: 'English';
+  /** Approved hybrid story: panel paragraphs used exactly. */
+  approvedStory?: boolean;
 }
 
 /** One PDF page as composed for buildStoryboardPdf. (The story
@@ -197,7 +201,12 @@ export function storyboardPdfPages(
     ...chapters.map((panel, n) => {
       // Fuller contents (user 19:50 IST): 6-8 sentence paragraph
       // + milestone + quote, deterministic per chapter stage.
-      const contents = chapterContents({
+      const contents = meta.approvedStory ? {
+        paragraph: panel.paragraph,
+        milestone: panel.milestone || '',
+        quote: panel.quote || '',
+        stageLine: `Chapter ${n + 1} of ${plan.storyPages}${panel.age ? ` - Age ${panel.age}` : ''}`,
+      } : chapterContents({
         childName: meta.childName?.trim() || title,
         role: title.replace(/^.*?\bthe\s+/i, '') || title,
         baseParagraph: panel.paragraph,
@@ -317,13 +326,13 @@ export async function buildUltraHdStoryboardPdf(
   return composeStoryboardPdf(images, plan, title, panels, meta);
 }
 
-function composeStoryboardPdf(
+async function composeStoryboardPdf(
   images: JpegImage[],
   plan: StoryboardPlan,
   title: string,
   panels: StoryboardPanel[],
   meta: StoryboardPdfMeta,
-): Blob {
+): Promise<Blob> {
   const names = images.map((_, i) => `Im${i + 1}`);
   // Comic design (user reference 18 Dec 2026): landscape pages,
   // yellow banner + narration box + speech bubble + PAGE tag,
@@ -335,32 +344,37 @@ function composeStoryboardPdf(
     if (page.kind === 'cover') {
       return comicPage(names, i, images[i], {
         kind: 'cover', seed: `${title}-cover`, title: page.titleLines.join(' '),
-        paragraph: page.paragraph, kicker: page.banner,
+        paragraph: page.paragraph, kicker: page.banner, language: meta.language,
       }, pageNumber);
     }
     if (page.kind === 'dedication') {
       return comicPage(names, i, images[i], {
         kind: 'text', seed: `${title}-dedication`, title: 'A Special Dedication',
         paragraph: `This book is dedicated to ${child}, whose brave, curious heart makes every day an adventure. May every dream you hold grow a little closer each day.`,
-        emotion: 'Grateful Heart',
+        emotion: 'Grateful Heart', language: meta.language,
       }, pageNumber);
     }
     if (page.kind === 'about') {
       return comicPage(names, i, images[i], {
         kind: 'text', seed: `${title}-about`, title: 'About the Author',
         paragraph: `${child} is the hero of this story, created with ekiddy.com from a child's own photo. This book teaches patience, practice, and helping others.`,
-        emotion: 'Warm Giving Back',
+        emotion: 'Warm Giving Back', language: meta.language,
       }, pageNumber);
     }
     if (page.kind === 'back') {
       return comicPage(names, i, images[i], {
-        kind: 'back', seed: `${title}-back`, title: page.titleLines.join(' '), paragraph: page.paragraph,
+        kind: 'back', seed: `${title}-back`, title: page.titleLines.join(' '), paragraph: page.paragraph, language: meta.language,
       }, pageNumber);
     }
     return comicPage(names, i, images[i], {
       kind: 'chapter', seed: `${title}-chapter-${page.chapterNumber}-${page.emotion || ''}`, title: page.titleLines[0], paragraph: page.paragraph,
       emotion: page.emotion, chapterNumber: page.chapterNumber, role: title,
+      dialogue: panels[i]?.dialogue, language: meta.language,
     }, pageNumber);
   });
-  return assemblePdf(pages, images, names, title, COMIC_PAGE);
+  try {
+    return assemblePdf(pages, images, names, title, COMIC_PAGE);
+  } finally {
+    setActiveTamilFont(null);
+  }
 }

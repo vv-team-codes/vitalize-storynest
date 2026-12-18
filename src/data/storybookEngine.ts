@@ -20,7 +20,7 @@
 
 import { emotionForChapter } from './storyboardFlow';
 
-export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-dressage-29';
+export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-hybrid-english-31';
 
 /** Hard cap on QC remakes per picture (each remake is one more
  * paid image, so the cap is small and stated to the user). */

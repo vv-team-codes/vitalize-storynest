@@ -164,7 +164,7 @@ export interface EkiddyProject {
   superhero?: {
     heroId: string;
     heroName: string;
-    universe: 'Marvel' | 'DC';
+    universe: 'Marvel' | 'DC' | 'Hybrid';
     childName: string;
     gender: 'boy' | 'girl';
     // Character-specific power-origin id (legacy generic ids may

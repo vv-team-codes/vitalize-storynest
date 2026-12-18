@@ -67,6 +67,7 @@ export interface StoryboardPanel {
   /** What the person is reacting to in this scene (visible trigger). */
   reaction?: string;
   feeling?: string;
+  dialogue?: string;
   milestone?: string;
   quote?: string;
   banner: string;   // purple banner line (chapter/back) or kicker (cover)

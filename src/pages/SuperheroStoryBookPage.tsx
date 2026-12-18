@@ -62,6 +62,11 @@ import { buildSuperheroProject } from '../engines/superheroProject';
 import {
   realImageErrorText,
 } from '../engines/realImage';
+import {
+  HYBRID_PLACEHOLDER, STORY_TEMPLATES, briefErrors, buildStoryBrief,
+  hybridTitle, planHybridChapters, templateById, validateHybridChapters,
+  type HybridChapter, type StoryType,
+} from '../data/hybridStory';
 
 // Superhero Adventure Story Book (user, 15 Dec 2026): inside the
 // Storybook page only. Three dropdowns — Marvel, DC, Occupations
@@ -163,6 +168,14 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [ultraMaking, setUltraMaking] = useState(false);
   const [ultraProgress, setUltraProgress] = useState(0);
   const [ultraError, setUltraError] = useState('');
+  // Hybrid templates + custom story (master task 18 Dec 2026).
+  const [storyType, setStoryType] = useState<StoryType | ''>('');
+  const [templateId, setTemplateId] = useState('');
+  const [customInstructions, setCustomInstructions] = useState('');
+  const [previewChapters, setPreviewChapters] = useState<HybridChapter[]>([]);
+  const [storyApproved, setStoryApproved] = useState(false);
+  const [previewSeed, setPreviewSeed] = useState(0);
+  const hybridActive = storyType !== '';
   const [procStatus, setProcStatus] = useState('');
   const [procStartedAt, setProcStartedAt] = useState<number | null>(null);
   const ultraMakingRef = useRef(false);
@@ -423,6 +436,151 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     storyPages: typedStoryPages,
   });
 
+  const currentBrief = () => buildStoryBrief({
+    storyType: storyType || 'custom', templateId: templateId || null,
+    customInstructions, language: 'English',
+    chapterCount: storyPages, characterName: childName,
+  });
+
+  const makePreview = (seed = previewSeed) => {
+    const brief = currentBrief();
+    const errors = [...(!photo ? ['Add a reference photo first.'] : []), ...briefErrors(brief)];
+    setFormErrors(errors);
+    if (errors.length) { pushToast({ type: 'info', title: 'A few things are still needed', description: errors[0] }); return; }
+    const chaptersPreview = planHybridChapters(brief, seed);
+    const problems = validateHybridChapters(chaptersPreview, brief);
+    if (problems.length) { setFormErrors(problems); return; }
+    setPreviewChapters(chaptersPreview);
+    setStoryApproved(false);
+    pushToast({ type: 'success', title: 'Story preview ready', description: 'Read and edit the chapters, then approve the story before pictures are made.' });
+  };
+
+  const makeHybridStoryboard = async () => {
+    if (makingRef.current) return;
+    const brief = currentBrief();
+    const errors = [...(!photo ? ['Add a reference photo first.'] : []), ...briefErrors(brief)];
+    if (!storyApproved || previewChapters.length !== storyPages) {
+      errors.push('Preview and approve the story first — pictures are made only from the approved story.');
+    }
+    const problems = previewChapters.length ? validateHybridChapters(previewChapters, brief) : [];
+    setFormErrors([...errors, ...problems]);
+    if (errors.length || problems.length) {
+      pushToast({ type: 'info', title: 'Approve the story first', description: (errors[0] || problems[0]) });
+      return;
+    }
+    const template = templateId ? templateById(templateId) : null;
+    const title = hybridTitle(brief);
+    const bible = buildStoryBible({
+      childName: childName.trim(),
+      characterType: template?.subject || brief.storyType,
+      theme: brief.customInstructions || template?.label || 'A kind, brave adventure.',
+      origin: template?.label || 'Custom story',
+      costumeProgression: 'Normal dress until the story trigger, then the earned outfit consistently.',
+      mainConflict: 'A challenge that needs courage, learning and kindness.',
+      resolution: 'Everyone is safe and helped; the hero gives back.',
+      importantObjects: previewChapters[0] ? [previewChapters[0].prop] : [],
+      seeds: previewChapters.map((c) => ({
+        title: c.heading, paragraph: c.paragraph, scene: c.scene,
+        location: c.scene, outfitState: c.outfit,
+        outfitPhase: c.outfitPhase, props: c.prop,
+      })),
+    });
+    const storyProblems = validateStoryBible(bible, storyPages);
+    if (storyProblems.length) { setError(`Story check failed before any picture was made: ${storyProblems[0]}`); return; }
+    storyBibleRef.current = bible;
+    setUltraHdImages([]); setUltraProgress(0); setUltraError('');
+    cancelRef.current = false; makingRef.current = true; setMaking(true);
+    setProcStartedAt(Date.now()); setProcStatus('Preparing your approved story…'); setError('');
+    try {
+      const plan = storyboardPlan(storyPages);
+      const child = childName.trim();
+      const rawPanels: StoryboardPanel[] = [
+        { kind: 'cover', banner: 'A STORYBOOK ADVENTURE',
+          expression: 'warm confident smile, brave young hero',
+          title: title.toUpperCase(),
+          paragraph: `The story of ${child}, a dream, and a brave kind heart.`,
+          scene: 'the same character in normal everyday dress in a brave poster pose, dreaming of the adventure ahead, thought-bubble moment',
+          outfit: 'normal everyday clothes only — special outfit comes only after its story trigger',
+          footer: `A storybook starring ${child}` },
+        ...previewChapters.map((c, i) => ({
+          kind: 'chapter' as const, age: c.age,
+          expression: expressionForChapter(i, storyPages),
+          emotion: emotionForChapter(i, storyPages).label,
+          banner: `CHAPTER ${i + 1}`,
+          title: c.heading, paragraph: c.paragraph, scene: c.scene,
+          outfit: c.outfit, dialogue: c.dialogue, milestone: c.milestone,
+          footer: `${title} - Story page ${i + 1} of ${storyPages}`,
+        })),
+        ...(plan.hasBackPanel ? [{ kind: 'back' as const, banner: 'THE END',
+          expression: 'warm confident smile, giving back',
+          title: `The Story of ${child}`,
+          paragraph: 'Dream, practise, be kind — that is the real superpower.',
+          scene: 'the same character waving kindly to everyone helped, sunset light',
+          outfit: previewChapters[previewChapters.length - 1]?.outfit || 'normal everyday clothes',
+          footer: 'ekiddy.com' }] : []),
+      ];
+      const panels = assignPanelEmotions(rawPanels, `${brief.storyType}-${templateId}-${child}-${Date.now()}`);
+      worldRef.current = `${template?.subject || brief.storyType} story world: ${template?.world || 'places from the approved custom story'}; custom instructions: ${brief.customInstructions || 'none'}`;
+      const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: worldRef.current });
+      const faceCrop = await faceCropDataUrl(photo);
+      const result = await generateStoryboardWithRetry({
+        prompt, aspectRatio: plan.aspectRatio, referenceImage: photo,
+        extraReferences: faceCrop ? [faceCrop] : undefined,
+        requireReference: true, storybook: true, storyboard: true,
+        requestId: `${projectIdRef.current}-hybrid-storyboard-${Date.now()}`,
+      }, { isCancelled: () => cancelRef.current, onStatus: setProcStatus });
+      if ('error' in result) {
+        setError(result.error !== 'cancelled'
+          ? realImageErrorText(result.error, result.upstreamStatus, result.reason)
+          : 'Stopped. No storyboard was saved — tap Create storyboard to try again.');
+        return;
+      }
+      if (result.modelUsed) setModelUsed(result.modelUsed);
+      setStoryboardImage(result.image);
+      setStoryboardPlanState(plan);
+      setStoryboardPanelsState(panels);
+      setStoryboardSheets([result.image]);
+      try {
+        const sliced = await storyboardPictureCropUrls(result.image, plan, panels);
+        setCoverImage(sliced[0] || null);
+        setImages(sliced.slice(1, 1 + storyPages));
+        setStageStates(sliced.slice(1, 1 + storyPages).map((img) => (img ? 'done' : 'waiting')));
+        setBackCoverImage(plan.hasBackPanel ? sliced[sliced.length - 1] : null);
+        saveProject({
+          id: projectIdRef.current, type: 'book', title,
+          idea: `Hybrid storybook: ${template?.label || 'Custom story'}${brief.customInstructions ? ` — ${brief.customInstructions}` : ''}`,
+          status: 'draft', sharedToLibrary: false,
+          createdAt: projectCreatedAtRef.current, updatedAt: new Date().toISOString(),
+          heroName: child, template: 'hybrid-storybook',
+          characterUploadDataUrl: photo,
+          superhero: {
+            heroId: hero?.id || `hybrid-${brief.storyType}`,
+            heroName: template?.subject || 'Story Hero', universe: 'Hybrid',
+            childName: child, gender, powerPath: templateId || 'custom',
+            powerIdea: brief.customInstructions || undefined,
+            storyPages, coverImageDataUrl: sliced[0] || undefined,
+            backCoverImageDataUrl: (plan.hasBackPanel ? sliced[sliced.length - 1] : null) || undefined,
+            engineVersion: STORYBOOK_ENGINE_VERSION,
+            characterProfile: buildCharacterProfile({ photo, gender, description: pictureNotesText }),
+            storyBible: bible, storyboardSheets: [result.image], storyboardPanels: panels,
+            customChapters: previewChapters.map((c) => ({ heading: c.heading, text: c.paragraph })),
+          },
+          pages: sliced.slice(1, 1 + storyPages).flatMap((image, i) => image ? [{
+            id: `${projectIdRef.current}-page-${i + 1}`, pageNumber: i + 1,
+            title: previewChapters[i].heading, text: previewChapters[i].paragraph,
+            illustrationPrompt: previewChapters[i].scene,
+            illustrationSvgDataUrl: image, seed: i + 1,
+          }] : []),
+        });
+      } catch { /* preview slice failed; storyboard + PDF still work */ }
+      setPage(0);
+      pushToast({ type: 'success', title: 'Storyboard ready', description: 'Check the storyboard, then tap Create PDF.' });
+    } finally {
+      makingRef.current = false; setMaking(false); setProcStatus(''); setProcStartedAt(null);
+    }
+  };
+
+
   const generate = async () => {
     if (makingRef.current) return; // never two paid runs at once
     const errors = validateForm();
@@ -581,17 +739,26 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   };
 
   // One meta for PDF + preview so they cannot diverge.
-  const storyboardMeta: StoryboardPdfMeta | null = hero ? {
+  const storyboardMeta: StoryboardPdfMeta | null = hybridActive ? {
+    coverTitleLines: [hybridTitle(currentBrief()).toUpperCase()],
+    backHeadingLines: ['THE END'],
+    backBlurb: 'Dream, practise, be kind — that is the real superpower.',
+    backTaglines: ['Be kind. Be brave.', 'Help everyone you can.'],
+    childName: childName.trim(), language: 'English', approvedStory: true,
+  } : hero ? {
     coverTitleLines: (() => { const t = heroBookTitle(childName.trim(), heroName).toUpperCase().split(' '); return [t[0], t.slice(1).join(' ')]; })(),
     backHeadingLines: [heroBackHeading(hero, gender), `${childName.trim().toUpperCase()}?`],
     backBlurb: `When trouble came, ${childName.trim()} learned, practised and helped everyone. A real hero has a kind heart.`,
     backTaglines: ['Be kind. Be brave.', 'Help everyone you can.'], childName: childName.trim(),
   } : null;
+  const pdfTitle = hybridActive ? hybridTitle(currentBrief())
+    : hero ? heroBookTitle(childName.trim(), heroName) : childName.trim();
 
   const ultraDoneCount = ultraHdImages.filter(Boolean).length;
   const saveUltraToCreations = (ultra: (string | null)[]) => {
-    if (!hero || !storyboardImage || !storyboardPanelsState) return;
+    if (!storyboardImage || !storyboardPanelsState) return;
     const complete = ultra.length === ultraHdPanelCount(storyPages) && ultra.every(Boolean);
+    if (!hero) return;
     saveProject(buildSuperheroProject({
       id: projectIdRef.current, hero, childName, gender,
       powerPath: (resolvedPowerPath || powerPath) as PowerPath,
@@ -610,7 +777,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   };
 
   const downloadUltraHdPdf = async () => {
-    if (!hero || !storyboardImage || !storyboardPlanState || !storyboardPanelsState || !storyboardMeta) return;
+    if (!storyboardImage || !storyboardPlanState || !storyboardPanelsState || !storyboardMeta) return;
     if (!photo && ultraHdImages.filter(Boolean).length !== storyPages + 2) {
       setUltraError('Add the reference photo above to create the PDF from this saved storyboard.');
       return;
@@ -647,7 +814,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       setBackCoverImage(result.images[result.images.length - 1]);
       setProcStatus('HD pictures ready — building your PDF…');
       const blob = await buildUltraHdStoryboardPdf(
-        result.images, storyboardPlanState, heroBookTitle(childName.trim(), heroName),
+        result.images, storyboardPlanState, pdfTitle,
         ultraHdPanels(storyboardPanelsState, storyPages), storyboardMeta,
       );
       const url = URL.createObjectURL(blob);
@@ -668,12 +835,12 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   };
 
   const downloadPdf = async () => {
-    if (!hero || (!storyboardImage && !bookReady && !legacyReady)) return;
+    if ((!hero && !hybridActive) || (!storyboardImage && !bookReady && !legacyReady)) return;
     setDownloading(true);
     try {
       const blob = storyboardImage && storyboardPlanState && storyboardPanelsState && storyboardMeta
-        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, heroBookTitle(childName.trim(), heroName), storyboardPanelsState, storyboardMeta)
-        : await buildSuperheroPdf(hero, childName.trim(), gender, resolvedPowerPath || powerPath, images as string[], storyPages, sanitizeCustomPowerIdea(customIdea), { coverImage, backCoverImage }, customStoryPages.length ? { chapters: customStoryPages, backBlurb: customBackBlurb || undefined } : undefined);
+        ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, pdfTitle, storyboardPanelsState, storyboardMeta)
+        : await buildSuperheroPdf(hero!, childName.trim(), gender, resolvedPowerPath || powerPath, images as string[], storyPages, sanitizeCustomPowerIdea(customIdea), { coverImage, backCoverImage }, customStoryPages.length ? { chapters: customStoryPages, backBlurb: customBackBlurb || undefined } : undefined);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -765,7 +932,118 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         )}
 
         {smallPhoto && photo ? (<p className="field-hint" role="status" style={{ margin: 0 }}>{SMALL_PHOTO_WARNING}</p>) : null}
-        {mode === 'none' ? (
+
+        {/* Hybrid templates + custom story (master task 18 Dec 2026) */}
+        <div style={{ border: '1px solid var(--color-border, #e5e0d5)', borderRadius: 12, padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+          <div className="field-label">Story type <span className="field-hint">(template, custom story, or both together)</span></div>
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <div className="field-group" style={{ flex: '1 1 200px' }}>
+              <label className="field-label" htmlFor="hybridStoryType">Category</label>
+              <select id="hybridStoryType" className="select" style={{ width: '100%' }} value={storyType}
+                onChange={(e) => { setStoryType(e.target.value as StoryType | ''); setTemplateId(''); setPreviewChapters([]); setStoryApproved(false); if (e.target.value) { setMode('none'); setOccupationJobId(''); } }}>
+                <option value="">Marvel / DC / Occupations (existing)</option>
+                <option value="career">Career Journey</option>
+                <option value="superhero">Superhero Adventure</option>
+                <option value="fantasy">Fantasy Adventure</option>
+                <option value="custom">Custom Story</option>
+              </select>
+            </div>
+            {storyType && storyType !== 'custom' && (
+              <div className="field-group" style={{ flex: '1 1 200px' }}>
+                <label className="field-label" htmlFor="hybridTemplate">Story template</label>
+                <select id="hybridTemplate" className="select" style={{ width: '100%' }} value={templateId}
+                  onChange={(e) => { setTemplateId(e.target.value); setPreviewChapters([]); setStoryApproved(false); }}>
+                  <option value="">No template — custom text only</option>
+                  {STORY_TEMPLATES.filter((x) => x.storyType === storyType).map((x) => (
+                    <option key={x.id} value={x.id}>{x.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+          {hybridActive && (
+            <>
+              <div className="field-group">
+                <label className="field-label" htmlFor="hybridCustom">Your custom story instructions</label>
+                <textarea id="hybridCustom" className="input" rows={3} maxLength={1200}
+                  value={customInstructions} placeholder={HYBRID_PLACEHOLDER}
+                  onChange={(e) => { setCustomInstructions(e.target.value); setStoryApproved(false); }} />
+                <span className="field-hint">Template + your instructions combine. No template? Your description alone creates the complete story.</span>
+              </div>
+              <div className="field-group" style={{ maxWidth: 320 }}>
+                <label className="field-label" htmlFor="hybridChildName">Child’s name *</label>
+                <input id="hybridChildName" className="input" value={childName} maxLength={30}
+                  placeholder={gender === 'girl' ? 'e.g. Diya' : 'e.g. Ram'}
+                  onChange={(e) => { setChildName(e.target.value); setStoryApproved(false); }} />
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-outline" onClick={() => makePreview()}>Preview story</button>
+                {previewChapters.length > 0 && (
+                  <>
+                    <button type="button" className="btn btn-outline" onClick={() => { const seed = previewSeed + 1; setPreviewSeed(seed); makePreview(seed); }}>Regenerate story</button>
+                    <button type="button" className={storyApproved ? 'btn btn-primary' : 'btn btn-accent'}
+                      onClick={() => { setStoryApproved(true); pushToast({ type: 'success', title: 'Story approved', description: 'Now Create storyboard will make pictures from this approved story.' }); }}>
+                      {storyApproved ? 'Story approved ✓' : 'Approve story'}
+                    </button>
+                  </>
+                )}
+              </div>
+              {previewChapters.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                  <strong>Story preview — edit any chapter, then approve. Pictures are made only after approval.</strong>
+                  {previewChapters.map((c, i) => (
+                    <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                      <input className="input" value={c.heading} aria-label={`Chapter ${i + 1} title`}
+                        onChange={(e) => { setPreviewChapters(previewChapters.map((x, j) => j === i ? { ...x, heading: e.target.value } : x)); setStoryApproved(false); }} />
+                      <textarea className="input" rows={3} value={c.paragraph} aria-label={`Chapter ${i + 1} story`}
+                        onChange={(e) => { setPreviewChapters(previewChapters.map((x, j) => j === i ? { ...x, paragraph: e.target.value } : x)); setStoryApproved(false); }} />
+                      <span className="field-hint">{c.milestone} {c.dialogue}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {formErrors.length > 0 && (
+                <ul role="alert" style={{ color: 'var(--color-danger)', margin: 0, paddingLeft: '1.1rem' }}>
+                  {formErrors.map((e) => <li key={e}>{e}</li>)}
+                </ul>
+              )}
+              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-primary" disabled={making || photoProcessing || !storyApproved}
+                  onClick={() => void makeHybridStoryboard()}>
+                  <Wand2 size={17} /> {photoProcessing ? 'Processing photo…' : storyboardButtonLabel(making, Boolean(storyboardImage))}
+                </button>
+                <button type="button" className="btn btn-accent"
+                  disabled={!pdfButtonEnabled(Boolean(storyboardImage), making, Boolean(photo), ultraDoneCount === storyPages + 2) || downloading || ultraMaking}
+                  onClick={() => void (storyboardImage ? downloadUltraHdPdf() : downloadPdf())}>
+                  <Download size={17} />
+                  {ultraHdButtonLabel({ storyPages, doneCount: ultraDoneCount, making: ultraMaking, progressDone: ultraProgress })}
+                </button>
+                {(making || ultraMaking) && (
+                  <button type="button" className="btn btn-outline" onClick={() => { cancelRef.current = true; setProcStatus('Stopping…'); }}>Stop</button>
+                )}
+              </div>
+              {!storyApproved && <span className="field-hint">Preview and approve the story to enable Create storyboard.</span>}
+              {storyboardImage && (
+                <div>
+                  <strong>Storyboard — check every panel, then Create PDF.</strong>
+                  <img src={storyboardImage} alt="Storyboard" style={{ width: '100%', borderRadius: 12, marginTop: '0.5rem' }} />
+                </div>
+              )}
+              {(storyboardImage || ultraDoneCount > 0) && (
+                <HdImageDownloads images={ultraHdImages} childName={childName.trim()} storyboardImage={storyboardImage} />
+              )}
+              {(making || ultraMaking) && (
+                <GenerationProgress status={procStatus} startedAt={procStartedAt}
+                  {...(ultraMaking ? { progressPct: (ultraProgress / (storyPages + 2)) * 100 } : {})}
+                  onStop={() => { cancelRef.current = true; setProcStatus('Stopping…'); }} />
+              )}
+              {ultraError && !ultraMaking && <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">{ultraError}</p>}
+              {error && !making && <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">{error}</p>}
+            </>
+          )}
+        </div>
+
+        {hybridActive ? null : mode === 'none' ? (
           <>
             <p className="field-hint" role="status" style={{ margin: 0 }}>
               Choose a Marvel hero, a DC hero, or an occupation above to start the storybook. *

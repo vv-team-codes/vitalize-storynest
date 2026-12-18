@@ -83,7 +83,7 @@ const HELV_WIDTHS: Record<string, number> = {
 
 export function textWidth(text: string, size: number, bold = false): number {
   let units = 0;
-  for (const ch of text) units += HELV_WIDTHS[ch] ?? 556;
+  for (const ch of text) units += /[\u0B80-\u0BFF]/.test(ch) ? 600 : (HELV_WIDTHS[ch] ?? 556);
   // Helvetica-Bold runs slightly wider than regular.
   return (units / 1000) * size * (bold ? 1.03 : 1);
 }
@@ -114,6 +114,12 @@ function pdfEscape(text: string): string {
 
 type FontKey = 'F1' | 'F2' | 'F3'; // Helvetica, Helvetica-Bold, Helvetica-Oblique
 
+// Embedded Tamil font hook (hybrid story task): when set, any
+// text containing Tamil is written with /F4 glyph-id hex.
+import { encodeWithFont, hasTamil, type TamilFont } from './tamilPdfFont';
+let activeTamilFont: TamilFont | null = null;
+export const setActiveTamilFont = (font: TamilFont | null): void => { activeTamilFont = font; };
+
 export class PageBuilder {
   ops: string[] = [];
   constructor(private imageNames: string[]) {}
@@ -123,13 +129,19 @@ export class PageBuilder {
   }
 
   text(str: string, x: number, y: number, font: FontKey, size: number, color: string) {
+    if (activeTamilFont && hasTamil(str)) {
+      this.ops.push(
+        `BT /F4 ${size} Tf ${color} rg ${x.toFixed(2)} ${y.toFixed(2)} Td ${encodeWithFont(activeTamilFont, str)} Tj ET`,
+      );
+      return;
+    }
     this.ops.push(
       `BT /${font} ${size} Tf ${color} rg ${x.toFixed(2)} ${y.toFixed(2)} Td (${pdfEscape(str)}) Tj ET`,
     );
   }
 
   centred(str: string, y: number, font: FontKey, size: number, color: string) {
-    const w = textWidth(pdfEscape(str), size, font === 'F2');
+    const w = textWidth(str, size, font === 'F2');
     this.text(str, (PAGE_W - w) / 2, y, font, size, color);
   }
 
@@ -198,7 +210,7 @@ export class PageBuilder {
   /** Centred text with a soft shadow, written directly on the
    * illustration (cover title on the sky — never a box over the face). */
   centredShadow(str: string, y: number, font: FontKey, size: number, color: string) {
-    const w = textWidth(pdfEscape(str), size, font === 'F2');
+    const w = textWidth(str, size, font === 'F2');
     const x = (PAGE_W - w) / 2;
     this.text(str, x + 1.6, y - 1.6, font, size, SHADOW);
     this.text(str, x, y, font, size, color);
@@ -444,6 +456,7 @@ export function assemblePdf(
   imageNames: string[],
   title: string,
   pageSize: { w: number; h: number } = { w: PAGE_W, h: PAGE_H },
+  tamilFont?: TamilFont | null,
 ): Blob {
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
@@ -462,7 +475,8 @@ export function assemblePdf(
   const firstPageId = 6 + images.length;
   const pageIds = pageContents.map((_, i) => firstPageId + i * 2);
   const contentIds = pageContents.map((_, i) => firstPageId + i * 2 + 1);
-  const totalObjects = firstPageId + pageContents.length * 2 - 1;
+  const tamilBase = firstPageId + pageContents.length * 2;
+  const totalObjects = tamilBase - 1 + (tamilFont ? 5 : 0);
 
   const writeObject = (id: number, body: (pushFn: typeof push) => void) => {
     offsets[id] = length;
@@ -493,7 +507,7 @@ export function assemblePdf(
     });
   });
   const resources =
-    `<< /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /XObject << ` +
+    `<< /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R${tamilFont ? ` /F4 ${tamilBase} 0 R` : ''} >> /XObject << ` +
     imageNames.map((n, i) => `/${n} ${imageIds[i]} 0 R`).join(' ') +
     ' >> >>';
   pageContents.forEach((content, i) => {
@@ -511,6 +525,32 @@ export function assemblePdf(
     });
   });
 
+  if (tamilFont) {
+    // Type0 font -> CIDFontType2 -> FontDescriptor -> FontFile2,
+    // plus ToUnicode CMap (objects tamilBase..tamilBase+3).
+    writeObject(tamilBase, (p) => p(
+      `<< /Type /Font /Subtype /Type0 /BaseFont /NotoSansTamil /Encoding /Identity-H ` +
+      `/DescendantFonts [${tamilBase + 1} 0 R] /ToUnicode ${tamilBase + 4} 0 R >>`));
+    writeObject(tamilBase + 1, (p) => p(
+      `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /NotoSansTamil ` +
+      `/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> ` +
+      `/FontDescriptor ${tamilBase + 2} 0 R /DW 600 /W [${tamilFont.widths}] >>`));
+    writeObject(tamilBase + 2, (p) => p(
+      `<< /Type /FontDescriptor /FontName /NotoSansTamil /Flags 4 ` +
+      `/FontBBox [-100 -300 1200 1100] /Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 ` +
+      `/FontFile2 ${tamilBase + 3} 0 R >>`));
+    writeObject(tamilBase + 3, (p) => {
+      p(`<< /Length ${tamilFont.bytes.length} /Length1 ${tamilFont.bytes.length} >>\nstream\n`);
+      p(tamilFont.bytes);
+      p('\nendstream');
+    });
+    const cmapBytes = encoder.encode(tamilFont.toUnicode);
+    writeObject(tamilBase + 4, (p) => {
+      p(`<< /Length ${cmapBytes.length} >>\nstream\n`);
+      p(cmapBytes);
+      p('\nendstream');
+    });
+  }
   const xrefAt = length;
   let xref = `xref\n0 ${totalObjects + 1}\n0000000000 65535 f \n`;
   for (let id = 1; id <= totalObjects; id++) {

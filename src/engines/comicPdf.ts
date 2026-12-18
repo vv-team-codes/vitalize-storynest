@@ -254,6 +254,8 @@ export interface ComicPageInput {
   kicker?: string;
   seed?: string;
   role?: string;
+  dialogue?: string;
+  language?: 'English';
 }
 
 /** One landscape comic page, reference text/bubble design. */
@@ -267,12 +269,13 @@ export function comicPage(
   if (input.kind === 'cover') {
     banner(p, (input.kicker || 'A SUPERHERO STORY').toUpperCase(), 14, H - 14, 13);
     const below = metallicTitle(p, wrapText(input.title.toUpperCase(), 52, W * 0.5));
-    comicText(p, 'THE STORY BEGINS', 21, below + 15, 15, BLACK);
-    comicText(p, 'THE STORY BEGINS', 20, below + 16, 15, WHITE);
+    const begins = 'THE STORY BEGINS';
+    comicText(p, begins, 21, below + 15, 15, BLACK);
+    comicText(p, begins, 20, below + 16, 15, WHITE);
     narrationBox(p, comicNarration(input.paragraph, 26), 16, 128, 232);
   } else if (input.kind === 'back') {
     narrationBox(p, comicNarration(input.paragraph, 30), 16, H - 18, 224);
-    speechBubble(p, comicDialogue(undefined, 'back'));
+    speechBubble(p, input.dialogue || comicDialogue(undefined, 'back'));
     // Angled THE END yellow tag above PAGE tag (reference).
     const w = 150; const h = 44; const s = 14; const x = W - w - 14; const y = 38;
     poly(p, [[x + s, y], [x + w, y], [x + w - s, y + h], [x, y + h]], STYLE.palette.banner, 2.6);
@@ -299,7 +302,7 @@ export function comicPage(
     const below = banner(p, head);
     const layout = comicLayout(input.seed || `${input.title}-${pageNumber}`);
     narrationBox(p, comicNarration(input.paragraph, 26), layout.narrationRight ? W - 224 : 16, below - 8, 208);
-    speechBubble(p, professionDialogue(input.role, input.emotion, input.seed || input.title), undefined, undefined, comicBubbleKind(input.emotion));
+    speechBubble(p, input.dialogue || professionDialogue(input.role, input.emotion, input.seed || input.title), undefined, undefined, comicBubbleKind(input.emotion));
     sfxBurst(p, comicSfx(input.emotion));
     if (layout.inset !== 'none') {
       insetPanel(p, imageNames, imgIndex, img, layout.inset, layout.diagonal);

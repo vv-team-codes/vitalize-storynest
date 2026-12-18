@@ -190,7 +190,7 @@ export function dreamStoryParagraph(
   const boyGirl = gender === 'boy' ? 'boy' : 'girl';
   switch (stageIndex) {
     case 0:
-      return `In a small town in Tamil Nadu, a young ${boyGirl} named ${child} walked into the school corridor with a navy backpack and a very big dream. ${child} loved ${job.spark}, and whispered, "One day, I will become a ${job.title}." The teacher smiled and said, "Then study well, and never give up." From that day, the dream had a name.`;
+      return `In a small town, a young ${boyGirl} named ${child} walked into the school corridor with a navy backpack and a very big dream. ${child} loved ${job.spark}, and whispered, "One day, I will become a ${job.title}." The teacher smiled and said, "Then study well, and never give up." From that day, the dream had a name.`;
     case 1:
       return `As the years passed, ${child} spent free time in the school library, reading everything about becoming a ${job.title}. ${child} learned that a ${job.title} helps ${job.help}. "I want to do that one day," ${he} wrote in ${his} diary, and underlined it twice.`;
     case 2:
@@ -525,7 +525,7 @@ const DREAM_BEATS: BeatDef[] = [
   {
     beat: 'dream', stage: 'Grade 3', age: 9, heading: 'The Dream Begins', outfit: 'normal', outfitState: 'school uniform with a navy backpack only — no job uniform or job outfit yet', keep: 0,
     paragraph: (j, _p, child, _he, _his, _him, boyGirl) =>
-      `In a small town in Tamil Nadu, a young ${boyGirl} named ${child} walked into the school corridor with a navy backpack and a very big dream. ${child} loved ${j.spark}, and whispered, "One day, I will become a ${j.title}." The teacher smiled and said, "Then study well, and never give up." From that day, the dream had a name.`,
+      `In a small town, a young ${boyGirl} named ${child} walked into the school corridor with a navy backpack and a very big dream. ${child} loved ${j.spark}, and whispered, "One day, I will become a ${j.title}." The teacher smiled and said, "Then study well, and never give up." From that day, the dream had a name.`,
     scene: (j, _p, person, _a, _age) =>
       `an Indian school ${person} in a school uniform with a navy backpack, standing in a bright school corridor, dreaming of becoming a ${j.title}`,
   },
