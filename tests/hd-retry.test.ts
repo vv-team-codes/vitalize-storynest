@@ -93,18 +93,32 @@ describe('backend error classification', () => {
     expect(res.body.error).toBe('credits');
   });
 
-  it('transient 503 then success on backend retry, same strict model', async () => {
+  it('transient 503: one upstream attempt per call, honest 502 + upstream_status (site retries 4x)', async () => {
     let calls = 0; const models: string[] = [];
     (globalThis as any).fetch = vi.fn(async (_u: string, init: any) => {
       calls++; models.push(JSON.parse(init.body).model);
-      if (calls === 1) return { ok: false, status: 503, text: async () => '{}' };
-      return { ok: true, status: 200, json: async () => ({ data: [{ b64_json: 'AAAA', media_type: 'image/jpeg' }] }) };
+      return { ok: false, status: 503, text: async () => JSON.stringify({ error: { message: 'model overloaded' } }) };
     });
     const handler = require('../api/generate-image-openrouter.js');
     const res = mockRes();
     await handler({ method: 'POST', headers: { 'x-forwarded-for': '7.7.7.3' }, url: '/', body: body('hd-transient-1') }, res);
-    expect(res.statusCode).toBe(200);
-    expect(calls).toBe(2);
-    expect(models).toEqual(['openai/gpt-image-2.6-sunburst', 'openai/gpt-image-2.6-sunburst']);
+    expect(res.statusCode).toBe(502);
+    expect(res.body.error).toBe('model-unavailable');
+    expect(res.body.upstream_status).toBe(503);
+    expect(calls).toBe(1);
+    expect(models).toEqual(['openai/gpt-image-2.6-sunburst']);
+  });
+
+  it('plain upstream 400 is bad-request, not refusal/unavailable', async () => {
+    (globalThis as any).fetch = vi.fn(async () => ({
+      ok: false, status: 400, text: async () => JSON.stringify({ error: { message: 'invalid image size' } }),
+    }));
+    const handler = require('../api/generate-image-openrouter.js');
+    expect(handler.classifyUpstream(400, 'invalid image size')).toBe('bad-request');
+    const res = mockRes();
+    await handler({ method: 'POST', headers: { 'x-forwarded-for': '7.7.7.4' }, url: '/', body: body('hd-badreq-1') }, res);
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toBe('bad-request');
+    expect(res.body.upstream_status).toBe(400);
   });
 });

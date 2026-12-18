@@ -56,11 +56,11 @@ import {
 import { buildStoryboardPdf, buildUltraHdStoryboardPdf, storyboardPictureCropUrls, storyboardPictureCropUrlsByKinds, type StoryboardPdfMeta } from '../engines/storyboardPdf';
 import { generateUltraHdPanels } from '../engines/ultraHd';
 import { HdImageDownloads } from '../components/common/HdImageDownloads';
+import { GenerationProgress } from '../components/common/GenerationProgress';
+import { generateStoryboardWithRetry } from '../engines/storyboardGenerate';
 import { buildSuperheroProject } from '../engines/superheroProject';
 import {
   realImageErrorText,
-  submitRealImage,
-  waitForRealImage,
 } from '../engines/realImage';
 
 // Superhero Adventure Story Book (user, 15 Dec 2026): inside the
@@ -163,7 +163,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [ultraMaking, setUltraMaking] = useState(false);
   const [ultraProgress, setUltraProgress] = useState(0);
   const [ultraError, setUltraError] = useState('');
-  const [ultraStatus, setUltraStatus] = useState('');
+  const [procStatus, setProcStatus] = useState('');
+  const [procStartedAt, setProcStartedAt] = useState<number | null>(null);
   const ultraMakingRef = useRef(false);
   const worldRef = useRef('');
   const cancelRef = useRef(false);
@@ -339,7 +340,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     }
     setCustomStoryPages(saved.superhero.customChapters || []);
     setCustomBackBlurb(saved.superhero.customBackBlurb || '');
-    if (!reusable) setError('This book was started with an older picture engine, so its finished pages will be remade from the cover for a consistent face.');
+    if (!reusable && !savedSheet) setError('This book was started with an older picture engine, so its finished pages will be remade from the cover for a consistent face.');
     setPage(0);
   }, [editingProjectId, projects]);
 
@@ -441,6 +442,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     cancelRef.current = false;
     makingRef.current = true;
     setMaking(true);
+    setProcStartedAt(Date.now());
+    setProcStatus('Preparing your story…');
     setError('');
     setQcNote('');
     try {
@@ -486,7 +489,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       worldRef.current = `${heroName} — signature power: ${heroAction(hero, gender)}, signature prop: ${heroProp(hero, gender)}, suit: ${heroCostume(hero, gender)}; places and props from ${heroName}'s own world, not a generic village`;
       const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: `${heroName} — signature power: ${heroAction(hero, gender)}, signature prop: ${heroProp(hero, gender)}, suit: ${heroCostume(hero, gender)}; places and props from ${heroName}'s own world, not a generic village` });
       const faceCrop = await faceCropDataUrl(photo);
-      const submitted = await submitRealImage({
+      const result = await generateStoryboardWithRetry({
         prompt,
         aspectRatio: plan.aspectRatio,
         referenceImage: photo,
@@ -495,11 +498,13 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         storybook: true,
         storyboard: true,
         requestId: `${projectIdRef.current}-storyboard-${Date.now()}`,
+      }, {
+        isCancelled: () => cancelRef.current,
+        onStatus: setProcStatus,
       });
-      if ('error' in submitted) { setError(realImageErrorText(submitted.error)); return; }
-      const result = await waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
       if ('error' in result) {
-        if (result.error !== 'cancelled') setError(realImageErrorText(result.error));
+        if (result.error !== 'cancelled') setError(realImageErrorText(result.error, result.upstreamStatus));
+        else setError('Stopped. No storyboard was saved — tap Create storyboard to try again.');
         return;
       }
       if (result.modelUsed) setModelUsed(result.modelUsed);
@@ -507,7 +512,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       setStoryboardPlanState(plan);
       setStoryboardPanelsState(panels);
       setStoryboardSheets([result.image]);
+      setProcStatus('Storyboard ready — preparing your preview…');
       // Slice panels for the reader preview + My Creations save.
+      setProcStatus('Storyboard ready — preparing your preview…');
       try {
         const sliced = await storyboardPictureCropUrls(result.image, plan, panels);
         setCoverImage(sliced[0] || null);
@@ -536,6 +543,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     } finally {
       makingRef.current = false;
       setMaking(false);
+      setProcStatus('');
+      setProcStartedAt(null);
     }
   };
 
@@ -573,6 +582,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     if (ultraMakingRef.current) return;
     ultraMakingRef.current = true;
     setUltraMaking(true);
+    setProcStartedAt(Date.now());
+    setProcStatus('Making HD pictures for your PDF…');
     setUltraError('');
     cancelRef.current = false;
     try {
@@ -588,7 +599,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           saveUltraToCreations(imgs);
         },
         onProgress: (doneCount) => setUltraProgress(doneCount),
-        onStatus: setUltraStatus,
+        onStatus: setProcStatus,
       });
       setUltraHdImages(result.images);
       setUltraProgress(result.images.filter(Boolean).length);
@@ -598,6 +609,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       setCoverImage(result.images[0]);
       setImages(result.images.slice(1, 1 + storyPages));
       setBackCoverImage(result.images[result.images.length - 1]);
+      setProcStatus('HD pictures ready — building your PDF…');
       const blob = await buildUltraHdStoryboardPdf(
         result.images, storyboardPlanState, heroBookTitle(childName.trim(), heroName),
         ultraHdPanels(storyboardPanelsState, storyPages), storyboardMeta,
@@ -614,6 +626,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     } finally {
       ultraMakingRef.current = false;
       setUltraMaking(false);
+      setProcStatus('');
+      setProcStartedAt(null);
     }
   };
 
@@ -834,7 +848,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             {ultraHdButtonLabel({ storyPages, doneCount: ultraDoneCount, making: ultraMaking, progressDone: ultraProgress })}
           </button>
           {(making || ultraMaking) && (
-            <button type="button" className="btn btn-outline" onClick={() => { cancelRef.current = true; }}>
+            <button type="button" className="btn btn-outline" onClick={() => { cancelRef.current = true; setProcStatus('Stopping…'); }}>
               Stop
             </button>
           )}
@@ -876,8 +890,13 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         {(storyboardImage || ultraDoneCount > 0) && (
           <HdImageDownloads images={ultraHdImages} childName={childName.trim()} storyboardImage={storyboardImage} />
         )}
-        {ultraMaking && ultraStatus && (
-          <p className="field-hint" role="status" style={{ margin: 0 }}>{ultraStatus}</p>
+        {(making || ultraMaking) && (
+          <GenerationProgress
+            status={procStatus}
+            startedAt={procStartedAt}
+            {...(ultraMaking ? { progressPct: (ultraProgress / (storyPages + 2)) * 100 } : {})}
+            onStop={() => { cancelRef.current = true; setProcStatus('Stopping…'); }}
+          />
         )}
         {ultraError && !ultraMaking && (
           <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">{ultraError}</p>

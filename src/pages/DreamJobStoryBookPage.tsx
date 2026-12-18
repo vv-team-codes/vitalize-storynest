@@ -44,12 +44,12 @@ import {
 import { buildStoryboardPdf, buildUltraHdStoryboardPdf, storyboardPictureCropUrls, type StoryboardPdfMeta } from '../engines/storyboardPdf';
 import { generateUltraHdPanels } from '../engines/ultraHd';
 import { HdImageDownloads } from '../components/common/HdImageDownloads';
+import { GenerationProgress } from '../components/common/GenerationProgress';
+import { generateStoryboardWithRetry } from '../engines/storyboardGenerate';
 import { buildDreamJobProject } from '../engines/dreamJobProject';
 import {
   downscaleImage,
   realImageErrorText,
-  submitRealImage,
-  waitForRealImage,
 } from '../engines/realImage';
 
 // Dream Job Story Book (user, 15 Dec 2026): lives INSIDE the existing
@@ -136,7 +136,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const [ultraMaking, setUltraMaking] = useState(false);
   const [ultraProgress, setUltraProgress] = useState(0);
   const [ultraError, setUltraError] = useState('');
-  const [ultraStatus, setUltraStatus] = useState('');
+  const [procStatus, setProcStatus] = useState('');
+  const [procStartedAt, setProcStartedAt] = useState<number | null>(null);
   const ultraMakingRef = useRef(false);
   const worldRef = useRef('');
   const storyboardSheetRef = useRef<string | null>(null);
@@ -432,6 +433,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     cancelRef.current = false;
     makingRef.current = true;
     setMaking(true);
+    setProcStartedAt(Date.now());
+    setProcStatus('Preparing your story…');
     setError('');
     setQcNote('');
     try {
@@ -476,16 +479,18 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       worldRef.current = `${genTitle} — workplace: ${genericGenerationText(job.place)}, helps ${genericGenerationText(job.help)}, outfit: ${genericGenerationText(job.outfit)}; real ${genTitle} workplaces, tools and people, not a generic village`;
       const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: `${genTitle} — workplace: ${genericGenerationText(job.place)}, helps ${genericGenerationText(job.help)}, outfit: ${genericGenerationText(job.outfit)}; real ${genTitle} workplaces, tools and people, not a generic village` });
       const faceCrop = await faceCropDataUrl(photo);
-      const submitted = await submitRealImage({
+      const result = await generateStoryboardWithRetry({
         prompt, aspectRatio: plan.aspectRatio, referenceImage: photo,
         extraReferences: faceCrop ? [faceCrop] : undefined,
         requireReference: true, storybook: true, storyboard: true,
         requestId: `${projectIdRef.current}-storyboard-${Date.now()}`,
+      }, {
+        isCancelled: () => cancelRef.current,
+        onStatus: setProcStatus,
       });
-      if ('error' in submitted) { setError(realImageErrorText(submitted.error)); return; }
-      const result = await waitForRealImage(submitted.jobId, () => {}, () => cancelRef.current);
       if ('error' in result) {
-        if (result.error !== 'cancelled') setError(realImageErrorText(result.error));
+        if (result.error !== 'cancelled') setError(realImageErrorText(result.error, result.upstreamStatus));
+        else setError('Stopped. No storyboard was saved — tap Create storyboard to try again.');
         return;
       }
       if (result.modelUsed) setModelUsed(result.modelUsed);
@@ -494,6 +499,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       setStoryboardImage(result.image);
       setStoryboardPlanState(plan);
       setStoryboardPanelsState(panels);
+      setProcStatus('Storyboard ready — preparing your preview…');
       try {
         const sliced = await storyboardPictureCropUrls(result.image, plan, panels);
         setCoverImage(sliced[0] || null);
@@ -512,6 +518,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     } finally {
       makingRef.current = false;
       setMaking(false);
+      setProcStatus('');
+      setProcStartedAt(null);
     }
   };
 
@@ -529,6 +537,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     if (ultraMakingRef.current) return;
     ultraMakingRef.current = true;
     setUltraMaking(true);
+    setProcStartedAt(Date.now());
+    setProcStatus('Making HD pictures for your PDF…');
     setUltraError('');
     cancelRef.current = false;
     try {
@@ -544,7 +554,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           saveToCreations(images, coverImage, backCoverImage, resolvedPathId || pathChoice, imgs);
         },
         onProgress: (doneCount) => setUltraProgress(doneCount),
-        onStatus: setUltraStatus,
+        onStatus: setProcStatus,
       });
       setUltraHdImages(result.images);
       setUltraProgress(result.images.filter(Boolean).length);
@@ -555,6 +565,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       setCoverImage(result.images[0]);
       setImages(ultraChapters);
       setBackCoverImage(result.images[result.images.length - 1]);
+      setProcStatus('HD pictures ready — building your PDF…');
       const blob = await buildUltraHdStoryboardPdf(
         result.images, storyboardPlanState, dreamBookTitle(job),
         ultraHdPanels(storyboardPanelsState, PAGES), storyboardMeta,
@@ -571,6 +582,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     } finally {
       ultraMakingRef.current = false;
       setUltraMaking(false);
+      setProcStatus('');
+      setProcStartedAt(null);
     }
   };
 
@@ -809,7 +822,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
             <button
               type="button"
               className="btn btn-outline"
-              onClick={() => { cancelRef.current = true; }}
+              onClick={() => { cancelRef.current = true; setProcStatus('Stopping…'); }}
             >
               Stop
             </button>
@@ -843,8 +856,13 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
         {(storyboardImage || ultraDoneCount > 0) && (
           <HdImageDownloads images={ultraHdImages} childName={childName.trim()} storyboardImage={storyboardImage} />
         )}
-        {ultraMaking && ultraStatus && (
-          <p className="field-hint" role="status" style={{ margin: 0 }}>{ultraStatus}</p>
+        {(making || ultraMaking) && (
+          <GenerationProgress
+            status={procStatus}
+            startedAt={procStartedAt}
+            {...(ultraMaking ? { progressPct: (ultraProgress / (PAGES + 2)) * 100 } : {})}
+            onStop={() => { cancelRef.current = true; setProcStatus('Stopping…'); }}
+          />
         )}
         {ultraError && !ultraMaking && (
           <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">{ultraError}</p>

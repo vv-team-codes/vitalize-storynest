@@ -21,7 +21,25 @@ export function peekFinishedImage(jobId: string): string | undefined {
   return finishedImages.get(jobId);
 }
 
-export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-plan' | 'cancelled' | 'model-unavailable' | 'refusal' | 'credits' | 'network' | 'auth';
+export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-plan' | 'cancelled' | 'model-unavailable' | 'refusal' | 'credits' | 'network' | 'auth' | 'bad-request';
+
+/** Error result carrying the upstream HTTP status when known, so
+ * the UI can say e.g. "model busy (429)" instead of a generic line. */
+export interface RealImageFailure { error: RealImageError; upstreamStatus?: number }
+
+const KNOWN_ERRORS = ['model-unavailable','refusal','credits','auth','limit','bad-request','not-configured'];
+function failureFrom(data: any, resStatus: number): RealImageFailure | null {
+  const tried = data && Array.isArray(data.tried) ? data.tried.filter((t: unknown) => typeof t === 'number') : [];
+  const upstreamStatus = data && typeof data.upstream_status === 'number' ? data.upstream_status
+    : tried.length ? tried[tried.length - 1] : undefined;
+  if (data && KNOWN_ERRORS.includes(data.error)) return { error: data.error, upstreamStatus };
+  if (data && data.error === 'reference-required') return { error: 'bad-request', upstreamStatus: 400 };
+  if (resStatus === 503) return { error: 'not-configured', upstreamStatus };
+  if (resStatus === 402) return { error: 'credits', upstreamStatus };
+  if (resStatus === 429) return { error: 'limit', upstreamStatus: upstreamStatus ?? 429 };
+  if (resStatus === 400) return { error: 'bad-request', upstreamStatus: 400 };
+  return null;
+}
 
 export interface RealImageRequest {
   prompt: string;
@@ -48,7 +66,7 @@ export interface RealImageRequest {
 
 export async function submitRealImage(
   req: RealImageRequest
-): Promise<{ jobId: string } | { error: RealImageError }> {
+): Promise<{ jobId: string } | RealImageFailure> {
   try {
     const res = await fetch(IMAGE_SERVICE_URL, {
       method: 'POST',
@@ -75,11 +93,10 @@ export async function submitRealImage(
       }),
     });
     const data = await res.json().catch(() => null);
-    if (data && ['model-unavailable','refusal','credits','auth','limit'].includes(data.error)) return { error: data.error };
-    if (res.status === 503) return { error: 'not-configured' };
-    if (res.status === 402) return { error: 'credits' };
-    if (res.status === 429) return { error: 'limit' };
-    if (!res.ok || !data || typeof data.job_id !== 'string') return { error: res.status >= 500 ? 'model-unavailable' : 'unavailable' };
+    const failure = failureFrom(data, res.status);
+    if (failure) return failure;
+    if (!res.ok || !data || typeof data.job_id !== 'string')
+      return { error: res.status >= 500 ? 'model-unavailable' : 'unavailable', upstreamStatus: res.status };
     if (typeof data.image === 'string' && data.image.startsWith('data:image/')) {
       finishedImages.set(data.job_id, data.image);
     }
@@ -98,7 +115,7 @@ export interface RealImagePollResult {
   modelUsed?: string;
 }
 
-async function pollOnce(jobId: string): Promise<RealImagePollResult | { error: RealImageError }> {
+async function pollOnce(jobId: string): Promise<RealImagePollResult | RealImageFailure> {
   const ready = finishedImages.get(jobId);
   if (ready) {
     finishedImages.delete(jobId);
@@ -111,11 +128,9 @@ async function pollOnce(jobId: string): Promise<RealImagePollResult | { error: R
       `${IMAGE_SERVICE_URL}?action=status&id=${encodeURIComponent(jobId)}`
     );
     const data = await res.json().catch(() => null);
-    if (data && ['model-unavailable','refusal','credits','auth','limit'].includes(data.error)) return { error: data.error };
-    if (res.status === 503) return { error: 'not-configured' };
-    if (res.status === 402) return { error: 'credits' };
-    if (res.status === 429) return { error: 'limit' };
-    if (!res.ok || !data) return { error: 'unavailable' };
+    const failure = failureFrom(data, res.status);
+    if (failure) return failure;
+    if (!res.ok || !data) return { error: 'unavailable', upstreamStatus: res.status };
     if (data.status === 'completed' && typeof data.image === 'string') {
       return { status: 'completed', progress: 100, image: data.image };
     }
@@ -136,7 +151,7 @@ export async function waitForRealImage(
   onProgress: (pct: number) => void,
   isCancelled: () => boolean,
   timeoutMs = 180000
-): Promise<{ image: string; modelUsed?: string } | { error: RealImageError | 'failed' }> {
+): Promise<{ image: string; modelUsed?: string } | { error: RealImageError | 'failed'; upstreamStatus?: number }> {
   const started = Date.now();
   let pollErrors = 0;
   while (Date.now() - started < timeoutMs) {
@@ -148,7 +163,7 @@ export async function waitForRealImage(
         await new Promise((resolve) => window.setTimeout(resolve, 3000));
         continue;
       }
-      return { error: r.error };
+      return { error: r.error, upstreamStatus: r.upstreamStatus };
     }
     pollErrors = 0;
     if (r.status === 'completed' && r.image) return { image: r.image, modelUsed: r.modelUsed };
@@ -159,14 +174,15 @@ export async function waitForRealImage(
   return { error: 'unavailable' };
 }
 
-export function realImageErrorText(error: RealImageError | 'failed'): string {
+export function realImageErrorText(error: RealImageError | 'failed', upstreamStatus?: number): string {
+  const code = upstreamStatus ? ` (${upstreamStatus})` : '';
   switch (error) {
     case 'not-configured':
       return 'Real pictures are not set up on the service yet.';
     case 'paid-plan':
       return "Real pictures need a higher service plan — the book's illustrations still work.";
     case 'limit':
-      return 'The picture model is busy (rate limit) right now — please try again in a little while.';
+      return `The picture model is busy (rate limit${code}) right now — please try again in a little while.`;
     case 'credits':
       return 'Picture credits/balance ran out — add credits, then try again.';
     case 'refusal':
@@ -176,7 +192,9 @@ export function realImageErrorText(error: RealImageError | 'failed'): string {
     case 'auth':
       return 'The picture service is not set up correctly — this needs fixing on the service side.';
     case 'model-unavailable':
-      return 'The storybook picture model is unavailable right now. No weaker model was used instead — please try again in a little while.';
+      return `The storybook picture model is unavailable right now${code}. No weaker model was used instead — please try again in a little while.`;
+    case 'bad-request':
+      return `The picture request was rejected as invalid${code} — check the photo and choices, then try again.`;
     case 'cancelled':
       return 'Real picture generation was cancelled.';
     case 'failed':

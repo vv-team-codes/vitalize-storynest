@@ -163,7 +163,9 @@ function classifyUpstream(status, message) {
   if (status === 429 || /rate.?limit|too many requests/.test(m)) return 'limit';
   if (status === 401 || status === 403) return 'auth';
   if (status === 408 || status === 409 || status === 425 || status >= 500 || status === 0) return 'transient';
-  if (status === 400) return 'refusal';
+  // A plain 400 (bad prompt/reference/format) is NOT a refusal and
+  // retrying cannot fix it — say so honestly (18 Dec 2026).
+  if (status === 400 || status === 404 || status === 422) return 'bad-request';
   return 'transient';
 }
 async function upstreamErrorMessage(upstream) {
@@ -233,8 +235,11 @@ async function handleSubmit(req, res, key) {
   const size = ar === '9:16' || ar === '3:4' ? '1024x1536' : (ar === '1:1' ? '1024x1024' : '1536x1024');
   const orHeaders = { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' };
   if (storybook) {
-    // One model only, tried twice on transient failure. The model
-    // name is returned to the client (model_used) — never silent.
+    // One model only, ONE upstream attempt per call: the site
+    // retries transient failures itself (4 attempts, 5s/15s/30s
+    // backoff, same request_id, live status between attempts), so
+    // a busy model never looks stuck and never double-charges.
+    // The model name is returned to the client — never silent.
     if (key) {
       const payload = {
         model: STORYBOOK_MODEL,
@@ -248,7 +253,6 @@ async function handleSubmit(req, res, key) {
         output_compression: 100,
         input_references: allRefs.map(function (r) { return { type: 'image_url', image_url: { url: r } }; }),
       };
-      attempts.push({ url: PROVIDER_URL, key: key, headers: orHeaders, payload: payload, usesReference: true });
       attempts.push({ url: PROVIDER_URL, key: key, headers: orHeaders, payload: payload, usesReference: true });
     }
   } else if (reference) {
@@ -309,6 +313,7 @@ async function handleSubmit(req, res, key) {
 
   let sawLimit = false;
   let lastKind = 'transient';
+  let lastUpstreamStatus = 0;
   // Status of each try, without provider names, for diagnosis.
   const tried = [];
   // Whole-request budget so a slow first model can't push the request
@@ -338,7 +343,11 @@ async function handleSubmit(req, res, key) {
       if (!upstream.ok) {
         const msg = await upstreamErrorMessage(upstream);
         lastKind = classifyUpstream(upstream.status, msg);
-        console.error('image service upstream HTTP', upstream.status, lastKind, att.payload.model);
+        lastUpstreamStatus = upstream.status;
+        // Server log only (never sent to the browser): truncated
+        // upstream message so the exact cause is diagnosable.
+        console.error('image service upstream HTTP', upstream.status, lastKind, att.payload.model,
+          String(msg || '').replace(/sk-[A-Za-z0-9_-]+/g, '[redacted]').slice(0, 300));
         tried.push(upstream.status);
         if (lastKind === 'limit') sawLimit = true;
         // Refusal / credits / auth cannot be fixed by retrying the
@@ -376,16 +385,15 @@ async function handleSubmit(req, res, key) {
       if (a + 1 < attempts.length) await new Promise(function (r) { setTimeout(r, 1500); });
     }
   }
-  if (lastKind === 'refusal') return send(res, 422, { error: 'refusal', tried: tried, model_used: null, model_tried: storybook ? STORYBOOK_MODEL : null });
-  if (lastKind === 'credits') return send(res, 402, { error: 'credits', tried: tried, model_used: null, model_tried: storybook ? STORYBOOK_MODEL : null });
-  if (lastKind === 'auth') return send(res, 503, { error: 'auth', tried: tried, model_used: null, model_tried: storybook ? STORYBOOK_MODEL : null });
-  if (sawLimit) return send(res, 429, { error: 'limit', tried: tried, model_used: null });
-  return send(res, 502, {
+  const errBody = { tried: tried, upstream_status: lastUpstreamStatus || undefined, model_used: null, model_tried: storybook ? STORYBOOK_MODEL : null };
+  if (lastKind === 'refusal') return send(res, 422, Object.assign({ error: 'refusal' }, errBody));
+  if (lastKind === 'bad-request') return send(res, 400, Object.assign({ error: 'bad-request' }, errBody));
+  if (lastKind === 'credits') return send(res, 402, Object.assign({ error: 'credits' }, errBody));
+  if (lastKind === 'auth') return send(res, 503, Object.assign({ error: 'auth' }, errBody));
+  if (sawLimit) return send(res, 429, Object.assign({ error: 'limit' }, errBody));
+  return send(res, 502, Object.assign({
     error: storybook ? 'model-unavailable' : 'unavailable',
-    tried: tried,
-    model_used: null,
-    model_tried: storybook ? STORYBOOK_MODEL : null,
-  });
+  }, errBody));
 }
 
 async function handleStatus(req, res) {
