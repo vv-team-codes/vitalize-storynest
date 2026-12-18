@@ -20,7 +20,7 @@
 
 import { emotionForChapter } from './storyboardFlow';
 
-export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-chapter1safety-22';
+export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-realistic-24';
 
 /** Hard cap on QC remakes per picture (each remake is one more
  * paid image, so the cap is small and stated to the user). */

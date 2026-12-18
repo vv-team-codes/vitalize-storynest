@@ -1,8 +1,8 @@
 // 18 Dec 2026: provider safety system rejected the Thor
 // storyboard (422, no credits). Generation prompts must use
-// wholesome fictional-illustrated-character wording: no
-// copyrighted hero names, no photorealistic child
-// transformation language, no exact minor ages, no distress /
+// wholesome fictional-character wording in realistic
+// family-storybook photography: no copyrighted hero names,
+// no transformation language about a real child, no exact minor ages, no distress /
 // danger / close-up-face wording. UI/PDF names unchanged.
 import { describe, expect, it } from 'vitest';
 import {
@@ -21,7 +21,7 @@ const BANNED = [
   /\bThor\b/, /\bMarvel\b/, /\bDC\b/, /war hammer/i, /\bweapon\b/i,
   /\btears\b/i, /\bsweat\b/i, /dust on the face/i, /close-up/i,
   /\bdanger\b/i, /\balarmed\b/i, /uploaded photo/i, /original photo/i,
-  /photorealistic/i, /exact same child/i, /body language/i,
+  /exact same child/i, /body language/i,
   /at age \d+/i, /face close-up/i,
 ];
 
@@ -50,10 +50,10 @@ describe('storyboard safety wording', () => {
     expect(out).toContain('medium close framing');
   });
 
-  it('life stages: young child -> teen -> adult illustrated character', () => {
+  it('life stages: young child -> teen -> adult character', () => {
     expect(lifeStageWording(8)).toContain('young child story character');
     expect(lifeStageWording(15)).toContain('teenage story character');
-    expect(lifeStageWording(30)).toContain('adult illustrated story character');
+    expect(lifeStageWording(30)).toContain('adult story character in their thirties');
   });
 
   it('every real hero prompt is safety-worded and under cap', () => {
@@ -65,7 +65,8 @@ describe('storyboard safety wording', () => {
           for (const re of BANNED) {
             expect(prompt, `${hero.id} ${gender} ${pages}p banned ${re}`).not.toMatch(re);
           }
-          expect(prompt).toContain('fictional illustrated');
+          expect(prompt).toContain('photorealistic cinematic real-life photography');
+          expect(prompt).toContain('NOT illustration, NOT comic book');
           expect(prompt).toContain('fully clothed modest outfits');
           expect(prompt).toContain('FAMILY-FRIENDLY');
           expect(prompt).toContain('no copyrighted character likeness');

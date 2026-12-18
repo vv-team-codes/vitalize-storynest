@@ -396,7 +396,7 @@ export const POWER_ORIGINS: Record<string, PowerOrigin[]> = {
       'Training and gadgets ready, I made the dark suit with cape and bat symbol, so help could arrive silently and kindly.'),
     O('batman-build-tools', 'Build suit and tools', 'Invent rescue tools, then the bat suit.',
       'Inventor of Rescue Tools', 'at a desk sketching rescue tools, torch, rope launcher and first-aid kit, everyday clothes', 'at the study desk',
-      'I started with a question: what tools would have helped on the flooded road? I sketched a rope launcher, a bright signal torch and a floating rescue kit, then began building them one by one.',
+      'I started with a question: what tools would have helped our neighbours cross the rainy road? I sketched a wooden walkway, a bright signal torch and a helping kit, then began building them one by one.',
       'Test and Improve', 'in the backyard testing a rope launcher on a tree branch with safety mats, same everyday clothes', 'in the backyard at home',
       'The rope launcher fired the rope straight into the neighbour garden, and I had to apologise and fetch it. I adjusted the aim, tested again, and soon it landed perfectly every time.',
       'Tools tested and ready, I built my dark bat suit with cape and gold belt to carry them all.'),
@@ -442,7 +442,7 @@ export const POWER_ORIGINS: Record<string, PowerOrigin[]> = {
       'With speed under control, I made my red lightning suit, so everyone would see help arriving in a flash.'),
     O('flash-speed-force', 'The Speed Force chooses him', 'The Speed Force chooses a kind, quick heart.',
       'Chosen by the Speed Force', 'on a running track at sunrise, golden speed light swirling kindly around the feet, amazed expression, everyday clothes', 'on the running track',
-      'I was practising running at sunrise, thinking about the people stuck across the flooded road, when golden light began swirling around my feet. A kind voice in the wind said the Speed Force chooses hearts that run to help.',
+      'I was practising running at sunrise, thinking about the neighbours waiting safely across the rainy road, when golden light began swirling around my feet. A kind voice in the wind said the Speed Force chooses hearts that run to help.',
       'Running to Help', 'on the same running track practising super-speed runs carrying a rescue bag, same everyday clothes', 'on the same running track',
       'Carrying a rescue bag at super speed was harder than running alone. I dropped it twice and had to run back, slower and steadier. Soon I could carry, turn and stop without spilling anything.',
       'The Speed Force light shaped my bright red suit with gold lightning symbol, ready for the fastest rescues.'),
@@ -574,7 +574,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       scene: 'standing at home in everyday clothes, dreaming thoughtfully, school bag nearby, bright morning',
       paragraphs: (name, heroName) => [
         `My name is ${name}, and this is my story, in my own voice. I am not the strongest or the fastest, and there are many things I do not know yet. But I know one thing very well: when someone is in trouble, my heart cannot sit quietly.`,
-        'I love asking questions. Why does the rain flood our road? How do machines work? What makes a hero a real hero? Grown-ups sometimes smile at my questions, but I keep them all safe in my notebook, because questions are where every big change begins.',
+        'I love asking questions. Why does the rain cover our road with puddles? How do machines work? What makes a hero a real hero? Grown-ups sometimes smile at my questions, but I keep them all safe in my notebook, because questions are where every big change begins.',
         `One day, I told myself, I will become like ${heroName}, not just in dress, but in courage. I did not know how, and I did not know when. I only knew that a small promise had started growing inside me, like a seed waiting for rain.`,
       ],
     },
@@ -582,9 +582,9 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       heading: 'The Problem', age: 9, power: 10, suitStatus: 'No suit yet', outfit: 'normal', location: 'at home by the window', placement: 'right',
       scene: 'safe at home by a bright window in everyday clothes, looking at gentle rain and shallow puddles outside, neighbours waiting safely under a shelter across the puddles, thoughtful caring expression, thinking how to help, everyone safe and comfortable',
       paragraphs: (name) => [
-        'Then the big rain came. By morning, our whole road was under brown, rushing water, and the little bridge was covered completely. People were stuck on the other side, holding their bags and children, calling out for help. Even I could not cross.',
-        'I stood at the edge of the water with my shoes getting wet, and my heart felt heavy. An old grandfather was shivering. A small girl was crying. Everyone was looking around, hoping somebody strong would come, but nobody came.',
-        `That was the moment everything changed for me. I am only ${name}, I thought, but waiting is also a choice, and it was not helping anyone. The problem was standing right in front of me, and somehow, I had to find a way to solve it.`,
+        'Then the gentle rain came. From our bright window at home, I could see shallow puddles all across the road, and across the puddles our neighbours were waiting safely under a shelter. Everyone was safe and comfortable, waving kindly.',
+        'I stood safe at home by the window in my everyday clothes, looking at the gentle rain and the shallow puddles outside. I thought about the neighbours waiting safely under the shelter, and I began thinking how I could help them cross.',
+        `That was the moment everything changed for me. I am only ${name}, I thought, but thinking is the first step to helping. The problem was right outside our window, and somehow, I had to find a kind way to solve it.`,
       ],
     },
     {
@@ -627,7 +627,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       heading: 'My First Test', age: 12, power: 95, suitStatus: 'Suit on', outfit: 'suit', location: 'in the neighbourhood', placement: 'centre',
       scene: 'wearing the complete hero suit, helping neighbours by lifting a fallen branch off the path, brave kind expression, everyone safe',
       paragraphs: (name) => [
-        'My first test in the suit was small, and that was perfect. A fallen branch blocked our lane, and neighbours were stuck on both sides. I took a breath, remembered all my practice, and lifted the branch gently out of the way.',
+        'My first test in the suit was small, and that was perfect. A fallen branch blocked our lane, and neighbours were waiting safely on both sides. I took a breath, remembered all my practice, and lifted the branch gently out of the way.',
         'People clapped, and I felt shy and proud at the same time. The suit felt right, not because it looked grand, but because every part of it had been earned by learning, failing, and trying again.',
         `Walking home in my suit, I whispered, thank you, suit, for waiting until I was ready. ${name} had passed the first test. Now I only had to be ready for the day the real trouble returned.`,
       ],
@@ -638,9 +638,9 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       paragraphs: (_name, _heroName, gender) => {
         const p = pron(gender);
         return [
-          'The rain came again, just like that first day, and the road flooded once more. But this time, when people looked around for help, they saw a hero arriving through the rain in a shining suit. This time, help had come, and help was me.',
-          'I remembered standing helpless at this same water at the very start, in my everyday clothes, with only a promise. Now my suit hummed with power, and my heart was calm. I called out so everyone could hear: do not be afraid, hold on tight, I am coming for each and every one of you.',
-          `One by one, I began carrying people across the rushing water, children first, then the grandfather, then everyone else. ${p.subj === 'she' ? 'She' : 'He'} worked carefully, never rushing, never letting go. In my mind I kept saying, this is why I learned, this is why I never gave up.`,
+          'The gentle rain came again, just like that first day, and shallow puddles covered the road once more. But this time, the neighbours waiting safely under the shelter saw a hero arriving with a wooden walkway, wearing a shining suit. This time, help had come, and help was me.',
+          'I remembered standing safe at home by the window at the very start, in my everyday clothes, thinking how to help. Now my suit hummed with power, and my heart was calm. I smiled at everyone and said: walk slowly on the wooden walkway, I am right here with you.',
+          `One by one, I helped our neighbours cross the shallow puddles on the wooden walkway, children first, then the grandfather, then everyone else. ${p.subj === 'she' ? 'She' : 'He'} worked carefully, never rushing, holding every hand steady. In my mind I kept saying, this is why I learned, this is why I never gave up.`,
         ];
       },
     },
@@ -648,7 +648,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       heading: 'Everyone Safe', age: 14, power: 100, suitStatus: 'Rescue done', outfit: 'suit', location: 'at the rainy road at sunset', placement: 'centre',
       scene: 'wearing the complete hero suit at sunset with happy neighbours waving behind, town safe and comfortable, warm golden light',
       paragraphs: (name, heroName) => [
-        'By evening, the water had gone down and everyone was safe. People were hugging, laughing and drying their clothes in the last sunshine. The small girl who once cried at the bridge now waved at me with the biggest smile in the world.',
+        'By evening, the rain had stopped, the puddles were drying and everyone was safe. People were hugging and laughing in the last sunshine. The small girl who had waited under the shelter now waved at me with the biggest smile in the world.',
         'They called me a hero, and I felt shy and proud at the same time. But I knew the truth of my story. My power did not begin with a suit. It began with a problem, a question, and a promise made by an ordinary child.',
         `So if you ever stand in front of a big problem, remember ${name}. Ask your questions. Learn with all your heart. Help with kind hands. One day, just like ${heroName}, you may become the answer somebody is waiting for.`,
       ],
@@ -710,7 +710,7 @@ export const heroChapters = (
         location: 'in the school playground', placement: 'left',
         scene: 'wearing the complete hero suit, teaching a younger child to be brave on the playground climbing frame, kind encouraging expression',
         paragraphs: (name) => [
-          'A younger child at school was afraid of the climbing frame, the way I once feared the flooded road. I stood beside the frame in my suit and said, one step at a time, I am right here. Step by step, the fear became a smile.',
+          'A younger child at school was nervous about the climbing frame, the way I once wondered how to help across the rainy road. I stood beside the frame in my suit and said, one step at a time, I am right here. Step by step, the fear became a smile.',
           'That day I learned that heroes do not only rescue. Heroes teach courage, so that one day there are helpers everywhere, not just one hero in a suit.',
           `Walking home, I wrote it in my notebook: ${name}, share your courage. A hero who teaches is a hero whose help never ends.`,
         ],
