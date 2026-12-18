@@ -163,6 +163,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [ultraMaking, setUltraMaking] = useState(false);
   const [ultraProgress, setUltraProgress] = useState(0);
   const [ultraError, setUltraError] = useState('');
+  const [ultraStatus, setUltraStatus] = useState('');
   const ultraMakingRef = useRef(false);
   const worldRef = useRef('');
   const cancelRef = useRef(false);
@@ -587,6 +588,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           saveUltraToCreations(imgs);
         },
         onProgress: (doneCount) => setUltraProgress(doneCount),
+        onStatus: setUltraStatus,
       });
       setUltraHdImages(result.images);
       setUltraProgress(result.images.filter(Boolean).length);
@@ -873,6 +875,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         )}
         {(storyboardImage || ultraDoneCount > 0) && (
           <HdImageDownloads images={ultraHdImages} childName={childName.trim()} storyboardImage={storyboardImage} />
+        )}
+        {ultraMaking && ultraStatus && (
+          <p className="field-hint" role="status" style={{ margin: 0 }}>{ultraStatus}</p>
         )}
         {ultraError && !ultraMaking && (
           <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">{ultraError}</p>

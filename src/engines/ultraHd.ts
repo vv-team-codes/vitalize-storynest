@@ -12,7 +12,8 @@ import {
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
 import { faceCropDataUrl } from './faceCrop';
-import { realImageErrorText, submitRealImage, waitForRealImage } from './realImage';
+import { submitRealImage, waitForRealImage, type RealImageError } from './realImage';
+import { HD_PACING_MS, HD_PANEL_ATTEMPTS, hdFailureSummary, hdRetryDelayMs, isTransientHdError, type HdPanelFailure } from './hdRetry';
 import { storyboardPictureCropUrls } from './storyboardPdf';
 
 export interface UltraHdRunArgs {
@@ -32,6 +33,8 @@ export interface UltraHdRunArgs {
    * to My Creations immediately (cancel/partial-failure safe). */
   onPanelDone: (images: (string | null)[], doneCount: number) => void;
   onProgress: (doneCount: number, total: number) => void;
+  /** Live status line, e.g. retrying a busy model. */
+  onStatus?: (text: string) => void;
 }
 
 export type UltraHdRunResult =
@@ -57,7 +60,19 @@ export async function generateUltraHdPanels(args: UltraHdRunArgs): Promise<Ultra
   const key = storyboardKey(args.storyboardImage);
   let modelUsed: string | undefined;
 
+  const failures: HdPanelFailure[] = [];
+  const sleepCancellable = async (ms: number) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end && !args.isCancelled()) await sleep(Math.min(500, end - Date.now()));
+  };
+  let firstPanel = true;
   for (const index of remaining) {
+    if (args.isCancelled()) {
+      return { error: 'Ultra HD stopped. Finished pictures are saved — tap Resume to make only the remaining ones.', images };
+    }
+    // Pace submits: service allows one request per 3s per IP.
+    if (!firstPanel) await sleepCancellable(HD_PACING_MS);
+    firstPanel = false;
     if (args.isCancelled()) {
       return { error: 'Ultra HD stopped. Finished pictures are saved — tap Resume to make only the remaining ones.', images };
     }
@@ -68,12 +83,19 @@ export async function generateUltraHdPanels(args: UltraHdRunArgs): Promise<Ultra
       panel, ultraIndex: index, storyPages: args.storyPages,
       childName: args.childName, gender: args.gender, world: args.world,
     });
-    // The image service allows one request per 3s per IP; a fast
-    // panel can hit that gap and answer "limit". Wait and retry a
-    // few times — a rejected submit spends no credits.
-    let submitted: Awaited<ReturnType<typeof submitRealImage>> | null = null;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      submitted = await submitRealImage({
+    let lastError: RealImageError | 'failed' = 'unavailable';
+    let made = false;
+    for (let attempt = 1; attempt <= HD_PANEL_ATTEMPTS; attempt++) {
+      if (attempt > 1) {
+        args.onStatus?.(`Picture ${index + 1}/${total} — model busy, retrying (attempt ${attempt} of ${HD_PANEL_ATTEMPTS})…`);
+        await sleepCancellable(hdRetryDelayMs(attempt - 1));
+        if (args.isCancelled()) break;
+      } else {
+        args.onStatus?.(`Making HD picture ${index + 1} of ${total}…`);
+      }
+      // Same deterministic request_id every attempt: a retry can
+      // never double-charge a picture already generated.
+      const submitted = await submitRealImage({
         prompt,
         aspectRatio: ultraHdAspectRatio(panel.kind),
         referenceImage: args.photo,
@@ -82,29 +104,36 @@ export async function generateUltraHdPanels(args: UltraHdRunArgs): Promise<Ultra
         storybook: true,
         requestId: ultraHdRequestId(args.projectId, key, index),
       });
-      if (!('error' in submitted) || submitted.error !== 'limit' || args.isCancelled()) break;
-      await sleep(4000);
+      if ('error' in submitted) {
+        lastError = submitted.error;
+        if (!isTransientHdError(lastError)) break;
+        continue;
+      }
+      const result = await waitForRealImage(submitted.jobId, () => {}, args.isCancelled);
+      if ('error' in result) {
+        if (result.error === 'cancelled') {
+          return { error: 'Ultra HD stopped. Finished pictures are saved — tap Resume to make only the remaining ones.', images };
+        }
+        lastError = result.error;
+        if (!isTransientHdError(lastError)) break;
+        continue;
+      }
+      if (result.modelUsed) modelUsed = result.modelUsed;
+      images[index] = result.image;
+      made = true;
+      args.onPanelDone([...images], done());
+      args.onProgress(done(), total);
+      break;
     }
-    if (!submitted || 'error' in submitted) {
-      const text = submitted ? realImageErrorText(submitted.error) : realImageErrorText('unavailable');
-      return {
-        error: `${text} Ultra HD picture ${index + 1} of ${total} was not made. Finished pictures (${done()}/${total}) are saved — tap Resume to retry only the remaining ones. Credits are spent only on pictures actually generated.`,
-        images,
-      };
+    if (args.isCancelled()) {
+      return { error: 'Ultra HD stopped. Finished pictures are saved — tap Resume to make only the remaining ones.', images };
     }
-    const result = await waitForRealImage(submitted.jobId, () => {}, args.isCancelled);
-    if ('error' in result) {
-      return {
-        error: result.error === 'cancelled'
-          ? 'Ultra HD stopped. Finished pictures are saved — tap Resume to make only the remaining ones.'
-          : `${realImageErrorText(result.error)} Ultra HD picture ${index + 1} of ${total} was not made. Finished pictures (${done()}/${total}) are saved — tap Resume to retry only the remaining ones. Credits are spent only on pictures actually generated.`,
-        images,
-      };
-    }
-    if (result.modelUsed) modelUsed = result.modelUsed;
-    images[index] = result.image;
-    args.onPanelDone([...images], done());
-    args.onProgress(done(), total);
+    // One failed picture must not stop the book: continue with the
+    // rest, report failures at the end, Resume retries only those.
+    if (!made) failures.push({ index, error: lastError });
+  }
+  if (failures.length) {
+    return { error: hdFailureSummary(failures, done(), total), images };
   }
   return { images: images as string[], modelUsed };
 }

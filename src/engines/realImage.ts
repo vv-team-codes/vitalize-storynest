@@ -21,7 +21,7 @@ export function peekFinishedImage(jobId: string): string | undefined {
   return finishedImages.get(jobId);
 }
 
-export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-plan' | 'cancelled' | 'model-unavailable';
+export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-plan' | 'cancelled' | 'model-unavailable' | 'refusal' | 'credits' | 'network' | 'auth';
 
 export interface RealImageRequest {
   prompt: string;
@@ -75,18 +75,18 @@ export async function submitRealImage(
       }),
     });
     const data = await res.json().catch(() => null);
+    if (data && ['model-unavailable','refusal','credits','auth','limit'].includes(data.error)) return { error: data.error };
     if (res.status === 503) return { error: 'not-configured' };
-    if (res.status === 402) return { error: 'paid-plan' };
+    if (res.status === 402) return { error: 'credits' };
     if (res.status === 429) return { error: 'limit' };
-    if (data && data.error === 'model-unavailable') return { error: 'model-unavailable' };
-    if (!res.ok || !data || typeof data.job_id !== 'string') return { error: 'unavailable' };
+    if (!res.ok || !data || typeof data.job_id !== 'string') return { error: res.status >= 500 ? 'model-unavailable' : 'unavailable' };
     if (typeof data.image === 'string' && data.image.startsWith('data:image/')) {
       finishedImages.set(data.job_id, data.image);
     }
     if (typeof data.model_used === 'string') finishedModels.set(data.job_id, data.model_used);
     return { jobId: data.job_id };
   } catch {
-    return { error: 'unavailable' };
+    return { error: 'network' };
   }
 }
 
@@ -111,8 +111,9 @@ async function pollOnce(jobId: string): Promise<RealImagePollResult | { error: R
       `${IMAGE_SERVICE_URL}?action=status&id=${encodeURIComponent(jobId)}`
     );
     const data = await res.json().catch(() => null);
+    if (data && ['model-unavailable','refusal','credits','auth','limit'].includes(data.error)) return { error: data.error };
     if (res.status === 503) return { error: 'not-configured' };
-    if (res.status === 402) return { error: 'paid-plan' };
+    if (res.status === 402) return { error: 'credits' };
     if (res.status === 429) return { error: 'limit' };
     if (!res.ok || !data) return { error: 'unavailable' };
     if (data.status === 'completed' && typeof data.image === 'string') {
@@ -126,7 +127,7 @@ async function pollOnce(jobId: string): Promise<RealImagePollResult | { error: R
       progress: typeof data.progress === 'number' ? data.progress : undefined,
     };
   } catch {
-    return { error: 'unavailable' };
+    return { error: 'network' };
   }
 }
 
@@ -137,10 +138,19 @@ export async function waitForRealImage(
   timeoutMs = 180000
 ): Promise<{ image: string; modelUsed?: string } | { error: RealImageError | 'failed' }> {
   const started = Date.now();
+  let pollErrors = 0;
   while (Date.now() - started < timeoutMs) {
     if (isCancelled()) return { error: 'cancelled' };
     const r = await pollOnce(jobId);
-    if ('error' in r) return { error: r.error };
+    if ('error' in r) {
+      // A flaky status poll must not lose a paid picture.
+      if (['network', 'unavailable', 'limit', 'model-unavailable'].includes(r.error) && ++pollErrors <= 5) {
+        await new Promise((resolve) => window.setTimeout(resolve, 3000));
+        continue;
+      }
+      return { error: r.error };
+    }
+    pollErrors = 0;
     if (r.status === 'completed' && r.image) return { image: r.image, modelUsed: r.modelUsed };
     if (r.status === 'failed') return { error: 'failed' };
     onProgress(r.progress ?? 0);
@@ -156,7 +166,15 @@ export function realImageErrorText(error: RealImageError | 'failed'): string {
     case 'paid-plan':
       return "Real pictures need a higher service plan — the book's illustrations still work.";
     case 'limit':
-      return "Real pictures are out of credits for now — the book's illustrations still work.";
+      return 'The picture model is busy (rate limit) right now — please try again in a little while.';
+    case 'credits':
+      return 'Picture credits/balance ran out — add credits, then try again.';
+    case 'refusal':
+      return 'The picture model refused that scene — regenerate the storyboard or change the hero/job, then try again.';
+    case 'network':
+      return 'Network problem while making the picture — check the connection and try again.';
+    case 'auth':
+      return 'The picture service is not set up correctly — this needs fixing on the service side.';
     case 'model-unavailable':
       return 'The storybook picture model is unavailable right now. No weaker model was used instead — please try again in a little while.';
     case 'cancelled':

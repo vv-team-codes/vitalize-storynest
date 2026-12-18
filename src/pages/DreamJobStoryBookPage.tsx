@@ -136,6 +136,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const [ultraMaking, setUltraMaking] = useState(false);
   const [ultraProgress, setUltraProgress] = useState(0);
   const [ultraError, setUltraError] = useState('');
+  const [ultraStatus, setUltraStatus] = useState('');
   const ultraMakingRef = useRef(false);
   const worldRef = useRef('');
   const storyboardSheetRef = useRef<string | null>(null);
@@ -543,6 +544,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           saveToCreations(images, coverImage, backCoverImage, resolvedPathId || pathChoice, imgs);
         },
         onProgress: (doneCount) => setUltraProgress(doneCount),
+        onStatus: setUltraStatus,
       });
       setUltraHdImages(result.images);
       setUltraProgress(result.images.filter(Boolean).length);
@@ -840,6 +842,9 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
         )}
         {(storyboardImage || ultraDoneCount > 0) && (
           <HdImageDownloads images={ultraHdImages} childName={childName.trim()} storyboardImage={storyboardImage} />
+        )}
+        {ultraMaking && ultraStatus && (
+          <p className="field-hint" role="status" style={{ margin: 0 }}>{ultraStatus}</p>
         )}
         {ultraError && !ultraMaking && (
           <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">{ultraError}</p>

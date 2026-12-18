@@ -153,6 +153,31 @@ function storeJob(image) {
   return id;
 }
 
+// Classify an upstream failure honestly (18 Dec 2026): a content
+// refusal or empty balance must never be reported as "model
+// unavailable", and only transient failures are worth retrying.
+function classifyUpstream(status, message) {
+  const m = String(message || '').toLowerCase();
+  if (/moderat|content[_ ]policy|safety|refus|flagged|prohibited|not allowed/.test(m)) return 'refusal';
+  if (status === 402 || /insufficient|out of credits|balance|payment required|quota exceeded.*credit/.test(m)) return 'credits';
+  if (status === 429 || /rate.?limit|too many requests/.test(m)) return 'limit';
+  if (status === 401 || status === 403) return 'auth';
+  if (status === 408 || status === 409 || status === 425 || status >= 500 || status === 0) return 'transient';
+  if (status === 400) return 'refusal';
+  return 'transient';
+}
+async function upstreamErrorMessage(upstream) {
+  try {
+    if (typeof upstream.text === 'function') {
+      const txt = await upstream.text();
+      try { const j = JSON.parse(txt); return (j && j.error && (j.error.message || j.error)) || txt; }
+      catch (e) { return txt; }
+    }
+    const j = await upstream.json();
+    return (j && j.error && (j.error.message || j.error)) || '';
+  } catch (e) { return ''; }
+}
+
 async function handleSubmit(req, res, key) {
   const body = parseBody(req);
   if (!body) return send(res, 400, { error: 'bad-request' });
@@ -194,7 +219,8 @@ async function handleSubmit(req, res, key) {
   if (Date.now() - entry.lastAt < PER_IP_MIN_GAP_MS) {
     return send(res, 429, { error: 'limit', retry_after_ms: PER_IP_MIN_GAP_MS - (Date.now() - entry.lastAt) });
   }
-  entry.count += 1;
+  // Count only pictures actually made: failed/retried submits must
+  // not eat the daily quota (HD books retry busy panels).
   entry.lastAt = Date.now();
   perIp.set(ip, entry);
 
@@ -282,6 +308,7 @@ async function handleSubmit(req, res, key) {
   });
 
   let sawLimit = false;
+  let lastKind = 'transient';
   // Status of each try, without provider names, for diagnosis.
   const tried = [];
   // Whole-request budget so a slow first model can't push the request
@@ -309,18 +336,25 @@ async function handleSubmit(req, res, key) {
         clearTimeout(timer);
       }
       if (!upstream.ok) {
-        console.error('image service upstream HTTP', upstream.status, att.payload.model);
+        const msg = await upstreamErrorMessage(upstream);
+        lastKind = classifyUpstream(upstream.status, msg);
+        console.error('image service upstream HTTP', upstream.status, lastKind, att.payload.model);
         tried.push(upstream.status);
-        if (upstream.status === 429 || upstream.status === 402) sawLimit = true;
+        if (lastKind === 'limit') sawLimit = true;
+        // Refusal / credits / auth cannot be fixed by retrying the
+        // same request — stop honestly instead of wasting attempts.
+        if (lastKind !== 'transient' && lastKind !== 'limit') break;
+        if (a + 1 < attempts.length) await new Promise(function (r) { setTimeout(r, 1500); });
         continue;
       }
       const data = await upstream.json();
       const item = data && Array.isArray(data.data) && data.data[0];
       const b64 = item && item.b64_json;
-      if (typeof b64 !== 'string' || !b64) { tried.push('empty'); continue; }
+      if (typeof b64 !== 'string' || !b64) { tried.push('empty'); lastKind = 'transient'; continue; }
       const mime = item && typeof item.media_type === 'string' && item.media_type.indexOf('image/') === 0
         ? item.media_type : 'image/png';
       globalCount += 1;
+      entry.count += 1; perIp.set(ip, entry);
       const image = 'data:' + mime + ';base64,' + b64;
       const id = storeJob(image);
       // The finished picture goes back right away too: serverless
@@ -338,8 +372,13 @@ async function handleSubmit(req, res, key) {
     } catch (e) {
       console.error('image service submit error', e && e.name ? e.name : 'unknown');
       tried.push(e && e.name === 'AbortError' ? 'timeout' : 'error');
+      lastKind = 'transient';
+      if (a + 1 < attempts.length) await new Promise(function (r) { setTimeout(r, 1500); });
     }
   }
+  if (lastKind === 'refusal') return send(res, 422, { error: 'refusal', tried: tried, model_used: null, model_tried: storybook ? STORYBOOK_MODEL : null });
+  if (lastKind === 'credits') return send(res, 402, { error: 'credits', tried: tried, model_used: null, model_tried: storybook ? STORYBOOK_MODEL : null });
+  if (lastKind === 'auth') return send(res, 503, { error: 'auth', tried: tried, model_used: null, model_tried: storybook ? STORYBOOK_MODEL : null });
   if (sawLimit) return send(res, 429, { error: 'limit', tried: tried, model_used: null });
   return send(res, 502, {
     error: storybook ? 'model-unavailable' : 'unavailable',
@@ -374,3 +413,5 @@ module.exports = async function handler(req, res) {
   }
   return send(res, 405, { error: 'bad-request' });
 };
+
+module.exports.classifyUpstream = classifyUpstream;
