@@ -10,6 +10,21 @@ import type { PictureOutfit, ThemePicture, ThemeStory, ThemeStoryPage } from '..
 import type { HeroTheme } from '../data/heroThemes';
 import { CINEMA, HERO_PROMPT_CAP, SAFETY, softenHeroPrompt, type HeroImageGenerator } from './heroStorybookPipeline';
 
+/** Strongest softening for a picture the image service refused twice. */
+export function calmThemePrompt(prompt: string): string {
+  const swaps: Array<[RegExp, string]> = [
+    [/\b(wild)?fires?\b|\bflames?\b|\bblaze\w*|\bburn\w*|\bembers?\b|\binferno\b/gi, 'warm orange glow'],
+    [/\bsmoke\w*\b|\bash\b/gi, 'soft haze'],
+    [/\b(villain|robot|monster|enemy|attack\w*|fight\w*|punch\w*|blast\w*|explo\w*|weapon\w*)\b/gi, 'challenge'],
+    [/\b(hurt|injur\w*|wound\w*|blood\w*|victims?)\b/gi, 'tired'],
+    [/\b(tense|tensed|fear\w*|afraid|worried|anxious)\b/gi, 'thoughtful'],
+    [/\b(sirens?|alarms?|evacuat\w*|emergency)\b/gi, 'busy'],
+  ];
+  let out = softenHeroPrompt(prompt);
+  for (const [re, to] of swaps) out = out.replace(re, to);
+  return out + ' Peaceful storybook illustration: no fire, no smoke, nothing frightening in view; the problem is only suggested by a distant warm glow or the sky.';
+}
+
 export interface ThemeBookOptions {
   childName: string;
   gender?: HeroGender;
@@ -145,7 +160,11 @@ export async function generateThemeBookImages(args: {
     try {
       try { images[job.slot] = await args.generate(req); } catch (e) {
         if (!/refus|safety/i.test(e instanceof Error ? e.message : String(e))) throw e;
-        images[job.slot] = await args.generate({ ...req, prompt: softenHeroPrompt(job.prompt) });
+        try { images[job.slot] = await args.generate({ ...req, prompt: softenHeroPrompt(job.prompt) }); } catch (e2) {
+          if (!/refus|safety/i.test(e2 instanceof Error ? e2.message : String(e2))) throw e2;
+          // Last try: same people and place, with the hazard only hinted at.
+          images[job.slot] = await args.generate({ ...req, prompt: calmThemePrompt(job.prompt) });
+        }
       }
       args.onProgress?.(job.slot, true);
     } catch (e) {
