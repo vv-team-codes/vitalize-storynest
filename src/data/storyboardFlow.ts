@@ -610,7 +610,7 @@ export function storyboardPrompt(args: {
         `EXPRESSIVE FEELING: candid real-life story moment, never a posed portrait.`,
     `NO COUNTRY: never mention or show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign anywhere in the images. Generic school, home, college and workplace settings only.`,
     `IMAGE ONLY — NO TEXT AT ALL: every panel is one full-bleed semi-realistic cinematic comic picture filling the whole panel. NO banner, NO title, NO paragraph, NO footer, NO caption, NO speech bubbles, NO sound-effect words, NO words, NO letters, NO numbers anywhere in any panel. All book contents (titles, story text, page numbers) are added later in the PDF, never in this image.`,
-    `Outfit continuity: age-appropriate everyday/school/training clothes until the suit/uniform-ready panel in the later chapters, then the exact same suit/uniform in every later panel and on the cover. Correct hands with five fingers. Only the people each scene mentions.`,
+    `DRESS STRICT: normal dress opening/discovery/training - NO suit/cape/armour before power. Suit ONLY after power/hammer in hand, then same suit. Cover NORMAL dress; suit-ready = TRANSFORMATION SEQUENCE (3 insets, arrows: normal holding prop, lightning forming suit, full suit). Uniform only after earned.`,
     `SCENE VARIETY: every panel a different place/background, clearly DIFFERENT, time/weather, framing, pose/action; exact moment its paragraph describes at that life stage, in this story world${world ? `: ${safetySafeGenerationText(world)}` : ''}. Never repeat the same background, sunset village/standing pose/composition; locations/props/colours specific to this hero/job and chapter; facial features stay the same. Facial features stay the same while life stage, place, pose and expression change.`,
     ...lines,
     panels.every((x) => !x.age)
@@ -857,12 +857,12 @@ export function ultraHdPanels(panels: StoryboardPanel[], storyPages: number): St
     throw new Error(`Ultra HD needs cover + ${storyPages} chapters, got ${panels.length} panels`);
   }
   const backPanel: StoryboardPanel = back ?? {
-    kind: 'back', banner: 'THE END', age: 30,
+    kind: 'back', banner: 'THE END', age: cover.age,
     expression: 'warm confident smile, giving back',
     emotion: 'Warm Giving Back',
     title: cover.title,
     paragraph: cover.paragraph,
-    scene: 'the same person grown up teaching a small child the first lesson outdoors, books/tools of the trade visible, soft evening light — a different moment and pose from the cover',
+    scene: cover.age ? 'the same person grown up teaching a small child the first lesson outdoors, books/tools of the trade visible, soft evening light — a different moment and pose from the cover' : 'the same child in the hero suit waving kindly to the rescued people outdoors, soft evening light — a different moment and pose from the cover',
     outfit: cover.outfit,
     footer: 'ekiddy.com',
   };
@@ -936,7 +936,7 @@ export function ultraHdPanelPrompt(args: {
     MASTER_VISUAL,
     MASTER_EXPRESSIONS,
     `EMOTION: ${safetySafeGenerationText(emotionLabel)}. Expression: ${safetySafeGenerationText(expression)}. The face must show exactly this emotion, clearly readable; do not grin unless this emotion is joyful. Framing: ${safetySafeGenerationText(framing)}.${panel.bodyLanguage ? ` Posture and gestures: ${safetySafeGenerationText(panel.bodyLanguage)}.` : ''}${panel.reaction ? ` REACTION: show the visible trigger in the picture and the face and posture responding to it, feeling it.` : ''}`,
-    `SCENE: ${safetySafeGenerationText(panel.scene)}. Outfit: fully clothed, modest outfit — ${safetySafeGenerationText(panel.outfit)}. Outfit continuity is strict: normal dress before the suit/uniform is earned, the exact same suit/uniform only after.${world ? ` World: ${safetySafeGenerationText(world)}.` : ''}`,
+    `SCENE: ${safetySafeGenerationText(panel.scene)}. Outfit: fully clothed, modest outfit — ${safetySafeGenerationText(panel.outfit)}. DRESS CONTINUITY STRICT: normal everyday dress only before the power/hammer reaches the hand - NO hero suit, NO cape, NO armour, NO emblem early; the exact same suit only after the power comes. Occupations: uniform only after earned.${world ? ` World: ${safetySafeGenerationText(world)}.` : ''}`,
     `STYLE: ${STORYBOOK_IMAGE_STYLE}. ${COMIC_COMPOSITION} Hero shown in good quality, large and clear. Background, materials, tools and props detailed and specific to this hero/job world and this scene's activity, never generic. Calm safe story moment: everyone safe and comfortable; early chapters safe at home by a bright window, gentle helping or thoughtful thinking moment.`,
     'NO COUNTRY: never show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign. Generic settings only.',
     'IMAGE ONLY: absolutely no text, no banner, no title, no paragraph, no caption, no speech bubbles, no sound-effect words, no words, no letters, no numbers, no watermark anywhere. Correct hands with five fingers. Only the people the scene mentions. Keep the whole head and face inside the picture with space above the head.',

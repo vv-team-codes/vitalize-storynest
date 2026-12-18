@@ -20,7 +20,7 @@
 
 import { emotionForChapter } from './storyboardFlow';
 
-export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-mastercomic-28';
+export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-dressage-29';
 
 /** Hard cap on QC remakes per picture (each remake is one more
  * paid image, so the cap is small and stated to the user). */
@@ -553,7 +553,7 @@ export function chapterContents(args: {
 }): ChapterContents {
   const child = args.childName.trim() || 'the child';
   const role = args.role.trim() || 'hero';
-  const age = args.age ?? 8;
+  const age = args.age; // undefined = hero flow: no age anywhere
   const frac = args.total <= 1 ? 1 : args.index / (args.total - 1);
   const stage = STAGE_CONTENTS[Math.min(STAGE_CONTENTS.length - 1,
     Math.round(frac * (STAGE_CONTENTS.length - 1)))];
@@ -582,7 +582,7 @@ export function chapterContents(args: {
   for (const off of [0, 1, -1, 2, -2]) {
     const s = STAGE_CONTENTS[stageIdx + off];
     if (!s) continue;
-    for (const extra of s.sentences(child, age, role)) {
+    for (const extra of s.sentences(child, age ?? 8, role)) {
       if (sentences.length >= (dialogue ? 6 : 7)) break;
       if (!sentences.some((x) => x.toLowerCase() === extra.toLowerCase())) sentences.push(extra);
     }
@@ -593,8 +593,8 @@ export function chapterContents(args: {
   }
   return {
     paragraph: sentences.slice(0, 8).join(' ').replace(/\.{2,}/g, '.'),
-    milestone: `At age ${age}, ${child} ${emotion.milestone}.`,
+    milestone: age ? `At age ${age}, ${child} ${emotion.milestone}.` : `${child} ${emotion.milestone}.`,
     quote: emotion.quote,
-    stageLine: `Chapter ${args.index + 1} of ${args.total} - Age ${age} - ${emotion.label}`,
+    stageLine: age ? `Chapter ${args.index + 1} of ${args.total} - Age ${age} - ${emotion.label}` : `Chapter ${args.index + 1} of ${args.total} - ${emotion.label}`,
   };
 }

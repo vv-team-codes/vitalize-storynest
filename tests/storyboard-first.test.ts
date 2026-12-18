@@ -233,7 +233,7 @@ describe('HD photo + storyboard-only preview (17 Dec 2026)', () => {
     expect(pages.map((p) => p.kind)).toEqual(['cover', 'dedication', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter', 'about', 'back']);
     expect(pages[2].paragraph).toContain('Paragraph 1 complete sentence.');
     expect(pages[2].paragraph.match(/[^.!?]+[.!?]+/g)!.length).toBeGreaterThanOrEqual(6);
-    expect(pages[2].milestone).toContain('Milestone'.slice(0, 0) + 'age');
+    expect(pages[2].milestone!.length).toBeGreaterThan(10); expect(pages[2].milestone).not.toMatch(/At age/); // hero: no age
     expect(pages[2].quote!.length).toBeGreaterThan(10);
     expect(pages[2].stageLine).toContain('Chapter 1 of 5');
     expect(pages[8].imageIndex).toBe(5); // last chapter picture, no back panel at 5

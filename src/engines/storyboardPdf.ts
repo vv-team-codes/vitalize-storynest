@@ -169,6 +169,7 @@ export interface StoryboardPdfPage {
   milestone?: string;
   quote?: string;
   emotion?: string;
+  role?: string;
   chapterNumber?: number;
   stageLine?: string;
 }
@@ -358,7 +359,7 @@ function composeStoryboardPdf(
     }
     return comicPage(names, i, images[i], {
       kind: 'chapter', seed: `${title}-chapter-${page.chapterNumber}-${page.emotion || ''}`, title: page.titleLines[0], paragraph: page.paragraph,
-      emotion: page.emotion, chapterNumber: page.chapterNumber,
+      emotion: page.emotion, chapterNumber: page.chapterNumber, role: title,
     }, pageNumber);
   });
   return assemblePdf(pages, images, names, title, COMIC_PAGE);

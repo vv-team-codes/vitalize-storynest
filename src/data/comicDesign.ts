@@ -130,3 +130,89 @@ export function comicLayout(seed: string): { inset: 'right' | 'left' | 'none'; d
     narrationRight: ((h >> 6) % 3) === 0,
   };
 }
+
+/** Profession dialogue (user 18 Dec 2026 18:54 IST): Doctor
+ * speaks like a doctor — kind, clear, reassuring; each job its
+ * own speech style in bubbles. Varied by seed. */
+const PROFESSION_DIALOGUE: Record<string, string[]> = {
+  doctor: ['Do not worry. Breathe slowly, I am right here.', 'Your heartbeat sounds strong. You will feel better soon.', 'Rest well and take your medicine on time, okay?', 'Good news — you are recovering beautifully!'],
+  nurse: ['Hold my hand. I will stay with you.', 'One small step at a time. You are doing great.'],
+  police: ['Stay calm, everyone. I will keep this road safe.', 'Tell me what happened. I am here to help.'],
+  firefighter: ['Everyone out safely — follow me, stay low!', 'Water on! We will protect your home.'],
+  teacher: ['Great question! Let us find the answer together.', 'Mistakes help us learn. Try once more!'],
+  chef: ['Taste this — fresh, healthy and made with love!', 'A good meal makes every heart happy.'],
+  pilot: ['Seat belts on, everyone. We fly safely today!', 'Look — above the clouds, the sky is ours!'],
+  farmer: ['These seeds will grow strong with care.', 'Rain, sun and patience — that is farming.'],
+  scientist: ['Interesting! Let us test it and see.', 'Every experiment teaches us something new.'],
+  engineer: ['Measure twice, build once — safely!', 'This bridge will carry everyone home.'],
+  judge: ['Truth and kindness will guide this court.', 'Everyone deserves to be heard fairly.'],
+  astronaut: ['Houston, we are floating among the stars!', 'Earth looks so beautiful from here.'],
+  hero: ['Hold on, everyone. Help is here!', 'I will keep you safe. That is my promise!'],
+  'police ips': ['Stay calm. Justice and safety come first.', 'Team, protect every citizen with courage.'],
+  ias: ['Every village deserves good schools and roads.', 'Let us solve this for the people, fairly.'],
+  'armed forces': ['Stand tall. We protect our people together.', 'Discipline, courage, honour — always.'],
+  army: ['Stand tall. We protect our people together.', 'Discipline, courage, honour — always.'],
+  navy: ['Steady on the waves. Everyone safe aboard!', 'The sea is calm. Full speed ahead!'],
+  'air force': ['Clear skies ahead. We fly to protect!', 'Stay sharp. Safety first, always.'],
+  lawyer: ['Tell me the truth. I will stand for you.', 'Justice needs courage and honest words.'],
+  'train driver': ['All aboard! We reach safely, on time.', 'Signal clear. Let us roll, everyone!'],
+  veterinarian: ['Easy, little one. I will make you feel better.', 'Good boy! You are healing so well.'],
+  'software developer': ['Found the bug! Now the app will work.', 'Let us build something helpful for everyone.'],
+  robotics: ['Robot, wave hello! See, it works!', 'Sensors ready. Let us help people safely.'],
+  actor: ['Lights, camera — let the story begin!', 'Feel the character. Speak from the heart.'],
+  singer: ['La la la — sing with me, everyone!', 'Music makes every heart smile.'],
+  musician: ['La la la — sing with me, everyone!', 'Music makes every heart smile.'],
+  dancer: ['One, two, three — dance with joy!', 'Feel the rhythm. Let your feet fly!'],
+  writer: ['Once upon a time... a brave dream began.', 'Every story can change a heart.'],
+  author: ['Once upon a time... a brave dream began.', 'Every story can change a heart.'],
+  artist: ['Colours tell stories without words.', 'Look — imagination comes alive!'],
+  illustrator: ['Colours tell stories without words.', 'Look — imagination comes alive!'],
+  animator: ['Frame by frame, the character comes alive!', 'Watch — it moves, it smiles!'],
+  'game designer': ['Level up! Ready for the next adventure?', 'Great game, great teamwork!'],
+  architect: ['This home will be strong and full of light.', 'Every building starts with a dream.'],
+  photographer: ['Smile! Perfect moment captured.', 'Light, angle, click — beautiful!'],
+  'fashion designer': ['This colour will make you shine!', 'Stitch by stitch, a dream dress is ready.'],
+  athlete: ['One more run. Champions never give up!', 'Teamwork wins matches!'],
+  cricketer: ['One more run. Champions never give up!', 'Teamwork wins matches!'],
+  youtuber: ['Hello everyone! Today we learn something amazing!', 'Thanks for watching, friends!'],
+  streamer: ['Hello everyone! Today we learn something amazing!', 'Thanks for watching, friends!'],
+  journalist: ['Tell me your story. The world should hear it.', 'Truth first. Let us report it fairly.'],
+  entrepreneur: ['Great idea! Let us build it together.', 'Our team can solve this problem.'],
+  business: ['Great idea! Let us build it together.', 'Our team can solve this problem.'],
+  banker: ['Your savings are safe with us.', 'Plan today, smile tomorrow.'],
+  'social worker': ['You are not alone. We will help you.', 'Kindness can change a life.'],
+};
+export function professionDialogue(role?: string, emotionLabel?: string, seed = ''): string {
+  const r = (role || '').toLowerCase();
+  const key = Object.keys(PROFESSION_DIALOGUE).find((k) => r.includes(k));
+  if (!key) return comicDialogue(emotionLabel);
+  // Early chapters (study/dream emotions) keep dream dialogue;
+  // profession voice once working/helping.
+  if (/Wonder|Curious|Focused Study|Hopeful Beginning/.test(emotionLabel || '')) return comicDialogue(emotionLabel);
+  const lines = PROFESSION_DIALOGUE[key];
+  let h = 0; for (const c of seed + r) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return lines[h % lines.length];
+}
+
+/** Varied helping scenes per generation (user 18:54 IST):
+ * Doctor sometimes directly saving a patient — who, what kind
+ * of patient varies; analogous for other occupations. */
+const DOCTOR_HELPING = [
+  'directly helping an elderly patient breathe easily and smile again in a bright hospital room, kind reassuring expression, family relieved nearby',
+  'comforting a small child patient with fever, gentle hand on forehead, mother smiling with relief, colourful hospital room',
+  'checking a happy mother and newborn baby, warm light, everyone safe and smiling',
+  'bandaging a farmer patient hand carefully in a village clinic, grateful smile, medicine shelf behind',
+  'helping a young athlete patient walk again with support, proud encouraging expression, bright corridor',
+  'reassuring a worried family at night in a hospital, calm kind doctor voice moment, patient resting comfortably and recovering',
+];
+export function occupationHelpingVariant(jobTitle: string, help: string, place: string, seed: string): string {
+  let h = 0; for (const c of seed) h = (h * 33 + c.charCodeAt(0)) >>> 0;
+  if (/doctor/i.test(jobTitle)) return DOCTOR_HELPING[h % DOCTOR_HELPING.length];
+  const generic = [
+    `directly helping ${help} in a real moment of need at ${place}, grateful faces, kind determined expression`,
+    `saving the day for ${help} at ${place}, everyone safe and smiling, proud helping action`,
+    `guiding ${help} step by step at ${place}, patient kind expression, people relieved and happy`,
+    `working side by side with ${help} at ${place}, warm teamwork moment, joyful ending faces`,
+  ];
+  return generic[h % generic.length];
+}

@@ -36,6 +36,7 @@ import {
 } from '../data/storybookEngine';
 import { faceCropDataUrl } from '../engines/faceCrop';
 import { buildDreamJobPdf } from '../engines/dreamJobPdf';
+import { occupationHelpingVariant } from '../data/comicDesign';
 import {
   assignPanelEmotions, chapterAges, emotionForChapter, expressionForChapter, pdfButtonEnabled, pdfButtonHint, savedStoryboardPanelsUsable,
   storyboardButtonLabel, storyboardPlan, storyboardPrompt, ultraHdButtonLabel, ultraHdPanels,
@@ -446,10 +447,10 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       mainConflict: `The long road of study, ${job.exam} and training.`,
       resolution: `The dream comes true and the ${job.title} helps ${job.help}, then inspires other children.`,
       importantObjects: [job.outfit],
-      seeds: effectiveChapters.map((c) => ({
+      seeds: effectiveChapters.map((c, i) => ({
         title: c.heading,
         paragraph: c.paragraph(childName.trim() || 'the child', gender),
-        scene: genericGenerationText(c.scene(gender) || c.heading),
+        scene: c.outfit === 'uniform' ? `${genericGenerationText(c.scene(gender) || c.heading)}; ${occupationHelpingVariant(job.title, genericGenerationText(job.help), genericGenerationText(job.place), `${job.id}-${childName}-${i}-${Date.now()}-${Math.random()}`)}` : genericGenerationText(c.scene(gender) || c.heading),
         location: job.place,
         outfitState: c.outfitState,
         outfitPhase: c.outfit === 'uniform' ? 'earned' as const : 'normal' as const,
@@ -496,7 +497,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           banner: `CHAPTER ${i + 1} - AGE ${ages[i]} - ${c.stage.toUpperCase()}`,
           title: c.heading,
           paragraph: genericGenerationText(c.paragraph(child, gender)),
-          scene: genericGenerationText(c.scene(gender) || c.heading),
+          scene: c.outfit === 'uniform' ? `${genericGenerationText(c.scene(gender) || c.heading)}; ${occupationHelpingVariant(job.title, genericGenerationText(job.help), genericGenerationText(job.place), `${job.id}-${child}-${i}-${Date.now()}-${Math.random()}`)}` : genericGenerationText(c.scene(gender) || c.heading),
           outfit: c.outfit === 'uniform' ? genericGenerationText(job.outfit) : 'age-appropriate everyday/school clothes, no job uniform yet',
           footer: `${title} - Story page ${i + 1} of ${PAGES} - Book page ${i + 2} of ${PAGES + 2}`,
         })),

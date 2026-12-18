@@ -15,7 +15,7 @@ import {
   PageBuilder, textWidth, wrapText, WHITE,
   type JpegImage,
 } from './dreamJobPdf';
-import { COMIC_PAGE, comicBanner, comicBubbleKind, comicDialogue, comicLayout, comicNarration, comicSfx } from '../data/comicDesign';
+import { COMIC_PAGE, comicBanner, comicBubbleKind, comicDialogue, comicLayout, comicNarration, comicSfx, professionDialogue } from '../data/comicDesign';
 
 const BLACK = '0.04 0.04 0.06';
 const INK = '0.05 0.05 0.08';
@@ -253,6 +253,7 @@ export interface ComicPageInput {
   chapterNumber?: number;
   kicker?: string;
   seed?: string;
+  role?: string;
 }
 
 /** One landscape comic page, reference text/bubble design. */
@@ -298,7 +299,7 @@ export function comicPage(
     const below = banner(p, head);
     const layout = comicLayout(input.seed || `${input.title}-${pageNumber}`);
     narrationBox(p, comicNarration(input.paragraph, 26), layout.narrationRight ? W - 224 : 16, below - 8, 208);
-    speechBubble(p, comicDialogue(input.emotion), undefined, undefined, comicBubbleKind(input.emotion));
+    speechBubble(p, professionDialogue(input.role, input.emotion, input.seed || input.title), undefined, undefined, comicBubbleKind(input.emotion));
     sfxBurst(p, comicSfx(input.emotion));
     if (layout.inset !== 'none') {
       insetPanel(p, imageNames, imgIndex, img, layout.inset, layout.diagonal);

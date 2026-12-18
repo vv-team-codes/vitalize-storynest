@@ -137,10 +137,10 @@ describe('origin sentence, title, model order, credits', () => {
     }
   });
 
-  it('AGE banners + age growth hero and occupation (17:30 IST)', () => {
+  it('AGE banners occupation only; Marvel same age (18:51 IST)', () => {
     expect(readFileSync('src/pages/DreamJobStoryBookPage.tsx', 'utf8')).toContain('AGE ${ages[i]}');
     const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
-    expect(hero).toContain('AGE ${ages[i]}');
-    expect(hero).toContain('age: 30');
+    expect(hero).not.toContain('AGE ${ages[i]}');
+    expect(hero).not.toContain('age: 30');
   });
 });
