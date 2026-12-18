@@ -367,6 +367,15 @@ export function assignPanelEmotions(panels: StoryboardPanel[], seed: string): St
 /** Exact prompt for the single storyboard image. Text IS rendered
  * in panels (reference format), so the API must not append its
  * no-text suffix for storyboard requests. */
+/** Image style (user, 18 Dec 2026 11:41 IST — supersedes
+ * photorealistic-only): light premium children's book
+ * illustration is fine; what must feel real is the emotion,
+ * activity and body language. Backgrounds, materials and props
+ * belong to the chosen hero/job world; face = uploaded child,
+ * growing age by age. */
+export const STORYBOOK_IMAGE_STYLE =
+  'premium children\'s book illustration, light illustrated style with soft light, gentle painterly detail and rich colour — not a photograph, not flat cartoon, not anime. The feeling must be realistic: real emotion, real activity, natural body language and hands, candid moment, eyes looking at the scene subject not always at the camera';
+
 export function storyboardPrompt(args: {
   plan: StoryboardPlan;
   childName: string;
@@ -410,16 +419,17 @@ export function storyboardPrompt(args: {
     }
     const reaction = p.reaction ? ` REACTION: the person is ${p.reaction}. The emotion must be caused by that visible moment — show the trigger (person/object/place) in the panel and the face/body responding to it, feeling it, never a generic posed smile.` : '';
     const body = p.bodyLanguage ? ` Body language: ${p.bodyLanguage}.` : '';
-    return `${pos} ${kind}: full-bleed photorealistic picture filling the WHOLE panel edge to edge${p.age ? ` of the same person at age ${p.age}` : ''}. ${emotion}Expression: ${expression}: ${p.scene} Framing: ${framing}.${body}${reaction} Outfit: ${p.outfit}. Keep the whole head and face inside the panel with space above the head.`;
+    return `${pos} ${kind}: full-bleed illustrated picture filling the WHOLE panel edge to edge${p.age ? ` of the same person at age ${p.age}` : ''}. ${emotion}Expression: ${expression}: ${p.scene} Framing: ${framing}.${body}${reaction} Outfit: ${p.outfit}. Keep the whole head and face inside the panel with space above the head.`;
   });
   return [
     `Create ONE storyboard image: an exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, panels in order left to right, top to bottom. No extra panels, no empty cells, absolutely no text anywhere in the image.`,
     `FACE + AGE PROGRESSION: the person in EVERY panel is the exact same ${gender} as reference image 1 (original photo), gradually maturing in age panel by panel exactly as each panel's age says — same face, same identity, facial features, eyes, nose, mouth, skin tone and hairline at every age, recognisable at any angle. Only the age matures; the person never changes. The adult in the cover/final panels must clearly look like that same child grown up. Reference image 2 is a face close-up of the same child. Never invent a different child, never repeat the same image.`,
-    `STYLE: photorealistic photographs in every panel — real skin, real light, real places. Never cartoon, never illustration, never animated style.`,
+    `STYLE: ${STORYBOOK_IMAGE_STYLE}, same style in every panel. Hero shown in good quality, large and clear.`,
+    `BACKGROUND + MATERIALS/PROPS: every background, material, tool and prop must match this hero/job world${world ? ` (${world})` : ''} and this chapter's activity — detailed, specific, believable places and objects the person actually uses in the scene, never a generic empty background.`,
     `EMOTION RULE: every panel has an explicit EMOTION (given per panel) caused by that panel's story moment (given as REACTION) — the face and body must show the person reacting to that visible trigger, feeling it, clearly readable, never a generic emotion label pasted on a posed portrait. Never the same expression, pose, framing or composition twice in a row; the last three panels are all clearly different; cover and back cover are different moments, poses and emotions, never the same image. do NOT make the person smile in every panel even if the reference photo is smiling. The SURPRISED/AMAZED panel is a close-up face shot and the JOY OF VICTORY panel is a close-up/medium shot of pure triumph.`,
-    `REALISM: candid real photographs, never posed studio portraits — natural skin texture and pores, real catchlights in the eyes, real tears, sweat or dust on the face where the scene fits, wind and natural light moving across the face and hair. Eyes look at the scene subject (the discovery, the person being helped, the goal), not always at the camera.`,
+    `REALISTIC FEELING: candid real moment, never a posed portrait — emotion, activity and body language true to the story moment; tears, sweat or dust only where the scene fits; soft light moving across face and hair.`,
     `NO COUNTRY: never mention or show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign anywhere in the images. Generic school, home, college and workplace settings only.`,
-    `IMAGE ONLY — NO TEXT AT ALL: every panel is one full-bleed photorealistic picture filling the whole panel. NO banner, NO title, NO paragraph, NO footer, NO caption, NO words, NO letters, NO numbers anywhere in any panel. All book contents (titles, story text, page numbers) are added later in the PDF, never in this image.`,
+    `IMAGE ONLY — NO TEXT AT ALL: every panel is one full-bleed illustrated picture filling the whole panel. NO banner, NO title, NO paragraph, NO footer, NO caption, NO words, NO letters, NO numbers anywhere in any panel. All book contents (titles, story text, page numbers) are added later in the PDF, never in this image.`,
     `Outfit continuity: age-appropriate everyday/school/training clothes (changing naturally as the person grows) until the suit/uniform-ready panel in the later chapters, then the exact same suit/uniform in every later panel and on the cover. Correct hands with five fingers. Only the people each scene mentions.`,
     `SCENE VARIETY — every panel must look clearly DIFFERENT: a different place/background, different time of day or weather, different camera framing (given per panel), different pose and action in each panel. Each picture must show the exact moment its paragraph describes, at that panel's age, in the world of this story${world ? `: ${world}` : ''}. Never repeat the same background, the same sunset village/town scene, the same standing pose or the same composition in two panels, and never use a generic background that could belong to any other character — locations, props, colours and light must be specific to this hero/job and this chapter's content. The person's identity and facial features stay exactly the same while age, place, pose and expression change panel by panel.`,
     ...lines,
@@ -717,11 +727,11 @@ export function ultraHdPanelPrompt(args: {
     framing = panel.framing || framing;
   }
   return [
-    `Create ONE Ultra HD photorealistic picture, full-bleed edge to edge, for a children's storybook${panel.age ? `, showing the same person at age ${panel.age}` : ''}.`,
+    `Create ONE Ultra HD illustrated picture, full-bleed edge to edge, for a children's storybook${panel.age ? `, showing the same person at age ${panel.age}` : ''}.`,
     `FACE: reference image 1 is the original uploaded photo of the ${gender} — the primary identity. Reference image 2 is the approved storyboard panel for this exact scene; reference image 3 (when present) is a face close-up of the same child. The person must be that exact same ${gender} grown to age ${panel.age ?? 30}: same face, identity, facial features, eyes, nose, mouth, skin tone and hairline, recognisable at any angle. Only the age matures; never invent a different child. Keep the same scene, composition, pose and emotion as reference image 2, rendered sharper and more detailed.`,
     `EMOTION: ${emotionLabel}. Expression: ${expression}. The face must show exactly this emotion, clearly readable; do not grin unless this emotion is joyful. Framing: ${framing}.${panel.bodyLanguage ? ` Body language: ${panel.bodyLanguage}.` : ''}${panel.reaction ? ` REACTION: the person is ${panel.reaction}. Show that visible trigger in the picture and the face/body responding to it, feeling it.` : ''}`,
     `SCENE: ${panel.scene}. Outfit: ${panel.outfit}. Outfit continuity is strict: normal dress before the suit/uniform is earned, the exact same suit/uniform only after.${world ? ` World: ${world}.` : ''}`,
-    'STYLE: photorealistic photograph — real skin texture and pores, real catchlights, natural light, candid not posed, eyes looking at the scene subject not always at the camera. Real tears, sweat or dust only where the scene fits. Never cartoon or illustration.',
+    `STYLE: ${STORYBOOK_IMAGE_STYLE}. Hero shown in good quality, large and clear. Background, materials, tools and props detailed and specific to this hero/job world and this scene's activity, never generic. Tears, sweat or dust only where the scene fits.`,
     'NO COUNTRY: never show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign. Generic settings only.',
     'IMAGE ONLY: absolutely no text, no banner, no title, no paragraph, no caption, no words, no letters, no numbers, no watermark anywhere. Correct hands with five fingers. Only the people the scene mentions. Keep the whole head and face inside the picture with space above the head.',
     `The hero of the book is ${childName}.`,

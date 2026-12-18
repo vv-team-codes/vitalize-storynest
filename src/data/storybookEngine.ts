@@ -20,7 +20,7 @@
 
 import { emotionForChapter } from './storyboardFlow';
 
-export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-hdpdf-emotions-15';
+export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-hddownload-16';
 
 /** Hard cap on QC remakes per picture (each remake is one more
  * paid image, so the cap is small and stated to the user). */
@@ -522,6 +522,18 @@ const STAGE_CONTENTS: StageContent[] = [
   },
 ];
 
+const STAGE_DIALOGUE: Record<string, (c: string, r: string) => string> = {
+  'The Dream Begins': (c) => `"One day, that will be me," ${c} whispered, and the dream felt warm and real.`,
+  'Studying Hard': (c) => `"I will learn this, step by step," ${c} said, turning one more page.`,
+  'A Proud Achievement': (c) => `"I did it!" ${c} laughed, holding the moment like a treasure.`,
+  'Training with Patience': (c) => `"Again," ${c} said softly. "One more try, and I will get it right."`,
+  'A New Beginning': (c) => `"I am ready," ${c} said, even though the heart was beating fast.`,
+  'Learning the Real Work': (c, r) => `"Show me once more," ${c} asked, watching how a real ${r} works.`,
+  'The First Day': (c) => `"This is my day," ${c} smiled, remembering the small child who first dreamed it.`,
+  'Helping Everyone': (c) => `"Do not worry, I am here to help," ${c} said with a kind, steady voice.`,
+  'Giving Back': (c) => `"Your dream can come true too," ${c} told the little dreamers, and meant every word.`,
+};
+
 const splitSentences = (text: string): string[] =>
   (text.replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]+["']?/g) || [])
     .map((s) => s.trim()).filter(Boolean);
@@ -560,17 +572,24 @@ export function chapterContents(args: {
   if (!sentences.some((x) => x.toLowerCase() === feeling.toLowerCase())) {
     sentences.splice(Math.min(2, sentences.length), 0, feeling);
   }
+  // Writer-quality touch (user, 18 Dec 2026): one line of the
+  // child's own spoken words per chapter, matching the stage,
+  // so the story reads like a written book, not a summary.
+  const dialogue = STAGE_DIALOGUE[stage.label]?.(child, role);
   const stageIdx = STAGE_CONTENTS.indexOf(stage);
-  // Fill to 7 sentences from this stage, then neighbouring
+  // Fill to 7 sentences (6 + dialogue line) from this stage,
   // stages (struggle -> action -> feeling -> lesson arc).
   for (const off of [0, 1, -1, 2, -2]) {
     const s = STAGE_CONTENTS[stageIdx + off];
     if (!s) continue;
     for (const extra of s.sentences(child, age, role)) {
-      if (sentences.length >= 7) break;
+      if (sentences.length >= (dialogue ? 6 : 7)) break;
       if (!sentences.some((x) => x.toLowerCase() === extra.toLowerCase())) sentences.push(extra);
     }
-    if (sentences.length >= 7) break;
+    if (sentences.length >= (dialogue ? 6 : 7)) break;
+  }
+  if (dialogue && !sentences.some((x) => x.includes(dialogue))) {
+    sentences.splice(Math.max(1, Math.min(sentences.length - 1, 5)), 0, dialogue);
   }
   return {
     paragraph: sentences.slice(0, 8).join(' ').replace(/\.{2,}/g, '.'),

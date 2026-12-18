@@ -153,6 +153,20 @@ export class PageBuilder {
     this.ops.push('Q');
   }
 
+  /** Image clipped to a box, covering it, subject CENTRED with
+   * face-safe headroom (user, 18 Dec 2026: PDF photos properly
+   * centred, face not cropped/off-centre). Horizontal centre;
+   * vertical focal point (face, ~38% from image top) placed at
+   * 42% of box height, clamped so no empty edge shows. */
+  imageCoverCentered(index: number, img: JpegImage, boxX: number, boxY: number, boxW: number, boxH: number) {
+    const place = coverPlacement(img.width, img.height, boxW, boxH);
+    this.ops.push(
+      `q ${boxX.toFixed(2)} ${boxY.toFixed(2)} ${boxW.toFixed(2)} ${boxH.toFixed(2)} re W n`,
+    );
+    this.image(index, boxX + place.x, boxY + place.y, place.w, place.h);
+    this.ops.push('Q');
+  }
+
   /** Whole image inside a box (contain, centred) — never zoomed
    * or cropped into the subject. Returns drawn size in points. */
   imageContain(index: number, img: JpegImage, boxX: number, boxY: number, boxW: number, boxH: number) {
@@ -199,6 +213,24 @@ export class PageBuilder {
 export function fitContain(imgW: number, imgH: number, boxW: number, boxH: number): { w: number; h: number } {
   const scale = Math.min(boxW / imgW, boxH / imgH);
   return { w: imgW * scale, h: imgH * scale };
+}
+
+/** Cover-fit placement relative to the box: subject centred
+ * horizontally; face focal point (38% from image top) aligned
+ * to 42% of box height from the top, clamped to the box so the
+ * picture always fills it with headroom above the face. */
+export function coverPlacement(
+  imgW: number, imgH: number, boxW: number, boxH: number, focalY = 0.38,
+): { x: number; y: number; w: number; h: number } {
+  const scale = Math.max(boxW / imgW, boxH / imgH);
+  const w = imgW * scale;
+  const h = imgH * scale;
+  const x = (boxW - w) / 2;
+  // PDF y grows upward: image top edge at y+h. Desired top edge
+  // puts the focal point 42% down from the box top.
+  const topEdge = boxH * (1 - 0.42) + focalY * h;
+  const y = Math.min(0, Math.max(boxH - h, topEdge - h));
+  return { x, y, w, h };
 }
 
 /** Balanced storyboard PDF picture boxes (mm, user 17 Dec 2026
@@ -536,7 +568,7 @@ function widePicture(
   x: number, y: number, w: number, h: number,
 ) {
   p.rect(x - 0.8 * MM, y - 0.8 * MM, w + 1.6 * MM, h + 1.6 * MM, CARD_BORDER);
-  p.imageCoverTop(imgIndex, img, x, y, w, h);
+  p.imageCoverCentered(imgIndex, img, x, y, w, h);
 }
 
 function paragraphCard(

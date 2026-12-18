@@ -45,7 +45,15 @@ describe('storyboard-first grid', () => {
     expect(prompt).toContain('3 columns x 2 rows grid of 6 equal panels');
     expect(prompt).toContain('IMAGE ONLY');
     expect(prompt).toContain('NO banner, NO title, NO paragraph, NO footer');
-    expect(prompt).toContain('full-bleed photorealistic picture filling the WHOLE panel');
+    expect(prompt).toContain('full-bleed illustrated picture filling the WHOLE panel');
+    // Light illustrated style (18 Dec 2026): realistic feeling,
+    // hero/job-world backgrounds + props, face growing age by age.
+    expect(prompt).toContain("premium children's book illustration");
+    expect(prompt).toContain('light illustrated style with soft light');
+    expect(prompt).toContain('BACKGROUND + MATERIALS/PROPS');
+    expect(prompt).toContain('match this hero/job world');
+    expect(prompt).toContain('gradually maturing in age');
+    expect(prompt).not.toContain('photorealistic');
     // Story contents live in the PDF, never in the generated image.
     expect(prompt).not.toContain('RAM THE FLASH');
     for (let i = 1; i <= 5; i++) {
@@ -320,7 +328,7 @@ describe('scene variety prompt (user, 17 Dec 2026 11:16 IST)', () => {
   });
 });
 
-describe('age-progression photorealistic style (approved sample 17 Dec 2026)', () => {
+describe('age-progression illustrated style (light illustration, 18 Dec 2026)', () => {
   it('chapter ages mature child -> adult 30, monotonic for N=5..15', async () => {
     const { chapterAges, expressionForChapter } = await import('../src/data/storyboardFlow');
     expect(chapterAges(5)).toEqual([8, 12, 18, 24, 30]);
@@ -335,7 +343,7 @@ describe('age-progression photorealistic style (approved sample 17 Dec 2026)', (
     }
   });
 
-  it('prompt: photorealistic, age per panel, expression rule, no country, no same-age', async () => {
+  it('prompt: illustrated, age per panel, expression rule, no country, no same-age', async () => {
     const { chapterAges, expressionForChapter } = await import('../src/data/storyboardFlow');
     const plan = storyboardPlan(5);
     const ages = chapterAges(5);
@@ -350,8 +358,9 @@ describe('age-progression photorealistic style (approved sample 17 Dec 2026)', (
       })),
     ];
     const prompt = storyboardPrompt({ plan, childName: 'Ram', gender: 'boy', panels });
-    expect(prompt).toContain('photorealistic');
-    expect(prompt).toContain('Never cartoon');
+    expect(prompt).toContain("premium children's book illustration");
+    expect(prompt).toContain('not flat cartoon');
+    expect(prompt).not.toContain('photorealistic');
     expect(prompt).not.toMatch(/cartoon style|animated body/i);
     expect(prompt).toContain('gradually maturing in age');
     expect(prompt).not.toContain('same age in every panel');
@@ -518,8 +527,8 @@ describe('emotion arc: surprised close-up + joy of victory (sir, 18 Dec 2026)', 
       expect(prompt).toContain('EMOTION: Surprised');
       expect(prompt).toContain('EMOTION: Joy of Victory');
       expect(prompt).toContain('CLOSE-UP face shot');
-      expect(prompt).toContain('REALISM: candid real photographs, never posed');
-      expect(prompt).toContain('natural skin texture');
+      expect(prompt).toContain('REALISTIC FEELING: candid real moment, never a posed portrait');
+      expect(prompt).toContain('real emotion, real activity');
       expect(prompt).toContain('not always at the camera');
       expect(prompt).toContain('NO COUNTRY');
       expect(prompt).not.toMatch(/\bIndia\b|\bIndian\b|flag of/i);

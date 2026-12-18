@@ -43,6 +43,7 @@ import {
 } from '../data/storyboardFlow';
 import { buildStoryboardPdf, buildUltraHdStoryboardPdf, storyboardPictureCropUrls, type StoryboardPdfMeta } from '../engines/storyboardPdf';
 import { generateUltraHdPanels } from '../engines/ultraHd';
+import { HdImageDownloads } from '../components/common/HdImageDownloads';
 import { buildDreamJobProject } from '../engines/dreamJobProject';
 import {
   downscaleImage,
@@ -836,6 +837,9 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
               {backCoverState === 'making' ? 'Making… ' : ''}Back Cover
             </span>
           </div>
+        )}
+        {(storyboardImage || ultraDoneCount > 0) && (
+          <HdImageDownloads images={ultraHdImages} childName={childName.trim()} storyboardImage={storyboardImage} />
         )}
         {ultraError && !ultraMaking && (
           <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">{ultraError}</p>

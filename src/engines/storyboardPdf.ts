@@ -275,7 +275,8 @@ export async function buildStoryboardPdf(
 
 /** One Ultra HD panel picture at native size (no upscale: the
  * generated picture itself is ~1536px wide, ~219 DPI in the
- * 178mm picture box). Single JPEG q0.95 encode. */
+ * picture box). Native pixels embedded as-is (no downscale),
+ * single JPEG q0.98 encode. */
 export async function ultraHdJpegImage(dataUrl: string): Promise<JpegImage> {
   const img = await loadImage(dataUrl);
   const width = img.naturalWidth || img.width;
@@ -286,7 +287,7 @@ export async function ultraHdJpegImage(dataUrl: string): Promise<JpegImage> {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('no canvas');
   ctx.drawImage(img, 0, 0, width, height);
-  const b64 = canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+  const b64 = canvas.toDataURL('image/jpeg', 0.98).split(',')[1];
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);

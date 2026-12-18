@@ -55,6 +55,7 @@ import {
 } from '../data/storyboardFlow';
 import { buildStoryboardPdf, buildUltraHdStoryboardPdf, storyboardPictureCropUrls, storyboardPictureCropUrlsByKinds, type StoryboardPdfMeta } from '../engines/storyboardPdf';
 import { generateUltraHdPanels } from '../engines/ultraHd';
+import { HdImageDownloads } from '../components/common/HdImageDownloads';
 import { buildSuperheroProject } from '../engines/superheroProject';
 import {
   realImageErrorText,
@@ -869,6 +870,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
               ))}
             </div>
           </div>
+        )}
+        {(storyboardImage || ultraDoneCount > 0) && (
+          <HdImageDownloads images={ultraHdImages} childName={childName.trim()} storyboardImage={storyboardImage} />
         )}
         {ultraError && !ultraMaking && (
           <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">{ultraError}</p>

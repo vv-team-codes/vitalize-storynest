@@ -20,6 +20,7 @@ import { useEkiddy } from '../context/EkiddyContext';
 import { downloadTextFile } from '../engines/mediaEngine';
 import { DREAM_JOBS, dreamBookFileName } from '../data/dreamJobs';
 import { buildDreamJobPdf } from '../engines/dreamJobPdf';
+import { HdImageDownloads } from '../components/common/HdImageDownloads';
 import type { EkiddyProject, ProjectStatus, ProjectType } from '../types/ekiddy';
 
 type SectionTab = 'all' | 'recent' | 'draft' | 'completed';
@@ -361,6 +362,14 @@ export const ProjectsPage: React.FC = () => {
                     </button>
                   )}
                 </div>
+                {(proj.superhero?.ultraHdImages?.some(Boolean) || proj.dreamJob?.ultraHdImages?.some(Boolean)) && (
+                  <HdImageDownloads
+                    compact
+                    images={proj.superhero?.ultraHdImages || proj.dreamJob?.ultraHdImages || []}
+                    childName={proj.superhero?.childName || proj.dreamJob?.childName || proj.title}
+                    storyboardImage={proj.superhero?.storyboardSheets?.[0] || proj.dreamJob?.storyboardSheets?.[0] || null}
+                  />
+                )}
               </article>
             );
           })}
