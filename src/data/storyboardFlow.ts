@@ -60,6 +60,13 @@ export interface StoryboardPanel {
   expression?: string;
   /** Emotion-arc label for this panel (sir, 18 Dec 2026). */
   emotion?: string;
+  framing?: string;
+  bodyLanguage?: string;
+  /** What the person is reacting to in this scene (visible trigger). */
+  reaction?: string;
+  feeling?: string;
+  milestone?: string;
+  quote?: string;
   banner: string;   // purple banner line (chapter/back) or kicker (cover)
   title: string;
   paragraph: string; // story text for the PDF (never baked into the image)
@@ -187,6 +194,176 @@ export function framingForChapter(index: number, storyPages: number): string {
   return emotionForChapter(index, storyPages).framing;
 }
 
+
+/** --- Emotion variation (user voice 18 Dec 2026 11:10 IST) ---
+ * Root cause of "same concept every book": one fixed arc, cover
+ * always smiling, back always smiling, last panels alike. Now the
+ * emotion / framing / pose / body language for every panel is
+ * seeded per generation (hero/job + child + generation seed), so
+ * the same hero twice does not repeat the sequence, and each
+ * reaction is tied to that chapter's actual scene content. */
+export interface PanelEmotion extends ChapterEmotion { bodyLanguage: string; }
+
+const BODY: Record<string, string> = {
+  wonder: 'leaning forward slightly, one hand raised toward what is seen, head tilted up',
+  nervous: 'hands clasped tight at the chest, shoulders raised, weight shifting from foot to foot',
+  focused: 'leaning over the work, one hand holding the tool/book steady, other hand mid-task',
+  surprised: 'stepping back half a step, both hands lifted, body frozen mid-motion at the discovery',
+  determined: 'feet planted wide, fists clenched, leaning into the effort',
+  struggling: 'bent over with effort, one knee down or gripping support, pushing up again',
+  proud: 'chest out, chin up, holding the achievement up toward the light',
+  tired: 'shoulders dropped, wiping the forehead with the back of one hand, still standing at the work',
+  anxious: 'one hand on the door frame / strap of a bag, pausing at the threshold before stepping in',
+  caring: 'kneeling or bending down to the other person\'s level, one gentle hand extended toward them',
+  shocked: 'spinning toward the danger, arm thrown out to shield others, body mid-turn',
+  rescue: 'lunging / reaching toward the person or goal, whole body stretched into the action',
+  relief: 'hands on knees catching breath, then looking up at the safe people with wet eyes',
+  'joy-of-victory': 'both arms thrown up, jumping or fist-pumping, turning toward the people celebrating',
+  'giving-back': 'open hands gesturing to the children/people listening, relaxed confident stance',
+  curious: 'crouching down to look closely, finger pointing at the interesting thing',
+  hopeful: 'looking up with hands open, stepping toward the light / opportunity',
+  embarrassed: 'rubbing the back of the neck, small sheepish grin, glancing sideways',
+  grateful: 'hands pressed together in thanks, head bowed slightly toward the helper',
+  amazed: 'mouth open, hands on cheeks, staring at the wonderful sight',
+  brave: 'stepping in front of others, arm out protectively, feet firm',
+};
+
+const EXTRA_EMOTIONS: ChapterEmotion[] = [
+  { key: 'curious', label: 'Curious Discovery', expression: 'curious fascinated expression, eyebrows up, lips parted, studying the thing closely', framing: 'close three-quarter shot at eye level with the interesting object', feeling: 'Curiosity pulled {child} closer — every small detail felt like a clue.', milestone: 'followed curiosity and looked closer', quote: 'Curiosity is the first step of learning.' },
+  { key: 'hopeful', label: 'Hopeful Beginning', expression: 'hopeful bright expression, soft smile, eyes fixed on the opportunity ahead', framing: 'medium shot from slightly below, morning light', feeling: 'Hope made {child} stand taller that day.', milestone: 'chose hope and took the first step', quote: 'Hope lights the road ahead.' },
+  { key: 'embarrassed', label: 'Small Mistake, Big Lesson', expression: 'embarrassed sheepish expression after a small mistake, cheeks warm, small grin, learning from it', framing: 'medium shot, candid moment among others', feeling: 'The mistake made {child} blush — and then laugh and learn.', milestone: 'learned from a mistake without hiding', quote: 'Mistakes are lessons wearing disguises.' },
+  { key: 'grateful', label: 'Grateful Heart', expression: 'grateful moved expression, wet shining eyes, thankful smile toward the helper', framing: 'medium two-shot facing the person who helped', feeling: 'Gratitude filled {child} — nobody reaches a dream alone.', milestone: 'thanked the people who helped along the way', quote: 'A grateful heart grows stronger.' },
+  { key: 'amazed', label: 'Amazed Wonder', expression: 'AMAZED expression: mouth open in awe, hands near cheeks, eyes huge at the wonderful sight', framing: 'CLOSE-UP face shot, amazed face large, wonder glowing behind', feeling: 'Amazement stopped {child} still — the world suddenly looked magical.', milestone: 'saw the wonder and believed bigger', quote: 'Amazement is belief being born.' },
+  { key: 'brave', label: 'Brave Protection', expression: 'brave protective expression, jaw firm, eyes on the danger, shielding others', framing: 'low-angle medium shot, person between danger and people', feeling: 'Fear was there, but {child} stepped forward to protect others anyway.', milestone: 'stood brave between trouble and people', quote: 'Bravery is love in action.' },
+];
+
+const ALL_EMOTIONS = [...EMOTION_MASTER, ...EXTRA_EMOTIONS];
+const emotionByKey = (key: string) => ALL_EMOTIONS.find((e) => e.key === key)!;
+const withBody = (e: ChapterEmotion): PanelEmotion => ({ ...e, bodyLanguage: BODY[e.key] || 'natural candid body language matching the moment' });
+
+export function seedHash(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function seededRng(seed: string): () => number {
+  let a = seedHash(seed) || 1;
+  return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+/** Seeded emotion arc: journey-shaped (early wonder/learning,
+ * middle struggle/surprise, late action/joy) but the exact
+ * emotions, order, framings vary per seed. Surprised close-up and
+ * joy-of-victory guaranteed, positions vary; no adjacent repeat;
+ * last three panels all distinct. */
+export function seededEmotionArc(storyPages: number, seed: string): PanelEmotion[] {
+  const n = Math.max(1, storyPages);
+  const rng = seededRng(seed);
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length)];
+  if (n === 1) return [withBody(pick([emotionByKey('joy-of-victory'), emotionByKey('proud'), emotionByKey('giving-back')]))];
+  const pools: string[][] = [
+    ['wonder', 'curious', 'hopeful', 'nervous'],
+    ['focused', 'curious', 'nervous', 'embarrassed', 'determined'],
+    ['determined', 'struggling', 'focused', 'tired', 'surprised', 'amazed'],
+    ['struggling', 'determined', 'anxious', 'proud', 'grateful', 'tired'],
+    ['proud', 'caring', 'brave', 'shocked', 'rescue', 'anxious'],
+    ['rescue', 'brave', 'caring', 'relief', 'proud'],
+  ];
+  const arc: PanelEmotion[] = [];
+  for (let i = 0; i < n; i++) {
+    const frac = i / (n - 1);
+    const pool = pools[Math.min(pools.length - 1, Math.floor(frac * pools.length))];
+    let key = pick(pool);
+    let guard = 0;
+    while ((arc[i - 1]?.key === key || arc[i - 1]?.framing === emotionByKey(key).framing) && guard++ < 12) key = pick(pool);
+    arc.push(withBody(emotionByKey(key)));
+  }
+  // Surprised close-up somewhere in the middle, position seeded.
+  if (!arc.some((e) => e.key === 'surprised' || e.key === 'amazed')) {
+    const lo = Math.max(1, Math.floor(n * 0.25));
+    const hi = Math.max(lo, Math.min(n - 3, Math.ceil(n * 0.6)));
+    arc[lo + Math.floor(rng() * (hi - lo + 1))] = withBody(emotionByKey(rng() < 0.7 ? 'surprised' : 'amazed'));
+  }
+  // Joy of victory near the end, exact slot seeded; final chapter
+  // giving-back / grateful / proud — never a fixed smile sequence,
+  // and the last three panels are all different emotions.
+  const joyAt = n >= 5 && rng() < 0.4 ? n - 3 : n - 2;
+  arc[joyAt] = withBody(emotionByKey('joy-of-victory'));
+  const finalKeys = ['giving-back', 'grateful', 'proud'].filter((k) => k !== arc[n - 2].key && k !== arc[n - 3]?.key);
+  arc[n - 1] = withBody(emotionByKey(pick(finalKeys.length ? finalKeys : ['giving-back'])));
+  if (arc[n - 3] && arc[n - 3].key === arc[n - 2].key) arc[n - 3] = withBody(emotionByKey('relief'));
+  if (arc[n - 3] && arc[n - 3].key === arc[n - 1].key) arc[n - 3] = withBody(emotionByKey('caring'));
+  for (let i = 1; i < n; i++) {
+    if (arc[i].key === arc[i - 1].key) arc[i] = withBody(emotionByKey(arc[i].key === 'relief' ? 'caring' : 'relief'));
+  }
+  // Surprise must survive joy/final placement (small books).
+  if (!arc.some((e) => e.key === 'surprised' || e.key === 'amazed')) {
+    const at = Math.max(1, Math.min(n - 4, 1 + Math.floor(rng() * 2)));
+    arc[at] = withBody(emotionByKey('surprised'));
+    if (arc[at - 1].key === 'surprised') arc[at - 1] = withBody(emotionByKey('curious'));
+    if (arc[at + 1]?.key === 'surprised') arc[at + 1] = withBody(emotionByKey('determined'));
+  }
+  return arc;
+}
+
+const COVER_VARIANTS = [
+  { emotion: 'Joy of Victory', expression: 'joyful victorious smile, eyes shining, celebrating the win', framing: 'medium close-up hero shot, face large, celebration light behind', body: 'one fist pumped up, other hand holding the signature prop/tool', sceneAdd: 'mid-celebration with people cheering behind, confetti-like light in the air, daytime' },
+  { emotion: 'Determined Hero', expression: 'determined intense expression, jaw set, eyes locked on the challenge ahead, no smile', framing: 'dramatic low-angle shot looking up at the hero', body: 'leaning forward ready to move, prop/tool gripped ready', sceneAdd: 'stormy dramatic sky, wind in clothes, moments before the big action' },
+  { emotion: 'Proud and Calm', expression: 'calm proud expression, gentle confident half-smile, kind eyes', framing: 'eye-level medium shot, person centred, world softly behind', body: 'standing tall and relaxed, arms at sides, prop/tool held low', sceneAdd: 'golden morning light, peaceful place from this story world' },
+  { emotion: 'Caring Rescue Moment', expression: 'serious caring expression, focused on the person being helped, not at camera', framing: 'medium two-shot in the middle of helping someone', body: 'kneeling/bending toward the person helped, hand extended', sceneAdd: 'in the middle of the rescue/helping moment, people being helped visible' },
+  { emotion: 'Surprised Power', expression: 'SURPRISED amazed expression, eyes wide, mouth open as the power/skill shows itself', framing: 'CLOSE-UP face shot, surprised face large, power/skill glowing behind', body: 'hands raised in amazement, stepping back half a step', sceneAdd: 'the exact second the power/skill appears, light bursting around the hands' },
+  { emotion: 'Brave Protection', expression: 'brave protective expression, firm jaw, shielding others from danger', framing: 'wide action shot, hero between danger and people', body: 'arm thrown out protectively, feet planted wide', sceneAdd: 'danger on one side, safe people behind, dramatic contrast of light' },
+];
+const BACK_VARIANTS = [
+  { emotion: 'Warm Giving Back', expression: 'warm grateful smile, kind eyes', framing: 'wide warm shot, person small in hopeful landscape', body: 'open hands gesturing to children listening', sceneAdd: 'telling the story to a circle of children outdoors, soft evening light' },
+  { emotion: 'Quiet Gratitude', expression: 'quiet grateful expression, soft smile, eyes looking at the horizon', framing: 'side-profile medium shot against the sky', body: 'hands pressed together in thanks, standing still', sceneAdd: 'looking over the place from the story at sunrise, calm and reflective' },
+  { emotion: 'Joyful Wave', expression: 'big joyful laughing expression, waving goodbye', framing: 'medium shot, people waving back around', body: 'one arm high waving, other hand on heart', sceneAdd: 'walking away down a path while people wave and cheer behind' },
+  { emotion: 'Proud Teacher', expression: 'proud encouraging expression, smiling at a young learner', framing: 'medium two-shot teaching a child', body: 'crouching to the child\'s level, pointing at the book/tool together', sceneAdd: 'teaching a small child the first lesson, books/tools of the trade visible' },
+  { emotion: 'Relieved Embrace', expression: 'relieved happy-tears expression, hugging a rescued/helped person', framing: 'close medium shot of the embrace', body: 'arms around the other person, eyes closed in relief', sceneAdd: 'warm embrace after everyone is safe, others smiling around' },
+];
+const TIME_VARIANTS = ['early morning light', 'bright midday sun', 'golden late-afternoon light', 'soft cloudy daylight', 'warm indoor lamp light', 'blue dusk light'];
+const POSE_VARIANTS = ['seen from the left side', 'seen from the right side', 'three-quarter view turning toward the subject', 'viewed slightly from above', 'viewed slightly from below', 'over-the-shoulder toward the subject'];
+
+/** Assign seeded, scene-reactive emotions to every panel (cover,
+ * chapters, back). Stored on the panels so storyboard, HD PDF
+ * pictures and PDF contents all show the SAME emotion. Cover and
+ * back are never the same image/pose/emotion; no two consecutive
+ * panels share emotion, framing family or pose direction. */
+export function assignPanelEmotions(panels: StoryboardPanel[], seed: string): StoryboardPanel[] {
+  const rng = seededRng(`${seed}-panels`);
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length)];
+  const chapters = panels.filter((p) => p.kind === 'chapter');
+  const arc = seededEmotionArc(chapters.length, seed);
+  const cover = pick(COVER_VARIANTS);
+  let back = pick(BACK_VARIANTS);
+  let guard = 0;
+  while ((back.emotion === cover.emotion || back.framing === cover.framing) && guard++ < 10) back = pick(BACK_VARIANTS);
+  let ci = -1;
+  let lastPose = '';
+  return panels.map((p) => {
+    if (p.kind === 'cover') {
+      return { ...p, emotion: cover.emotion, expression: cover.expression, framing: cover.framing, bodyLanguage: cover.body,
+        reaction: `reacting to the climax of this story: ${p.scene}`,
+        scene: `${p.scene}, ${cover.sceneAdd}` };
+    }
+    if (p.kind === 'back') {
+      return { ...p, emotion: back.emotion, expression: back.expression, framing: back.framing, bodyLanguage: back.body,
+        reaction: `reacting to the people helped in this story: ${p.scene}`,
+        scene: `${p.scene}, ${back.sceneAdd}` };
+    }
+    ci += 1;
+    const e = arc[ci];
+    let pose = pick(POSE_VARIANTS);
+    guard = 0;
+    while (pose === lastPose && guard++ < 8) pose = pick(POSE_VARIANTS);
+    lastPose = pose;
+    return { ...p, emotion: e.label, expression: e.expression, framing: `${e.framing}, ${pose}`,
+      bodyLanguage: e.bodyLanguage, feeling: e.feeling, milestone: e.milestone, quote: e.quote,
+      reaction: `reacting to what is happening in this exact chapter moment: ${p.scene} — gaze, hands and body directed at the person/object/place in that moment, feeling it in the face`,
+      scene: `${p.scene}, ${pick(TIME_VARIANTS)}` };
+  });
+}
+
 /** Exact prompt for the single storyboard image. Text IS rendered
  * in panels (reference format), so the API must not append its
  * no-text suffix for storyboard requests. */
@@ -216,28 +393,30 @@ export function storyboardPrompt(args: {
     const kind = p.kind === 'cover' ? 'FRONT COVER PICTURE' : p.kind === 'back' ? 'BACK COVER PICTURE' : 'CHAPTER PICTURE';
     let emotion = '';
     let expression = p.expression || '';
-    let framing = 'medium shot, person in the scene';
+    let framing = p.framing || 'medium shot, person in the scene';
     if (p.kind === 'chapter') {
       chapterIdx += 1;
       const e = arc[chapterIdx];
-      emotion = `EMOTION: ${e.label}. `;
-      expression = e.expression;
-      framing = e.framing;
+      emotion = `EMOTION: ${p.emotion || e.label}. `;
+      expression = p.expression || e.expression;
+      framing = p.framing || e.framing;
     } else if (p.kind === 'cover') {
-      emotion = 'EMOTION: Joy of Victory. ';
-      expression = 'strong emotional hero expression: joyful victorious confident smile, eyes shining, proud and kind';
-      framing = 'strong emotional hero shot, medium close-up, face large and clear, hero world behind';
+      emotion = `EMOTION: ${p.emotion || 'Joy of Victory'}. `;
+      expression = p.expression || 'strong emotional hero expression: joyful victorious confident smile, eyes shining, proud and kind';
+      framing = p.framing || 'strong emotional hero shot, medium close-up, face large and clear, hero world behind';
     } else {
-      emotion = 'EMOTION: Warm Giving Back. ';
-      framing = 'warm medium shot, grateful smile, waving to the people helped';
+      emotion = `EMOTION: ${p.emotion || 'Warm Giving Back'}. `;
+      framing = p.framing || 'warm medium shot, grateful smile, waving to the people helped';
     }
-    return `${pos} ${kind}: full-bleed photorealistic picture filling the WHOLE panel edge to edge${p.age ? ` of the same person at age ${p.age}` : ''}. ${emotion}Expression: ${expression}: ${p.scene} Framing: ${framing}. Outfit: ${p.outfit}. Keep the whole head and face inside the panel with space above the head.`;
+    const reaction = p.reaction ? ` REACTION: the person is ${p.reaction}. The emotion must be caused by that visible moment — show the trigger (person/object/place) in the panel and the face/body responding to it, feeling it, never a generic posed smile.` : '';
+    const body = p.bodyLanguage ? ` Body language: ${p.bodyLanguage}.` : '';
+    return `${pos} ${kind}: full-bleed photorealistic picture filling the WHOLE panel edge to edge${p.age ? ` of the same person at age ${p.age}` : ''}. ${emotion}Expression: ${expression}: ${p.scene} Framing: ${framing}.${body}${reaction} Outfit: ${p.outfit}. Keep the whole head and face inside the panel with space above the head.`;
   });
   return [
     `Create ONE storyboard image: an exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, panels in order left to right, top to bottom. No extra panels, no empty cells, absolutely no text anywhere in the image.`,
     `FACE + AGE PROGRESSION: the person in EVERY panel is the exact same ${gender} as reference image 1 (original photo), gradually maturing in age panel by panel exactly as each panel's age says — same face, same identity, facial features, eyes, nose, mouth, skin tone and hairline at every age, recognisable at any angle. Only the age matures; the person never changes. The adult in the cover/final panels must clearly look like that same child grown up. Reference image 2 is a face close-up of the same child. Never invent a different child, never repeat the same image.`,
     `STYLE: photorealistic photographs in every panel — real skin, real light, real places. Never cartoon, never illustration, never animated style.`,
-    `EMOTION RULE: every panel has an explicit EMOTION (given per panel) and the face must show exactly that emotion, clearly readable. Never the same expression twice in a row, and do NOT make the person smile in every panel even if the reference photo is smiling — wonder, nervous, surprised, struggling, tired, caring and relief panels must NOT grin. The SURPRISED panel is a close-up face shot (eyes wide, mouth slightly open, candid amazement at the discovery) and the JOY OF VICTORY panel is a close-up/medium shot of pure triumph (huge genuine smile, shining eyes, celebration). At least those two panels are close-ups; other panels mix medium, wide and action framings as given.`,
+    `EMOTION RULE: every panel has an explicit EMOTION (given per panel) caused by that panel's story moment (given as REACTION) — the face and body must show the person reacting to that visible trigger, feeling it, clearly readable, never a generic emotion label pasted on a posed portrait. Never the same expression, pose, framing or composition twice in a row; the last three panels are all clearly different; cover and back cover are different moments, poses and emotions, never the same image. do NOT make the person smile in every panel even if the reference photo is smiling. The SURPRISED/AMAZED panel is a close-up face shot and the JOY OF VICTORY panel is a close-up/medium shot of pure triumph.`,
     `REALISM: candid real photographs, never posed studio portraits — natural skin texture and pores, real catchlights in the eyes, real tears, sweat or dust on the face where the scene fits, wind and natural light moving across the face and hair. Eyes look at the scene subject (the discovery, the person being helped, the goal), not always at the camera.`,
     `NO COUNTRY: never mention or show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign anywhere in the images. Generic school, home, college and workplace settings only.`,
     `IMAGE ONLY — NO TEXT AT ALL: every panel is one full-bleed photorealistic picture filling the whole panel. NO banner, NO title, NO paragraph, NO footer, NO caption, NO words, NO letters, NO numbers anywhere in any panel. All book contents (titles, story text, page numbers) are added later in the PDF, never in this image.`,
@@ -410,13 +589,13 @@ export const pdfButtonEnabled = (hasStoryboard: boolean, making: boolean): boole
  * ~219 DPI in the 178mm PDF picture box) instead of cropping one
  * grid (~571px/panel, ~76 DPI). ~$0.07 per picture: additional
  * 5p ~$0.49, 10p ~$0.84, 15p ~$1.19 (total incl. storyboard
- * ~$0.56 / ~$0.91 / ~$1.26). Standard PDF from storyboard crops
- * stays free. */
-/** REMOVED from UI 18 Dec 2026 11:08 IST at user's word: Ultra HD
- * credits waste, no use. Do NOT re-add without his explicit ask.
- * Code below stays dormant only so already-saved Ultra HD books
- * still open and re-download free; no UI path may trigger it. */
-export const ULTRA_HD_ENABLED = false;
+ * ~$0.56 / ~$0.91 / ~$1.26).
+ * Flow corrected 18 Dec 2026 11:10 IST (user voice): storyboard
+ * is the normal preview; ONE "Create PDF" button then
+ * AUTOMATICALLY generates the HD pictures and builds the PDF —
+ * no separate Ultra HD vs standard choice. Saved HD pictures
+ * re-download free. */
+export const ULTRA_HD_ENABLED = true;
 export const ULTRA_HD_PANEL_COST_USD_ESTIMATE = 0.07;
 export const ULTRA_HD_TARGET_WIDTH_PX = 1536;
 export const PDF_PICTURE_BOX_MM = 178;
@@ -429,7 +608,7 @@ export const ultraHdEffectiveDpi = (
   widthPx: number = ULTRA_HD_TARGET_WIDTH_PX, boxMm: number = PDF_PICTURE_BOX_MM,
 ): number => Math.round(widthPx / (boxMm / 25.4));
 
-export const standardPdfButtonLabel = 'Create PDF (no extra credits)';
+export const standardPdfButtonLabel = 'Create PDF (no extra credits)'; // legacy/no-storyboard fallback only
 
 /** Already-saved Ultra HD set complete? Free re-download only. */
 export const ultraHdComplete = (images: (string | null)[], storyPages: number): boolean =>
@@ -442,13 +621,13 @@ export function ultraHdButtonLabel(args: {
   progressDone?: number;
 }): string {
   const total = ultraHdPanelCount(args.storyPages);
-  if (args.making) return `Creating Ultra HD pictures… ${args.progressDone ?? args.doneCount}/${total}`;
+  if (args.making) return `Creating HD pictures for PDF… ${args.progressDone ?? args.doneCount}/${total}`;
   const remaining = total - Math.min(total, Math.max(0, args.doneCount));
-  if (remaining <= 0) return 'Create Ultra HD PDF (free — already made)';
+  if (remaining <= 0) return 'Create PDF (free — HD pictures already made)';
   const cost = (remaining * ULTRA_HD_PANEL_COST_USD_ESTIMATE).toFixed(2);
   return args.doneCount > 0
-    ? `Resume Ultra HD PDF (Credits: ~$${cost} for ${remaining} remaining pictures)`
-    : `Create Ultra HD PDF (Credits: ~$${cost} for ${total} Ultra HD pictures)`;
+    ? `Resume Create PDF (Credits: ~$${cost} for ${remaining} remaining HD pictures)`
+    : `Create PDF (Credits: ~$${cost} for ${total} HD pictures)`;
 }
 
 /** Aspect per panel kind, matching the PDF picture boxes: cover
@@ -472,7 +651,7 @@ export function ultraHdPanels(panels: StoryboardPanel[], storyPages: number): St
     emotion: 'Warm Giving Back',
     title: cover.title,
     paragraph: cover.paragraph,
-    scene: 'the same person grown up, waving kindly to the people helped, warm hopeful light, giving back and inspiring others',
+    scene: 'the same person grown up teaching a small child the first lesson outdoors, books/tools of the trade visible, soft evening light — a different moment and pose from the cover',
     outfit: cover.outfit,
     footer: 'ekiddy.com',
   };
@@ -525,21 +704,22 @@ export function ultraHdPanelPrompt(args: {
   let framing = 'warm medium shot, grateful smile, waving to the people helped';
   if (panel.kind === 'chapter') {
     const e = emotionForChapter(chapterIdx, storyPages);
-    emotionLabel = e.label;
-    expression = e.expression;
-    framing = e.framing;
+    emotionLabel = panel.emotion || e.label;
+    expression = panel.expression || e.expression;
+    framing = panel.framing || e.framing;
   } else if (panel.kind === 'cover') {
-    emotionLabel = 'Joy of Victory';
-    expression = 'strong emotional hero expression: joyful victorious confident smile, eyes shining, proud and kind';
-    framing = 'strong emotional hero shot, medium close-up, face large and clear, hero world behind, keep the whole head below the top quarter of the picture';
+    emotionLabel = panel.emotion || 'Joy of Victory';
+    expression = panel.expression || 'strong emotional hero expression: joyful victorious confident smile, eyes shining, proud and kind';
+    framing = panel.framing || 'strong emotional hero shot, medium close-up, face large and clear, hero world behind, keep the whole head below the top quarter of the picture';
   } else {
-    emotionLabel = 'Warm Giving Back';
+    emotionLabel = panel.emotion || 'Warm Giving Back';
     expression = expression || 'warm confident smile, giving back, kind grateful eyes';
+    framing = panel.framing || framing;
   }
   return [
     `Create ONE Ultra HD photorealistic picture, full-bleed edge to edge, for a children's storybook${panel.age ? `, showing the same person at age ${panel.age}` : ''}.`,
     `FACE: reference image 1 is the original uploaded photo of the ${gender} — the primary identity. Reference image 2 is the approved storyboard panel for this exact scene; reference image 3 (when present) is a face close-up of the same child. The person must be that exact same ${gender} grown to age ${panel.age ?? 30}: same face, identity, facial features, eyes, nose, mouth, skin tone and hairline, recognisable at any angle. Only the age matures; never invent a different child. Keep the same scene, composition, pose and emotion as reference image 2, rendered sharper and more detailed.`,
-    `EMOTION: ${emotionLabel}. Expression: ${expression}. The face must show exactly this emotion, clearly readable; do not grin unless this emotion is joyful. Framing: ${framing}.`,
+    `EMOTION: ${emotionLabel}. Expression: ${expression}. The face must show exactly this emotion, clearly readable; do not grin unless this emotion is joyful. Framing: ${framing}.${panel.bodyLanguage ? ` Body language: ${panel.bodyLanguage}.` : ''}${panel.reaction ? ` REACTION: the person is ${panel.reaction}. Show that visible trigger in the picture and the face/body responding to it, feeling it.` : ''}`,
     `SCENE: ${panel.scene}. Outfit: ${panel.outfit}. Outfit continuity is strict: normal dress before the suit/uniform is earned, the exact same suit/uniform only after.${world ? ` World: ${world}.` : ''}`,
     'STYLE: photorealistic photograph — real skin texture and pores, real catchlights, natural light, candid not posed, eyes looking at the scene subject not always at the camera. Real tears, sweat or dust only where the scene fits. Never cartoon or illustration.',
     'NO COUNTRY: never show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign. Generic settings only.',

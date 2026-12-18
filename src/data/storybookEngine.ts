@@ -20,7 +20,7 @@
 
 import { emotionForChapter } from './storyboardFlow';
 
-export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-noultrahd-14';
+export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-hdpdf-emotions-15';
 
 /** Hard cap on QC remakes per picture (each remake is one more
  * paid image, so the cap is small and stated to the user). */
@@ -536,6 +536,8 @@ export function chapterContents(args: {
   age?: number;
   index: number;
   total: number;
+  /** Seeded panel emotion stored at generation; PDF matches picture. */
+  emotionOverride?: { label?: string; feeling?: string; milestone?: string; quote?: string };
 }): ChapterContents {
   const child = args.childName.trim() || 'the child';
   const role = args.role.trim() || 'hero';
@@ -547,7 +549,13 @@ export function chapterContents(args: {
   // Emotion arc (sir, 18 Dec 2026): the paragraph carries this
   // chapter's emotion (surprise, struggle, joy of victory...) so
   // the PDF text matches the picture's face.
-  const emotion = emotionForChapter(args.index, args.total);
+  const baseEmotion = emotionForChapter(args.index, args.total);
+  const emotion = args.emotionOverride?.label
+    ? { ...baseEmotion, label: args.emotionOverride.label,
+        feeling: args.emotionOverride.feeling || baseEmotion.feeling,
+        milestone: args.emotionOverride.milestone || baseEmotion.milestone,
+        quote: args.emotionOverride.quote || baseEmotion.quote }
+    : baseEmotion;
   const feeling = emotion.feeling.split('{child}').join(child);
   if (!sentences.some((x) => x.toLowerCase() === feeling.toLowerCase())) {
     sentences.splice(Math.min(2, sentences.length), 0, feeling);

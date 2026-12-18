@@ -24,7 +24,7 @@ const panelsFor = (n: number): StoryboardPanel[] => {
   ];
 };
 
-describe('Ultra HD dormant code (option removed 18 Dec 2026, credits waste)', () => {
+describe('HD pictures automatic in Create PDF (corrected flow 18 Dec 2026)', () => {
   it('cost labels by page count: additional and total incl storyboard', () => {
     expect(ultraHdPanelCount(5)).toBe(7);
     expect(ultraHdAdditionalCost(5)).toBe(0.49);
@@ -34,14 +34,14 @@ describe('Ultra HD dormant code (option removed 18 Dec 2026, credits waste)', ()
     expect(ultraHdTotalCost(10)).toBe(0.91);
     expect(ultraHdTotalCost(15)).toBe(1.26);
     expect(ultraHdButtonLabel({ storyPages: 5, doneCount: 0, making: false }))
-      .toBe('Create Ultra HD PDF (Credits: ~$0.49 for 7 Ultra HD pictures)');
+      .toBe('Create PDF (Credits: ~$0.49 for 7 HD pictures)');
     expect(ultraHdButtonLabel({ storyPages: 10, doneCount: 0, making: false })).toContain('~$0.84');
     expect(ultraHdButtonLabel({ storyPages: 15, doneCount: 0, making: false })).toContain('~$1.19');
     // Partial: resume charges only remaining; complete: free.
     expect(ultraHdButtonLabel({ storyPages: 5, doneCount: 4, making: false }))
-      .toContain('Resume Ultra HD PDF (Credits: ~$0.21 for 3 remaining pictures)');
+      .toContain('Resume Create PDF (Credits: ~$0.21 for 3 remaining HD pictures)');
     expect(ultraHdButtonLabel({ storyPages: 5, doneCount: 7, making: false }))
-      .toContain('free — already made');
+      .toContain('free — HD pictures already made');
     expect(ultraHdButtonLabel({ storyPages: 5, doneCount: 2, making: true, progressDone: 3 }))
       .toContain('3/7');
     expect(standardPdfButtonLabel).toBe('Create PDF (no extra credits)');
@@ -101,26 +101,22 @@ describe('Ultra HD dormant code (option removed 18 Dec 2026, credits waste)', ()
     expect(ultraHdRequestId('superhero-123', key, 2)).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/);
   });
 
-  it('UI removed 18 Dec 2026 (credits waste): no Ultra HD option, saved sets re-download free', () => {
-    expect(ULTRA_HD_ENABLED).toBe(false);
+  it('single Create PDF button automatically makes HD pictures; saved sets free', () => {
+    expect(ULTRA_HD_ENABLED).toBe(true);
     expect(ultraHdComplete(Array(7).fill('x'), 5)).toBe(true);
     expect(ultraHdComplete(['x', null, 'x', 'x', 'x', 'x', 'x'], 5)).toBe(false);
-    expect(ultraHdComplete([], 5)).toBe(false);
     const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
     const dream = readFileSync('src/pages/DreamJobStoryBookPage.tsx', 'utf8');
     for (const src of [hero, dream]) {
-      // No visible option and no UI path to per-panel generation.
+      // One PDF button, no Ultra HD vs standard choice/confusion.
       expect(src).not.toContain('Create Ultra HD');
-      expect(src).not.toContain('ultraHdButtonLabel');
-      expect(src).not.toContain('generateUltraHdPanels');
-      expect(src).not.toContain('downloadUltraHdPdf');
-      // Single free PDF button; saved complete Ultra HD sets still
-      // build their PDF free, standard storyboard PDF intact.
-      expect(src).toContain('standardPdfButtonLabel');
-      expect(src).toContain('ultraHdComplete(ultraHdImages');
+      expect(src).not.toContain('standardPdfButtonLabel');
+      expect(src).toContain('ultraHdButtonLabel'); // label: Create PDF (Credits: ~$...)
+      expect(src).toContain('storyboardImage ? downloadUltraHdPdf() : downloadPdf()');
+      expect(src).toContain('generateUltraHdPanels');
       expect(src).toContain('buildUltraHdStoryboardPdf');
-      expect(src).toContain('buildStoryboardPdf');
-      expect(src).toContain('ultraHdImages');
+      expect(src).toContain('assignPanelEmotions');
+      expect(src).toContain('HD pictures are made automatically');
     }
   });
 });

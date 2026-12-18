@@ -197,6 +197,7 @@ export function storyboardPdfPages(
         role: title.replace(/^.*?\bthe\s+/i, '') || title,
         baseParagraph: panel.paragraph,
         age: panel.age, index: n, total: plan.storyPages,
+        emotionOverride: { label: panel.emotion, feeling: panel.feeling, milestone: panel.milestone, quote: panel.quote },
       });
       return {
         kind: 'chapter' as const, imageIndex: panels.indexOf(panel), banner: panel.banner,

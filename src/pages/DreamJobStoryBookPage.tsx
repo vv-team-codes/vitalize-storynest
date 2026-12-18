@@ -37,11 +37,12 @@ import {
 import { faceCropDataUrl } from '../engines/faceCrop';
 import { buildDreamJobPdf } from '../engines/dreamJobPdf';
 import {
-  chapterAges, emotionForChapter, expressionForChapter, pdfButtonEnabled, standardPdfButtonLabel,
-  storyboardButtonLabel, storyboardPlan, storyboardPrompt, ultraHdComplete, ultraHdPanels,
+  assignPanelEmotions, chapterAges, emotionForChapter, expressionForChapter, pdfButtonEnabled,
+  storyboardButtonLabel, storyboardPlan, storyboardPrompt, ultraHdButtonLabel, ultraHdPanels,
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
 import { buildStoryboardPdf, buildUltraHdStoryboardPdf, storyboardPictureCropUrls, type StoryboardPdfMeta } from '../engines/storyboardPdf';
+import { generateUltraHdPanels } from '../engines/ultraHd';
 import { buildDreamJobProject } from '../engines/dreamJobProject';
 import {
   downscaleImage,
@@ -131,6 +132,10 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const [page, setPage] = useState(0); // 0 front cover, 1-10 story, 11 back cover
   const [downloading, setDownloading] = useState(false);
   const [ultraHdImages, setUltraHdImages] = useState<(string | null)[]>([]);
+  const [ultraMaking, setUltraMaking] = useState(false);
+  const [ultraProgress, setUltraProgress] = useState(0);
+  const [ultraError, setUltraError] = useState('');
+  const ultraMakingRef = useRef(false);
   const worldRef = useRef('');
   const storyboardSheetRef = useRef<string | null>(null);
   const storyboardPanelsRef = useRef<StoryboardPanel[] | null>(null);
@@ -160,6 +165,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     storyboardSheetRef.current = null;
     storyboardPanelsRef.current = null;
     setUltraHdImages([]);
+    setUltraProgress(0);
+    setUltraError('');
     setError('');
     setPage(0);
   };
@@ -240,6 +247,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     }
     const savedUltra = saved.dreamJob.ultraHdImages || [];
     setUltraHdImages(savedUltra);
+    setUltraProgress(savedUltra.filter(Boolean).length);
     if (!reusable && !savedSheet) setError('This book was started with an older picture engine, so its finished pages will be remade from the cover for a consistent face.');
     setPage(0);
   }, [editingProjectId, projects]);
@@ -417,6 +425,8 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     }
     storyBibleRef.current = bible;
     setUltraHdImages([]);
+    setUltraProgress(0);
+    setUltraError('');
     cancelRef.current = false;
     makingRef.current = true;
     setMaking(true);
@@ -429,7 +439,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
       const title = dreamBookTitle(job);
       const ages = chapterAges(PAGES);
       const genTitle = dreamJobGenerationTitle(job);
-      const panels: StoryboardPanel[] = [
+      const rawPanels: StoryboardPanel[] = [
         {
           kind: 'cover', banner: 'A DREAM JOB ADVENTURE', age: 30,
           expression: 'warm confident smile, successful adult',
@@ -460,6 +470,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           footer: 'ekiddy.com',
         }] : []),
       ];
+      const panels = assignPanelEmotions(rawPanels, `${job.id}-${child}-${Date.now()}-${Math.random()}`);
       worldRef.current = `${genTitle} — workplace: ${genericGenerationText(job.place)}, helps ${genericGenerationText(job.help)}, outfit: ${genericGenerationText(job.outfit)}; real ${genTitle} workplaces, tools and people, not a generic village`;
       const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: `${genTitle} — workplace: ${genericGenerationText(job.place)}, helps ${genericGenerationText(job.help)}, outfit: ${genericGenerationText(job.outfit)}; real ${genTitle} workplaces, tools and people, not a generic village` });
       const faceCrop = await faceCropDataUrl(photo);
@@ -495,7 +506,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
         saveToCreations(chapterImgs, sliced[0] || null, backImg, effectivePathId);
       } catch { /* storyboard + PDF still work */ }
       setPage(0);
-      pushToast({ type: 'success', title: 'Storyboard ready', description: 'Check the storyboard. If it looks good, tap Create PDF.' });
+      pushToast({ type: 'success', title: 'Storyboard ready', description: 'Check the storyboard. If it looks good, tap Create PDF — HD pictures are made automatically for the PDF.' });
     } finally {
       makingRef.current = false;
       setMaking(false);
@@ -510,13 +521,61 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
     backTaglines: dreamSlogan(job).split('\n').map((l) => l.charAt(0) + l.slice(1).toLowerCase()), childName: childName.trim(),
   };
 
+  const ultraDoneCount = ultraHdImages.filter(Boolean).length;
+  const downloadUltraHdPdf = async () => {
+    if (!storyboardImage || !storyboardPlanState || !storyboardPanelsState) return;
+    if (ultraMakingRef.current) return;
+    ultraMakingRef.current = true;
+    setUltraMaking(true);
+    setUltraError('');
+    cancelRef.current = false;
+    try {
+      const result = await generateUltraHdPanels({
+        storyboardImage, plan: storyboardPlanState, panels: storyboardPanelsState,
+        storyPages: PAGES, childName: childName.trim(), gender, photo,
+        projectId: projectIdRef.current, world: worldRef.current || undefined,
+        existing: ultraHdImages,
+        isCancelled: () => cancelRef.current,
+        onPanelDone: (imgs, doneCount) => {
+          setUltraHdImages(imgs);
+          setUltraProgress(doneCount);
+          saveToCreations(images, coverImage, backCoverImage, resolvedPathId || pathChoice, imgs);
+        },
+        onProgress: (doneCount) => setUltraProgress(doneCount),
+      });
+      setUltraHdImages(result.images);
+      setUltraProgress(result.images.filter(Boolean).length);
+      if ('error' in result) { setUltraError(result.error); return; }
+      if (result.modelUsed) setModelUsed(result.modelUsed);
+      const ultraChapters = result.images.slice(1, 1 + PAGES);
+      saveToCreations(ultraChapters, result.images[0], result.images[result.images.length - 1], resolvedPathId || pathChoice, result.images);
+      setCoverImage(result.images[0]);
+      setImages(ultraChapters);
+      setBackCoverImage(result.images[result.images.length - 1]);
+      const blob = await buildUltraHdStoryboardPdf(
+        result.images, storyboardPlanState, dreamBookTitle(job),
+        ultraHdPanels(storyboardPanelsState, PAGES), storyboardMeta,
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = dreamBookFileName(childName);
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      pushToast({ type: 'success', title: 'PDF ready with HD pictures', description: 'Re-download is free — the HD pictures are saved in My Creations.' });
+    } catch {
+      setUltraError('PDF could not be made. Finished HD pictures are saved — tap Resume Create PDF to retry only the remaining ones.');
+    } finally {
+      ultraMakingRef.current = false;
+      setUltraMaking(false);
+    }
+  };
+
   const downloadPdf = async () => {
     if (!storyboardImage && !bookReady && !legacyReady) return;
     setDownloading(true);
     try {
-      const blob = storyboardImage && storyboardPlanState && storyboardPanelsState && ultraHdComplete(ultraHdImages, PAGES)
-        ? await buildUltraHdStoryboardPdf(ultraHdImages as string[], storyboardPlanState, dreamBookTitle(job), ultraHdPanels(storyboardPanelsState, PAGES), storyboardMeta)
-        : storyboardImage && storyboardPlanState && storyboardPanelsState
+      const blob = storyboardImage && storyboardPlanState && storyboardPanelsState
         ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, dreamBookTitle(job), storyboardPanelsState, storyboardMeta)
         : await buildDreamJobPdf(job, childName.trim(), gender, images as string[], { coverImage, backCoverImage }, {
         storyPages: PAGES,
@@ -710,7 +769,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           </ul>
         )}
         <p className="field-hint" style={{ margin: 0 }}>
-          {`First one storyboard image is created: cover + ${PAGES} chapter panels${storyboardPlan(PAGES).hasBackPanel ? ' + back cover panel' : ''} (Credits: ~$0.07). Check it, then Create PDF uses the storyboard panels (no extra credits).`}
+          {`First one storyboard image is created: cover + ${PAGES} chapter panels${storyboardPlan(PAGES).hasBackPanel ? ' + back cover panel' : ''} (Credits: ~$0.07). Check it, then one Create PDF button automatically makes every picture in HD for the PDF (credits on the button).`}
         </p>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="field-group" style={{ flex: '1 1 220px' }}>
@@ -737,12 +796,13 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           <button
             type="button"
             className="btn btn-accent"
-            onClick={() => void downloadPdf()}
-            disabled={!pdfButtonEnabled(Boolean(storyboardImage), making) || downloading}
+            onClick={() => void (storyboardImage ? downloadUltraHdPdf() : downloadPdf())}
+            disabled={!pdfButtonEnabled(Boolean(storyboardImage), making) || downloading || ultraMaking}
           >
-            <Download size={17} /> {downloading ? 'Making PDF…' : standardPdfButtonLabel}
+            <Download size={17} />
+            {ultraHdButtonLabel({ storyPages: PAGES, doneCount: ultraDoneCount, making: ultraMaking, progressDone: ultraProgress })}
           </button>
-          {(making) && (
+          {(making || ultraMaking) && (
             <button
               type="button"
               className="btn btn-outline"
@@ -755,7 +815,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
 
         {storyboardImage && (
           <div style={{ marginTop: '0.75rem' }}>
-            <strong>Storyboard — check every panel. Okay? Tap Create PDF above. Not okay? Regenerate storyboard.</strong>
+            <strong>Storyboard — check every panel. Okay? Tap Create PDF above — HD pictures are made automatically. Not okay? Regenerate storyboard.</strong>
             <img src={storyboardImage} alt="Storyboard" style={{ width: '100%', borderRadius: 12, marginTop: '0.5rem' }} />
           </div>
         )}
@@ -776,6 +836,9 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
               {backCoverState === 'making' ? 'Making… ' : ''}Back Cover
             </span>
           </div>
+        )}
+        {ultraError && !ultraMaking && (
+          <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">{ultraError}</p>
         )}
         {(modelUsed || qcNote) && (
           <p className="field-hint" role="status" style={{ margin: 0 }}>
@@ -827,15 +890,16 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
             <button
               type="button"
               className="btn btn-accent"
-              disabled={(!storyboardImage && !bookReady && !legacyReady) || downloading}
-              onClick={() => void downloadPdf()}
+              disabled={(!storyboardImage && !bookReady && !legacyReady) || downloading || ultraMaking}
+              onClick={() => void (storyboardImage ? downloadUltraHdPdf() : downloadPdf())}
             >
-              <Download size={17} /> {downloading ? 'Making PDF…' : standardPdfButtonLabel}
+              <Download size={17} />
+              {ultraHdButtonLabel({ storyPages: PAGES, doneCount: ultraDoneCount, making: ultraMaking, progressDone: ultraProgress })}
             </button>
           </div>
           {!bookReady && !legacyReady && (
             <p className="field-hint" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <BookOpen size={15} /> Create the storyboard first — then Create PDF free from its panels.
+              <BookOpen size={15} /> Create the storyboard first — then Create PDF — HD pictures are made automatically for the PDF.
               <Sparkles size={15} />
             </p>
           )}

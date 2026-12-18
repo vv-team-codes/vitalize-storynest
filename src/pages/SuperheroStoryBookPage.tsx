@@ -49,11 +49,12 @@ import { SMALL_PHOTO_WARNING, faceCropDataUrl, isSmallPhotoSize, photoSize } fro
 import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
 import { buildSuperheroPdf } from '../engines/superheroPdf';
 import {
-  chapterAges, emotionForChapter, expressionForChapter, pdfButtonEnabled, standardPdfButtonLabel,
-  storyboardButtonLabel, storyboardPlan, storyboardPrompt, ultraHdComplete, ultraHdPanels,
+  assignPanelEmotions, chapterAges, emotionForChapter, expressionForChapter, pdfButtonEnabled,
+  storyboardButtonLabel, storyboardPlan, storyboardPrompt, ultraHdButtonLabel, ultraHdPanelCount, ultraHdPanels,
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
 import { buildStoryboardPdf, buildUltraHdStoryboardPdf, storyboardPictureCropUrls, storyboardPictureCropUrlsByKinds, type StoryboardPdfMeta } from '../engines/storyboardPdf';
+import { generateUltraHdPanels } from '../engines/ultraHd';
 import { buildSuperheroProject } from '../engines/superheroProject';
 import {
   realImageErrorText,
@@ -156,9 +157,12 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [error, setError] = useState('');
   const [page, setPage] = useState(0); // 0 front cover, 1..story, story+1 back cover
   const [downloading, setDownloading] = useState(false);
-  // Already-saved Ultra HD pictures only (option removed 18 Dec 2026;
-  // complete sets still re-download free, nothing new is generated).
+  // Ultra HD per-panel pictures (approved cost 18 Dec 2026).
   const [ultraHdImages, setUltraHdImages] = useState<(string | null)[]>([]);
+  const [ultraMaking, setUltraMaking] = useState(false);
+  const [ultraProgress, setUltraProgress] = useState(0);
+  const [ultraError, setUltraError] = useState('');
+  const ultraMakingRef = useRef(false);
   const worldRef = useRef('');
   const cancelRef = useRef(false);
   // Synchronous double-run guard: a double-tap must never generate
@@ -208,6 +212,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     setStoryboardPlanState(null);
     setStoryboardPanelsState(null);
     setUltraHdImages([]);
+    setUltraProgress(0);
+    setUltraError('');
     setError('');
     setPage(0);
   };
@@ -314,6 +320,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     }
     const savedUltra = saved.superhero.ultraHdImages || [];
     setUltraHdImages(savedUltra);
+    setUltraProgress(savedUltra.filter(Boolean).length);
     if (savedSheet && reusable) {
       const plan = storyboardPlan(savedPages);
       const kinds = Array.from({ length: plan.panels }, (_, i) =>
@@ -427,6 +434,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     }
     storyBibleRef.current = bible;
     setUltraHdImages([]);
+    setUltraProgress(0);
+    setUltraError('');
     cancelRef.current = false;
     makingRef.current = true;
     setMaking(true);
@@ -440,7 +449,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       const child = childName.trim();
       const title = heroBookTitle(child, heroName);
       const ages = chapterAges(storyPages);
-      const panels: StoryboardPanel[] = [
+      const rawPanels: StoryboardPanel[] = [
         {
           kind: 'cover', banner: 'A SUPERHERO ADVENTURE', age: 30,
           expression: 'warm confident smile, successful adult hero',
@@ -471,6 +480,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           footer: 'ekiddy.com',
         }] : []),
       ];
+      const panels = assignPanelEmotions(rawPanels, `${heroId}-${child}-${Date.now()}-${Math.random()}`);
       worldRef.current = `${heroName} — signature power: ${heroAction(hero, gender)}, signature prop: ${heroProp(hero, gender)}, suit: ${heroCostume(hero, gender)}; places and props from ${heroName}'s own world, not a generic village`;
       const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: `${heroName} — signature power: ${heroAction(hero, gender)}, signature prop: ${heroProp(hero, gender)}, suit: ${heroCostume(hero, gender)}; places and props from ${heroName}'s own world, not a generic village` });
       const faceCrop = await faceCropDataUrl(photo);
@@ -520,7 +530,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         }));
       } catch { /* preview slice failed; storyboard + PDF still work */ }
       setPage(0);
-      pushToast({ type: 'success', title: 'Storyboard ready', description: 'Check the storyboard. If it looks good, tap Create PDF.' });
+      pushToast({ type: 'success', title: 'Storyboard ready', description: 'Check the storyboard. If it looks good, tap Create PDF — HD pictures are made automatically for the PDF.' });
     } finally {
       makingRef.current = false;
       setMaking(false);
@@ -535,13 +545,80 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     backTaglines: ['Be kind. Be brave.', 'Help everyone you can.'], childName: childName.trim(),
   } : null;
 
+  const ultraDoneCount = ultraHdImages.filter(Boolean).length;
+  const saveUltraToCreations = (ultra: (string | null)[]) => {
+    if (!hero || !storyboardImage || !storyboardPanelsState) return;
+    const complete = ultra.length === ultraHdPanelCount(storyPages) && ultra.every(Boolean);
+    saveProject(buildSuperheroProject({
+      id: projectIdRef.current, hero, childName, gender,
+      powerPath: (resolvedPowerPath || powerPath) as PowerPath,
+      powerIdea: powerPath === CUSTOM_POWER_ID ? sanitizeCustomPowerIdea(customIdea) : undefined,
+      storyPages, photo,
+      images: complete ? ultra.slice(1, 1 + storyPages) : images,
+      coverImage: complete ? ultra[0] : coverImage,
+      backCoverImage: complete ? ultra[ultra.length - 1] : backCoverImage,
+      createdAt: projectCreatedAtRef.current, updatedAt: new Date().toISOString(),
+      engineVersion: STORYBOOK_ENGINE_VERSION,
+      characterProfile: buildCharacterProfile({ photo, gender, description: pictureNotesText }),
+      storyBible: storyBibleRef.current || undefined,
+      storyboardSheets: [storyboardImage], storyboardPanels: storyboardPanelsState,
+      ultraHdImages: ultra,
+    }));
+  };
+
+  const downloadUltraHdPdf = async () => {
+    if (!hero || !storyboardImage || !storyboardPlanState || !storyboardPanelsState || !storyboardMeta) return;
+    if (ultraMakingRef.current) return;
+    ultraMakingRef.current = true;
+    setUltraMaking(true);
+    setUltraError('');
+    cancelRef.current = false;
+    try {
+      const result = await generateUltraHdPanels({
+        storyboardImage, plan: storyboardPlanState, panels: storyboardPanelsState,
+        storyPages, childName: childName.trim(), gender, photo,
+        projectId: projectIdRef.current, world: worldRef.current || undefined,
+        existing: ultraHdImages,
+        isCancelled: () => cancelRef.current,
+        onPanelDone: (imgs, doneCount) => {
+          setUltraHdImages(imgs);
+          setUltraProgress(doneCount);
+          saveUltraToCreations(imgs);
+        },
+        onProgress: (doneCount) => setUltraProgress(doneCount),
+      });
+      setUltraHdImages(result.images);
+      setUltraProgress(result.images.filter(Boolean).length);
+      if ('error' in result) { setUltraError(result.error); return; }
+      if (result.modelUsed) setModelUsed(result.modelUsed);
+      saveUltraToCreations(result.images);
+      setCoverImage(result.images[0]);
+      setImages(result.images.slice(1, 1 + storyPages));
+      setBackCoverImage(result.images[result.images.length - 1]);
+      const blob = await buildUltraHdStoryboardPdf(
+        result.images, storyboardPlanState, heroBookTitle(childName.trim(), heroName),
+        ultraHdPanels(storyboardPanelsState, storyPages), storyboardMeta,
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = heroBookFileName(childName);
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      pushToast({ type: 'success', title: 'PDF ready with HD pictures', description: 'Re-download is free — the HD pictures are saved in My Creations.' });
+    } catch {
+      setUltraError('PDF could not be made. Finished HD pictures are saved — tap Resume Create PDF to retry only the remaining ones.');
+    } finally {
+      ultraMakingRef.current = false;
+      setUltraMaking(false);
+    }
+  };
+
   const downloadPdf = async () => {
     if (!hero || (!storyboardImage && !bookReady && !legacyReady)) return;
     setDownloading(true);
     try {
-      const blob = storyboardImage && storyboardPlanState && storyboardPanelsState && storyboardMeta && ultraHdComplete(ultraHdImages, storyPages)
-        ? await buildUltraHdStoryboardPdf(ultraHdImages as string[], storyboardPlanState, heroBookTitle(childName.trim(), heroName), ultraHdPanels(storyboardPanelsState, storyPages), storyboardMeta)
-        : storyboardImage && storyboardPlanState && storyboardPanelsState && storyboardMeta
+      const blob = storyboardImage && storyboardPlanState && storyboardPanelsState && storyboardMeta
         ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, heroBookTitle(childName.trim(), heroName), storyboardPanelsState, storyboardMeta)
         : await buildSuperheroPdf(hero, childName.trim(), gender, resolvedPowerPath || powerPath, images as string[], storyPages, sanitizeCustomPowerIdea(customIdea), { coverImage, backCoverImage }, customStoryPages.length ? { chapters: customStoryPages, backBlurb: customBackBlurb || undefined } : undefined);
       const url = URL.createObjectURL(blob);
@@ -628,7 +705,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             />
             <span className="field-hint" role={pagesValid ? undefined : 'alert'} style={pagesValid ? undefined : { color: 'var(--color-danger)' }}>
               {pagesValid
-                ? `Type ${MIN_STORY_PAGES} to ${MAX_STORY_PAGES} story pages. Front cover and back cover are always added, each with its own picture: ${storyPages} story pages = ${bookTotalPages(storyPages)} pages and ${totalImages} pictures total (front cover + ${storyPages} story + back cover), One storyboard image with cover + ${storyPages} chapter panels${storyboardPlan(storyPages).hasBackPanel ? ' + back cover panel' : ''} is created first (Credits: ~$0.07). Then Create PDF uses the storyboard panels (no extra credits).`
+                ? `Type ${MIN_STORY_PAGES} to ${MAX_STORY_PAGES} story pages. Front cover and back cover are always added, each with its own picture: ${storyPages} story pages = ${bookTotalPages(storyPages)} pages and ${totalImages} pictures total (front cover + ${storyPages} story + back cover), One storyboard image with cover + ${storyPages} chapter panels${storyboardPlan(storyPages).hasBackPanel ? ' + back cover panel' : ''} is created first (Credits: ~$0.07). Then one Create PDF button automatically makes every picture in HD for the PDF (credits shown on the button).`
                 : storyPagesError(typedStoryPages)}
             </span>
           </div>
@@ -747,12 +824,13 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           <button
             type="button"
             className="btn btn-accent"
-            onClick={() => void downloadPdf()}
-            disabled={!pdfButtonEnabled(Boolean(storyboardImage), making) || downloading}
+            onClick={() => void (storyboardImage ? downloadUltraHdPdf() : downloadPdf())}
+            disabled={!pdfButtonEnabled(Boolean(storyboardImage), making) || downloading || ultraMaking}
           >
-            <Download size={17} /> {downloading ? 'Making PDF…' : standardPdfButtonLabel}
+            <Download size={17} />
+            {ultraHdButtonLabel({ storyPages, doneCount: ultraDoneCount, making: ultraMaking, progressDone: ultraProgress })}
           </button>
-          {(making) && (
+          {(making || ultraMaking) && (
             <button type="button" className="btn btn-outline" onClick={() => { cancelRef.current = true; }}>
               Stop
             </button>
@@ -779,7 +857,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         )}
         {storyboardImage ? (
           <div style={{ marginTop: '0.75rem' }}>
-            <strong>Storyboard — check every panel. Okay? Tap Create PDF above. Not okay? Regenerate storyboard.</strong>
+            <strong>Storyboard — check every panel. Okay? Tap Create PDF above — HD pictures are made automatically. Not okay? Regenerate storyboard.</strong>
             <img src={storyboardImage} alt="Storyboard" style={{ width: '100%', borderRadius: 12, marginTop: '0.5rem' }} />
           </div>
         ) : storyboardSheets.length > 0 && (
@@ -791,6 +869,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
               ))}
             </div>
           </div>
+        )}
+        {ultraError && !ultraMaking && (
+          <p style={{ color: 'var(--color-danger)', margin: 0 }} role="alert">{ultraError}</p>
         )}
         {(modelUsed || qcNote) && (
           <p className="field-hint" role="status" style={{ margin: 0 }}>
@@ -845,15 +926,16 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             <button
               type="button"
               className="btn btn-accent"
-              disabled={(!storyboardImage && !bookReady && !legacyReady) || downloading}
-              onClick={() => void downloadPdf()}
+              disabled={(!storyboardImage && !bookReady && !legacyReady) || downloading || ultraMaking}
+              onClick={() => void (storyboardImage ? downloadUltraHdPdf() : downloadPdf())}
             >
-              <Download size={17} /> {downloading ? 'Making PDF…' : standardPdfButtonLabel}
+              <Download size={17} />
+              {ultraHdButtonLabel({ storyPages, doneCount: ultraDoneCount, making: ultraMaking, progressDone: ultraProgress })}
             </button>
           </div>
           {!bookReady && !legacyReady && (
             <p className="field-hint" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <BookOpen size={15} /> Create the storyboard first — then Create PDF free from its panels.
+              <BookOpen size={15} /> Create the storyboard first — then Create PDF — HD pictures are made automatically for the PDF.
               <Sparkles size={15} />
             </p>
           )}
