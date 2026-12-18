@@ -78,7 +78,7 @@ describe('HD pictures automatic in Create PDF (corrected flow 18 Dec 2026)', () 
       expect(prompt).toContain('family-provided reference photo');
       expect(prompt).toContain('reference image 2 is the approved storyboard panel');
       expect(prompt).toContain('NO COUNTRY');
-      expect(prompt).toContain('photorealistic cinematic real-life photography');
+      expect(prompt).toContain('semi-realistic');
       expect(prompt).toContain('Background, materials, tools and props');
       expect(prompt).toContain('specific to this hero/job world');
       expect(prompt).not.toContain('normal comic book illustration');

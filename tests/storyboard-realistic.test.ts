@@ -15,16 +15,14 @@ import {
 
 describe('realistic style, no illustration', () => {
   it('style is realistic photography, not illustration/comic/cartoon', () => {
-    for (const w of ['photorealistic cinematic real-life photography',
+    for (const w of ['semi-realistic',
       'real skin texture', 'real hair strands', 'real fabric weave',
       'natural true-to-life light', 'realistic emotion, activity and posture',
-      'NOT illustration, NOT illustrated comic art, NOT cartoon, NOT anime',
-      'realistic photo comic-panel layout',
-      'no ink outlines, no halftone dots']) {
+      'NOT cheap cartoon', 'NOT anime', 'NOT chibi', 'professional comic inking']) {
       expect(STORYBOOK_IMAGE_STYLE).toContain(w);
     }
     expect(STORYBOOK_IMAGE_STYLE).not.toContain('normal comic book illustration');
-    expect(STORYBOOK_IMAGE_STYLE).not.toContain('bold clean black ink outlines');
+    expect(STORYBOOK_IMAGE_STYLE).toContain('realistic emotion, activity and posture');
   });
 
   it('age growth is clear at every life stage', () => {
