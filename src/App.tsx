@@ -10,6 +10,7 @@ import { AnimationStudioPage } from './pages/AnimationStudioPage';
 import { BookStudioPage } from './pages/BookStudioPage';
 import { ComicCreatorPage } from './pages/ComicCreatorPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { HeroBookPage } from './pages/HeroBookPage';
 import { HomePage } from './pages/HomePage';
 import { LibraryPage } from './pages/LibraryPage';
 import { MusicVideoPage } from './pages/MusicVideoPage';
@@ -18,8 +19,22 @@ import { ProjectsPage } from './pages/ProjectsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { StoryPage } from './pages/StoryPage';
 
+// Hidden test page (18 Dec 2026): only at #/hero-book, no menu link.
+const HERO_BOOK_HASH = '#/hero-book';
+const useHeroBookHash = (): boolean => {
+  const [on, setOn] = React.useState(() => typeof window !== 'undefined' && window.location.hash === HERO_BOOK_HASH);
+  React.useEffect(() => {
+    const sync = () => setOn(window.location.hash === HERO_BOOK_HASH);
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  return on;
+};
+
 const ActiveRouteView: React.FC = () => {
   const { activeRoute } = useEkiddy();
+  const heroBook = useHeroBookHash();
+  if (heroBook) return <HeroBookPage />;
 
   switch (activeRoute) {
     case 'home':

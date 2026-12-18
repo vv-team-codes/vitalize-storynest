@@ -19,7 +19,7 @@ import type { HeroBookPage, HeroBookPlan } from '../data/heroStorybook';
 /** Hard cap of the image service for storybook prompts. */
 export const HERO_PROMPT_CAP = 5800;
 
-const CINEMA =
+export const CINEMA =
   'Ultra-realistic live-action film still from a big-budget family superhero movie. ' +
   'Photorealistic real child actor: real skin texture with natural pores and tiny imperfections, individual hair strands, ' +
   'natural catchlights in the eyes, correct anatomy and hands with five fingers. Shot on a large-format digital cinema camera ' +
@@ -28,7 +28,7 @@ const CINEMA =
   'NOT a cartoon, NOT 3D animation, NOT Pixar or Disney style, NOT anime, NOT an illustration or painting, ' +
   'no plastic or doll-like skin, no big cartoon eyes.';
 
-const SAFETY =
+export const SAFETY =
   'Kid-safe heroic tone: nobody is hurt, no blood, no weapons, no villains, danger only from nature. ' +
   'No text, words, letters, numbers, logos, emblems, badges or watermarks anywhere in the picture; the chest light is a plain round light. ' +
   'Printed picture-book composition: main subject clearly framed, the child\'s face large enough to be clearly recognisable even in wide shots, the face is never cropped, nothing important at the very edges.';
@@ -56,7 +56,7 @@ function identityLock(ctx: HeroPromptContext): string {
     `The child in this frame IS exactly that child, not a look-alike: same face shape, same eyes (shape, colour, spacing), eyebrows, nose, lips, smile and teeth, ears, ` +
     `skin tone, hairline, hair colour, length and texture, at exactly the same age and body size as in the photo. ` +
     `The family must recognise the child instantly from any angle (front, three-quarter, profile). Do not beautify, age up, slim down, ` +
-    `change ethnicity or turn the child into a generic model. ${ctx.childLook ? `Child details from the photo: ${squash(ctx.childLook)}. ` : ''}${anchorNotes}`,
+    `change ethnicity or turn the child into a generic model. Copy the facial FEATURES, not the expression: the smile in the photo is only for identity, the expression must follow the PERFORMANCE note. ${ctx.childLook ? `Child details from the photo: ${squash(ctx.childLook)}. ` : ''}${anchorNotes}`,
   );
 }
 
@@ -118,7 +118,9 @@ export interface HeroImageJob {
 
 /** Generator injected by the caller: returns a JPEG/PNG data URL. */
 export type HeroImageGenerator = (req: {
-  slot: HeroSlot;
+  slot: string;
+  /** Per-picture shape; defaults to the generator's setting (16:9). */
+  aspectRatio?: string;
   prompt: string;
   photo: string;
   extraReferences: string[];
@@ -211,7 +213,7 @@ export async function generateHeroBookImages(args: {
 export function imageServiceGenerator(apiBase: string, opts: { attempts?: number; aspectRatio?: string } = {}): HeroImageGenerator {
   const url = `${apiBase.replace(/\/$/, '')}/api/generate-image-openrouter`;
   const attempts = opts.attempts ?? 4;
-  return async ({ slot, prompt, photo, extraReferences }) => {
+  return async ({ slot, prompt, photo, extraReferences, aspectRatio }) => {
     const requestId = `herobook-${slot}-${Date.now().toString(36)}`;
     let last = '';
     for (let a = 0; a < attempts; a++) {
@@ -222,7 +224,7 @@ export function imageServiceGenerator(apiBase: string, opts: { attempts?: number
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             prompt,
-            aspect_ratio: opts.aspectRatio || '16:9',
+            aspect_ratio: aspectRatio || opts.aspectRatio || '16:9',
             storybook: true,
             request_id: requestId,
             reference_image: photo,

@@ -14,7 +14,8 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outfile = path.join(os.tmpdir(), `hero-storybook-cli-${process.pid}.mjs`);
 await build({
-  entryPoints: [path.join(here, 'heroStorybookCli.ts')],
+  // --theme <id>: themed book with 2 pictures per page; otherwise the rescue-mission book.
+  entryPoints: [path.join(here, process.argv.includes('--theme') ? 'heroThemeCli.ts' : 'heroStorybookCli.ts')],
   bundle: true, platform: 'node', format: 'esm', target: 'node20', outfile, logLevel: 'warning',
   define: { 'import.meta.env': '{}' },
 });

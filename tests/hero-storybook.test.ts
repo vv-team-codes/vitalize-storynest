@@ -57,3 +57,34 @@ describe('cinematic hero storybook', () => {
     expect(text).toContain('MediaBox [0 0 720 648]');
   });
 });
+
+import { BLACKOUT_STORY } from '../src/data/heroThemeStories';
+import { prepareThemeBook, themeImageJobs } from '../src/engines/heroThemeBook';
+import { buildThemeBookPdf } from '../src/engines/heroThemePdf';
+
+describe('themed hero storybook (2 pictures per page)', () => {
+  it('fills name and colours, 26 jobs, prompts under the cap', () => {
+    const book = prepareThemeBook(BLACKOUT_STORY, { childName: 'Mia', gender: 'girl', age: 9, suitColours: 'red and gold' });
+    expect(book.story.pages).toHaveLength(12);
+    expect(book.suit).toContain('red and gold');
+    expect(book.story.pages[2].narration).toContain('a sleek hero suit of red and gold');
+    expect(JSON.stringify(book.story)).not.toMatch(/\{name\}|\{suit\}/);
+    const jobs = themeImageJobs(book);
+    expect(jobs).toHaveLength(26);
+    expect(jobs.filter((j) => j.aspectRatio === '1:1')).toHaveLength(12);
+    for (const j of jobs) {
+      expect(j.prompt.length).toBeLessThanOrEqual(HERO_PROMPT_CAP);
+      expect(j.prompt).toContain('not the expression');
+    }
+  });
+
+  it('builds a 15-page letter PDF', async () => {
+    const img = jpegFromBytes(tinyJpeg(1536, 1024));
+    const sq = jpegFromBytes(tinyJpeg(1024, 1024));
+    const book = prepareThemeBook(BLACKOUT_STORY, { childName: 'Mia' });
+    const pdf = buildThemeBookPdf(book, { photo: sq, cover: img, back: img, pages: book.story.pages.map(() => ({ wide: img, close: sq })) });
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await pdf.arrayBuffer()));
+    expect(text).toContain('/Count 15');
+    expect(text).toContain('MediaBox [0 0 612 792]');
+  });
+});
