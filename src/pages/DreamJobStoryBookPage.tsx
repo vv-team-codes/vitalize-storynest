@@ -37,7 +37,7 @@ import {
 import { faceCropDataUrl } from '../engines/faceCrop';
 import { buildDreamJobPdf } from '../engines/dreamJobPdf';
 import {
-  chapterAges, expressionForChapter, pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
+  chapterAges, emotionForChapter, expressionForChapter, pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
 import { buildStoryboardPdf, storyboardPictureCropUrls, type StoryboardPdfMeta } from '../engines/storyboardPdf';
@@ -418,6 +418,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
         ...effectiveChapters.map((c, i) => ({
           kind: 'chapter' as const, age: ages[i],
           expression: expressionForChapter(i, PAGES),
+          emotion: emotionForChapter(i, PAGES).label,
           banner: `CHAPTER ${i + 1} - AGE ${ages[i]} - ${c.stage.toUpperCase()}`,
           title: c.heading,
           paragraph: genericGenerationText(c.paragraph(child, gender)),

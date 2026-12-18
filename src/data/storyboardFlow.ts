@@ -58,6 +58,8 @@ export interface StoryboardPanel {
   age?: number;
   /** Scene-matched facial expression for this panel. */
   expression?: string;
+  /** Emotion-arc label for this panel (sir, 18 Dec 2026). */
+  emotion?: string;
   banner: string;   // purple banner line (chapter/back) or kicker (cover)
   title: string;
   paragraph: string; // story text for the PDF (never baked into the image)
@@ -100,41 +102,94 @@ export function chapterAges(storyPages: number, startAge = 8, endAge = 30): numb
   return ages;
 }
 
-/** Scene-matched expressions across the journey (user rule:
- * NOT smiling in every panel even if the input photo smiles). */
-const STAGE_EXPRESSIONS = [
-  'thoughtful dreaming expression, slight wonder, not a big smile',
-  'focused serious expression while studying/learning',
-  'happy proud smile at an achievement',
-  'determined concentrating expression, mouth closed, while training/practising',
-  'nervous hopeful expression entering college/academy',
-  'tired but focused expression in professional training',
-  'proud small smile on the first day in the role',
-  'serious caring expression while working and helping people',
-  'warm confident smile, successful and giving back',
+/** Emotion arc (sir, 18 Dec 2026: "surprised close up images
+ * will make it look more realistic", "Joy of victory",
+ * "Emotions"). Every chapter gets an explicit, varied emotion —
+ * never the same expression twice in a row, never smiling in
+ * every panel. A SURPRISED CLOSE-UP lands at the discovery /
+ * power / first-success moment and a JOY-OF-VICTORY close-up or
+ * medium shot at the rescue / achievement moment, so every book
+ * has 1-2 close-up face panels showing emotion clearly; other
+ * panels mix medium / wide / action framings. Same arc for
+ * Marvel/DC and Occupations, boy and girl. */
+export interface ChapterEmotion {
+  key: string;
+  label: string;
+  expression: string;
+  framing: string;
+  /** PDF feeling sentence template; {child} is substituted. */
+  feeling: string;
+  milestone: string;
+  quote: string;
+}
+
+const EMOTION_MASTER: ChapterEmotion[] = [
+  { key: 'wonder', label: 'Wonder', expression: 'thoughtful dreaming expression with quiet wonder, eyes wide looking at the dream ahead, not a big smile', framing: 'medium shot, person looking toward the dream in the distance', feeling: 'Inside, {child} felt a quiet wonder, as if a small light had switched on in the heart.', milestone: 'felt wonder at the big dream for the first time', quote: 'Wonder is where every great story begins.' },
+  { key: 'nervous', label: 'Nervous Hope', expression: 'nervous hopeful expression, lips pressed, hands held tight, brave eyes', framing: 'over-the-shoulder shot looking at what the person faces', feeling: '{child} felt nervous, but the hope inside was stronger than the fear.', milestone: 'took a brave step even while feeling nervous', quote: 'Courage is feeling nervous and stepping forward anyway.' },
+  { key: 'focused', label: 'Focused Study', expression: 'focused serious expression while studying and learning, brow slightly furrowed', framing: 'close side-profile shot at the study desk, book and tools in frame', feeling: 'With full focus, {child} turned every hard page into a small step forward.', milestone: 'learned that focus makes hard things possible', quote: 'Focus today, shine tomorrow.' },
+  { key: 'surprised', label: 'Surprised Discovery', expression: 'SURPRISED expression: eyes wide open, eyebrows raised, mouth slightly open in amazement at the discovery in front, real candid shock and delight, not posed', framing: 'CLOSE-UP face shot filling the panel, surprised face large and clear, discovery glowing softly in the background', feeling: 'Then came the surprise — {child} stared with wide eyes, heart thumping, hardly believing what was happening.', milestone: 'met the surprising moment that changed everything', quote: 'Surprises are life tapping you on the shoulder.' },
+  { key: 'determined', label: 'Determined Training', expression: 'determined concentrating expression, jaw set, mouth closed, while training and practising', framing: 'side-profile action shot, person moving left to right', feeling: '{child} felt determination burn brighter with every practice.', milestone: 'kept practising with full determination', quote: 'Determination turns practice into power.' },
+  { key: 'struggling', label: 'Struggling but Trying', expression: 'struggling frustrated expression, tired eyes, sweat and dust on the face, still refusing to give up', framing: 'low-angle action shot in the middle of the hard moment', feeling: 'It was frustrating and tiring, and some moments {child} wanted to stop — but never did.', milestone: 'pushed through the hardest, most frustrating days', quote: 'Struggle is the price of becoming strong.' },
+  { key: 'proud', label: 'Proud Achievement', expression: 'happy proud smile at a hard-earned achievement, chin up, eyes shining', framing: 'medium shot with the achievement large in the foreground', feeling: 'Pride filled {child} from head to toe — the hard work was finally showing.', milestone: 'earned the first proud achievement', quote: 'Small victories grow into big dreams.' },
+  { key: 'tired', label: 'Tired but Focused', expression: 'tired but focused expression in professional training, real fatigue, steady eyes', framing: 'wide establishing shot showing the whole training place', feeling: '{child} was tired to the bone, yet the focus never left those steady eyes.', milestone: 'learned the real work, even on tired days', quote: 'Tired hands and a steady heart can do anything.' },
+  { key: 'anxious', label: 'Anxious New Beginning', expression: 'anxious hopeful expression entering a new place, deep breath, searching eyes', framing: 'high-angle shot looking down as the person enters the new place', feeling: 'A new beginning made {child} anxious and excited at the very same time.', milestone: 'stepped bravely into a brand-new beginning', quote: 'Every new beginning starts with one brave breath.' },
+  { key: 'caring', label: 'Serious and Caring', expression: 'serious caring expression while working and helping people, gentle eyes on the person being helped', framing: 'medium two-shot, person helping someone in the scene', feeling: 'With a serious, caring heart, {child} put every lesson to work for others.', milestone: 'turned the dream into real help for people', quote: 'The best success is helping others succeed too.' },
+  { key: 'shocked', label: 'Surprised by Danger', expression: 'SURPRISED alarmed expression: eyes wide, mouth open, reacting in the exact second the problem appears, candid and real', framing: 'CLOSE-UP face shot, alarmed surprised face large, danger blurred behind', feeling: 'Suddenly — surprise and alarm together — {child} saw the problem and knew it was time to act.', milestone: 'faced the sudden problem without running away', quote: 'When trouble surprises you, let courage answer.' },
+  { key: 'rescue', label: 'Determined Action', expression: 'intense determined expression in full action, eyes locked on the goal, wind and light on the face', framing: 'dramatic low-angle hero action shot', feeling: 'Every muscle and every thought of {child} was locked on one goal: help, now.', milestone: 'acted with full courage when it mattered most', quote: 'Heroes are made in the moment they choose to help.' },
+  { key: 'relief', label: 'Relief and Happy Tears', expression: 'relieved expression with happy tears in the eyes, soft exhausted smile, everyone safe', framing: 'medium shot among the safe, grateful people', feeling: 'Relief washed over {child} like cool rain, and happy tears filled the eyes.', milestone: 'brought everyone safely through', quote: 'Relief is the reward of a brave heart.' },
+  { key: 'joy-of-victory', label: 'Joy of Victory', expression: 'JOY OF VICTORY expression: huge genuine joyful smile, eyes shining with happy tears, arms raised or fist pumped in triumph, pure celebration, candid not posed', framing: 'CLOSE-UP to medium shot, joyful victorious face large and clear, celebration around', feeling: 'Then came the joy of victory — {child} laughed and cheered, heart bursting, because the dream had truly come true.', milestone: 'tasted the joy of victory after the long journey', quote: 'Joy of victory belongs to those who never gave up.' },
+  { key: 'giving-back', label: 'Warm Giving Back', expression: 'warm confident smile, successful and giving back, kind grateful eyes', framing: 'wide warm shot, person small in a bright hopeful landscape, inspiring others', feeling: 'Now {child} felt warm gratitude, ready to light the same dream in others.', milestone: 'became the dream and shared it with others', quote: 'Dream big, work hard, be kind, and never give up.' },
 ];
+
+/** Emotion arc for a book of N chapters: sampled from the master
+ * journey, with the surprised close-up and joy-of-victory panels
+ * guaranteed in every book and no emotion repeated back-to-back. */
+export function emotionArcForBook(storyPages: number): ChapterEmotion[] {
+  const n = Math.max(1, storyPages);
+  if (n === 1) return [EMOTION_MASTER[EMOTION_MASTER.length - 1]];
+  const last = EMOTION_MASTER.length - 1;
+  const arc = Array.from({ length: n }, (_, i) =>
+    EMOTION_MASTER[Math.round((i / (n - 1)) * last)]);
+  const byKey = (key: string) => EMOTION_MASTER.find((e) => e.key === key)!;
+  // Final chapter is always warm giving-back; the chapter before
+  // it is always the joy of victory (rescue/achievement moment).
+  arc[n - 1] = byKey('giving-back');
+  arc[n - 2] = byKey('joy-of-victory');
+  // Surprised close-up at the discovery/first-success moment:
+  // keep it if sampling already placed it, else force it in.
+  if (!arc.some((e) => e.key === 'surprised')) {
+    let at = Math.min(n - 3, Math.max(1, Math.round((n - 1) * 0.35)));
+    if (arc[at - 1].key === 'surprised' || arc[at + 1]?.key === 'surprised') at += 1;
+    arc[at] = byKey('surprised');
+  }
+  // Never the same emotion twice in a row.
+  for (let i = 1; i < n; i++) {
+    if (arc[i].key === arc[i - 1].key) {
+      const alt = EMOTION_MASTER.find((e) =>
+        e.key !== arc[i - 1].key && e.key !== arc[i + 1]?.key &&
+        e.key !== 'joy-of-victory' && e.key !== 'giving-back');
+      if (alt) arc[i] = alt;
+    }
+  }
+  return arc;
+}
+
+export function emotionForChapter(index: number, storyPages: number): ChapterEmotion {
+  const arc = emotionArcForBook(storyPages);
+  return arc[Math.min(arc.length - 1, Math.max(0, index))];
+}
+
 export function expressionForChapter(index: number, storyPages: number): string {
-  if (storyPages <= 1) return STAGE_EXPRESSIONS[STAGE_EXPRESSIONS.length - 1];
-  const at = Math.round((index / (storyPages - 1)) * (STAGE_EXPRESSIONS.length - 1));
-  return STAGE_EXPRESSIONS[Math.min(STAGE_EXPRESSIONS.length - 1, at)];
+  return emotionForChapter(index, storyPages).expression;
+}
+
+export function framingForChapter(index: number, storyPages: number): string {
+  return emotionForChapter(index, storyPages).framing;
 }
 
 /** Exact prompt for the single storyboard image. Text IS rendered
  * in panels (reference format), so the API must not append its
  * no-text suffix for storyboard requests. */
-// Distinct camera framing per panel (user, 17 Dec 2026: images
-// looked the same in every panel / for every character).
-const PANEL_FRAMINGS = [
-  'dramatic low-angle hero shot',
-  'wide establishing shot showing the whole place',
-  'close-up on the person\'s face and hands doing the action',
-  'side-profile action shot, person moving left to right',
-  'over-the-shoulder shot looking at what the person sees',
-  'high-angle shot looking down on the scene',
-  'medium shot with the key prop large in the foreground',
-  'person small in a big landscape, lots of environment',
-];
-
 export function storyboardPrompt(args: {
   plan: StoryboardPlan;
   childName: string;
@@ -153,16 +208,37 @@ export function storyboardPrompt(args: {
   // mattum create pannitu contents PDF-la add pannu): no baked
   // banner/title/paragraph/footer in the grid; all contents are
   // native text added by the PDF builder from story data.
+  const chapterCount = panels.filter((p) => p.kind === 'chapter').length;
+  const arc = emotionArcForBook(chapterCount);
+  let chapterIdx = -1;
   const lines = panels.map((p, i) => {
     const pos = `Panel ${i + 1} (row ${Math.floor(i / plan.cols) + 1}, column ${(i % plan.cols) + 1})`;
     const kind = p.kind === 'cover' ? 'FRONT COVER PICTURE' : p.kind === 'back' ? 'BACK COVER PICTURE' : 'CHAPTER PICTURE';
-    return `${pos} ${kind}: full-bleed photorealistic picture filling the WHOLE panel edge to edge${p.age ? ` of the same person at age ${p.age}` : ''}${p.expression ? `, expression: ${p.expression}` : ''}: ${p.scene} Framing: ${PANEL_FRAMINGS[i % PANEL_FRAMINGS.length]}. Outfit: ${p.outfit}. Keep the whole head and face inside the panel with space above the head.`;
+    let emotion = '';
+    let expression = p.expression || '';
+    let framing = 'medium shot, person in the scene';
+    if (p.kind === 'chapter') {
+      chapterIdx += 1;
+      const e = arc[chapterIdx];
+      emotion = `EMOTION: ${e.label}. `;
+      expression = e.expression;
+      framing = e.framing;
+    } else if (p.kind === 'cover') {
+      emotion = 'EMOTION: Joy of Victory. ';
+      expression = 'strong emotional hero expression: joyful victorious confident smile, eyes shining, proud and kind';
+      framing = 'strong emotional hero shot, medium close-up, face large and clear, hero world behind';
+    } else {
+      emotion = 'EMOTION: Warm Giving Back. ';
+      framing = 'warm medium shot, grateful smile, waving to the people helped';
+    }
+    return `${pos} ${kind}: full-bleed photorealistic picture filling the WHOLE panel edge to edge${p.age ? ` of the same person at age ${p.age}` : ''}. ${emotion}Expression: ${expression}: ${p.scene} Framing: ${framing}. Outfit: ${p.outfit}. Keep the whole head and face inside the panel with space above the head.`;
   });
   return [
     `Create ONE storyboard image: an exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, panels in order left to right, top to bottom. No extra panels, no empty cells, absolutely no text anywhere in the image.`,
     `FACE + AGE PROGRESSION: the person in EVERY panel is the exact same ${gender} as reference image 1 (original photo), gradually maturing in age panel by panel exactly as each panel's age says — same face, same identity, facial features, eyes, nose, mouth, skin tone and hairline at every age, recognisable at any angle. Only the age matures; the person never changes. The adult in the cover/final panels must clearly look like that same child grown up. Reference image 2 is a face close-up of the same child. Never invent a different child, never repeat the same image.`,
     `STYLE: photorealistic photographs in every panel — real skin, real light, real places. Never cartoon, never illustration, never animated style.`,
-    `EXPRESSION RULE: do NOT make the person smile in every panel, even if the reference photo is smiling. Each panel's expression is given per panel and must match its scene (dreaming thoughtful, studying serious, training determined, working caring; smiles only where the panel says). Different pose, camera angle and background in every panel — not all front-facing portraits.`,
+    `EMOTION RULE: every panel has an explicit EMOTION (given per panel) and the face must show exactly that emotion, clearly readable. Never the same expression twice in a row, and do NOT make the person smile in every panel even if the reference photo is smiling — wonder, nervous, surprised, struggling, tired, caring and relief panels must NOT grin. The SURPRISED panel is a close-up face shot (eyes wide, mouth slightly open, candid amazement at the discovery) and the JOY OF VICTORY panel is a close-up/medium shot of pure triumph (huge genuine smile, shining eyes, celebration). At least those two panels are close-ups; other panels mix medium, wide and action framings as given.`,
+    `REALISM: candid real photographs, never posed studio portraits — natural skin texture and pores, real catchlights in the eyes, real tears, sweat or dust on the face where the scene fits, wind and natural light moving across the face and hair. Eyes look at the scene subject (the discovery, the person being helped, the goal), not always at the camera.`,
     `NO COUNTRY: never mention or show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign anywhere in the images. Generic school, home, college and workplace settings only.`,
     `IMAGE ONLY — NO TEXT AT ALL: every panel is one full-bleed photorealistic picture filling the whole panel. NO banner, NO title, NO paragraph, NO footer, NO caption, NO words, NO letters, NO numbers anywhere in any panel. All book contents (titles, story text, page numbers) are added later in the PDF, never in this image.`,
     `Outfit continuity: age-appropriate everyday/school/training clothes (changing naturally as the person grows) until the suit/uniform-ready panel in the later chapters, then the exact same suit/uniform in every later panel and on the cover. Correct hands with five fingers. Only the people each scene mentions.`,

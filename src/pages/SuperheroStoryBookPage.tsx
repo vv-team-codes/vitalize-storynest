@@ -49,7 +49,7 @@ import { SMALL_PHOTO_WARNING, faceCropDataUrl, isSmallPhotoSize, photoSize } fro
 import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
 import { buildSuperheroPdf } from '../engines/superheroPdf';
 import {
-  chapterAges, expressionForChapter, pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
+  chapterAges, emotionForChapter, expressionForChapter, pdfButtonEnabled, storyboardButtonLabel, storyboardPlan, storyboardPrompt,
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
 import { buildStoryboardPdf, storyboardPictureCropUrls, storyboardPictureCropUrlsByKinds, type StoryboardPdfMeta } from '../engines/storyboardPdf';
@@ -438,6 +438,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         ...effectiveChapters.map((c, i) => ({
           kind: 'chapter' as const, age: ages[i],
           expression: expressionForChapter(i, storyPages),
+          emotion: emotionForChapter(i, storyPages).label,
           banner: `CHAPTER ${i + 1} - AGE ${ages[i]} - POWER ${c.power}% - ${c.suitStatus.toUpperCase()}`,
           title: c.heading,
           paragraph: heroShortParagraph(c, child, heroName, gender),

@@ -468,3 +468,96 @@ describe('FB reference-video PDF design (user 17 Dec 2026 19:33 IST)', () => {
     expect(pages[8].taglines!.join(' ')).toContain('The journey:');
   });
 });
+
+describe('emotion arc: surprised close-up + joy of victory (sir, 18 Dec 2026)', () => {
+  it('every book N=5..15: surprised close-up, joy of victory, variety, no repeats', async () => {
+    const { emotionArcForBook } = await import('../src/data/storyboardFlow');
+    for (let n = 5; n <= 15; n++) {
+      const arc = emotionArcForBook(n);
+      expect(arc).toHaveLength(n);
+      const surprised = arc.filter((e) => e.key === 'surprised' || e.key === 'shocked');
+      expect(surprised.length).toBeGreaterThanOrEqual(1);
+      expect(surprised[0].framing).toContain('CLOSE-UP');
+      expect(surprised[0].expression).toContain('SURPRISED');
+      const joy = arc[n - 2];
+      expect(joy.key).toBe('joy-of-victory');
+      expect(joy.expression).toContain('JOY OF VICTORY');
+      expect(joy.framing).toMatch(/CLOSE-UP|medium/);
+      expect(arc[n - 1].key).toBe('giving-back');
+      // 1-2+ close-up face panels per book.
+      const closeUps = arc.filter((e) => e.framing.includes('CLOSE-UP'));
+      expect(closeUps.length).toBeGreaterThanOrEqual(2);
+      // Camera variety: mostly distinct framings, never same twice in a row.
+      expect(new Set(arc.map((e) => e.framing)).size).toBeGreaterThanOrEqual(Math.min(n, 5));
+      for (let i = 1; i < n; i++) {
+        expect(arc[i].key).not.toBe(arc[i - 1].key);
+        expect(arc[i].expression).not.toBe(arc[i - 1].expression);
+        expect(arc[i].framing).not.toBe(arc[i - 1].framing);
+      }
+      // Not smiling every panel.
+      const smiles = arc.filter((e) => /smile/i.test(e.expression) && !/not a big smile/i.test(e.expression));
+      expect(smiles.length).toBeLessThan(n);
+    }
+  });
+
+  it('prompt carries EMOTION per panel, realism cues, no country, length safe', async () => {
+    const { chapterAges } = await import('../src/data/storyboardFlow');
+    for (const n of [5, 10, 15]) {
+      const plan = storyboardPlan(n);
+      const ages = chapterAges(n);
+      const panels: StoryboardPanel[] = [
+        { kind: 'cover', age: 30, banner: 'K', title: 'T', paragraph: 'sub', scene: 'hero pose', outfit: 'suit', footer: 'f' },
+        ...ages.map((age, i) => ({
+          kind: 'chapter' as const, age, banner: `CHAPTER ${i + 1}`, title: `T${i + 1}`,
+          paragraph: `Paragraph ${i + 1}.`, scene: `scene ${i + 1}`, outfit: 'clothes', footer: 'f',
+        })),
+        ...(plan.hasBackPanel ? [{ kind: 'back' as const, age: 30, banner: 'THE END', title: 'T', paragraph: 'p', scene: 'wave', outfit: 'suit', footer: 'f' }] : []),
+      ];
+      const prompt = storyboardPrompt({ plan, childName: 'Ram', gender: 'boy', panels, world: 'Doctor world' });
+      expect(prompt).toContain('EMOTION RULE');
+      expect(prompt).toContain('EMOTION: Surprised');
+      expect(prompt).toContain('EMOTION: Joy of Victory');
+      expect(prompt).toContain('CLOSE-UP face shot');
+      expect(prompt).toContain('REALISM: candid real photographs, never posed');
+      expect(prompt).toContain('natural skin texture');
+      expect(prompt).toContain('not always at the camera');
+      expect(prompt).toContain('NO COUNTRY');
+      expect(prompt).not.toMatch(/\bIndia\b|\bIndian\b|flag of/i);
+      expect(prompt.length).toBeLessThanOrEqual(12000);
+      const framings = [...prompt.matchAll(/Framing: ([^.]+)\./g)].map((m) => m[1]);
+      expect(framings).toHaveLength(plan.panels);
+      for (let i = 1; i < framings.length; i++) expect(framings[i]).not.toBe(framings[i - 1]);
+    }
+    // Both flows wire the emotion label into panels.
+    for (const f of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
+      expect(readFileSync(f, 'utf8')).toContain('emotion: emotionForChapter(i,');
+    }
+  });
+
+  it('PDF contents reflect chapter emotion (surprise, joy of victory)', async () => {
+    const { storyboardPdfPages } = await import('../src/engines/storyboardPdf');
+    const plan = storyboardPlan(5);
+    const panels: StoryboardPanel[] = [
+      { kind: 'cover', banner: 'K', title: 'T', paragraph: 'Sub.', scene: 's', outfit: 'o', footer: 'f', age: 30 },
+      ...[8, 12, 18, 24, 30].map((age, i) => ({
+        kind: 'chapter' as const, banner: `CHAPTER ${i + 1}`, title: `Title ${i + 1}`,
+        paragraph: `Paragraph ${i + 1} complete sentence.`, scene: 's', outfit: 'o', footer: 'f', age,
+      })),
+    ];
+    const pages = storyboardPdfPages(plan, 'Ram the Doctor', panels, {
+      coverTitleLines: ['RAM', 'THE DOCTOR'], backHeadingLines: ['READY?'],
+      backBlurb: 'Blurb.', backTaglines: [], childName: 'Ram',
+    });
+    const chapters = pages.filter((p) => p.kind === 'chapter');
+    const all = chapters.map((c) => `${c.paragraph} ${c.milestone} ${c.quote} ${c.stageLine}`).join(' ');
+    expect(all.toLowerCase()).toContain('surprise');
+    expect(all).toContain('joy of victory');
+    expect(chapters.some((c) => c.stageLine!.includes('Joy of Victory'))).toBe(true);
+    expect(chapters.some((c) => /Surprised/.test(c.stageLine!))).toBe(true);
+    for (const c of chapters) {
+      const sentences = c.paragraph.match(/[^.!?]+[.!?]+/g) || [];
+      expect(sentences.length).toBeGreaterThanOrEqual(6);
+      expect(sentences.length).toBeLessThanOrEqual(8);
+    }
+  });
+});

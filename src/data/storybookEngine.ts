@@ -18,7 +18,9 @@
 //   reused for Continue: an unfinished old book regenerates from
 //   the cover; a finished old book still opens/downloads.
 
-export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-17-storyboard-contents-11';
+import { emotionForChapter } from './storyboardFlow';
+
+export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-emotions-12';
 
 /** Hard cap on QC remakes per picture (each remake is one more
  * paid image, so the cap is small and stated to the user). */
@@ -542,6 +544,14 @@ export function chapterContents(args: {
   const stage = STAGE_CONTENTS[Math.min(STAGE_CONTENTS.length - 1,
     Math.round(frac * (STAGE_CONTENTS.length - 1)))];
   const sentences = splitSentences(args.baseParagraph);
+  // Emotion arc (sir, 18 Dec 2026): the paragraph carries this
+  // chapter's emotion (surprise, struggle, joy of victory...) so
+  // the PDF text matches the picture's face.
+  const emotion = emotionForChapter(args.index, args.total);
+  const feeling = emotion.feeling.split('{child}').join(child);
+  if (!sentences.some((x) => x.toLowerCase() === feeling.toLowerCase())) {
+    sentences.splice(Math.min(2, sentences.length), 0, feeling);
+  }
   const stageIdx = STAGE_CONTENTS.indexOf(stage);
   // Fill to 7 sentences from this stage, then neighbouring
   // stages (struggle -> action -> feeling -> lesson arc).
@@ -556,8 +566,8 @@ export function chapterContents(args: {
   }
   return {
     paragraph: sentences.slice(0, 8).join(' ').replace(/\.{2,}/g, '.'),
-    milestone: stage.milestone(child, age),
-    quote: stage.quote,
-    stageLine: `Chapter ${args.index + 1} of ${args.total} - Age ${age} - ${stage.label}`,
+    milestone: `At age ${age}, ${child} ${emotion.milestone}.`,
+    quote: emotion.quote,
+    stageLine: `Chapter ${args.index + 1} of ${args.total} - Age ${age} - ${emotion.label}`,
   };
 }
