@@ -30,6 +30,10 @@
     },
     "api/transcribe.js": {
       "memory": 1024
+    },
+    "api/generate-hero-story.js": {
+      "memory": 1024,
+      "maxDuration": 300
     }
   }
 }
