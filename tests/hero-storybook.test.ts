@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { HERO_BOOK_MISSIONS, planHeroBook } from '../src/data/heroStorybook';
+import { HERO_PROMPT_CAP, heroImageJobs } from '../src/engines/heroStorybookPipeline';
+import { buildHeroStorybookPdf, jpegFromBytes } from '../src/engines/heroStorybookPdf';
+
+// Smallest valid baseline JPEG header with an SOF0 (8x6) segment.
+const tinyJpeg = (w: number, h: number) => new Uint8Array([
+  0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, (h >> 8) & 255, h & 255, (w >> 8) & 255, w & 255, 0x03,
+  1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 0xff, 0xd9,
+]);
+
+describe('cinematic hero storybook', () => {
+  it('plans 12 story pages for every mission, suit only after the transformation', () => {
+    for (const m of HERO_BOOK_MISSIONS) {
+      const plan = planHeroBook({ childName: 'Aarav', missionId: m.id });
+      expect(plan.pages).toHaveLength(12);
+      expect(plan.pages.slice(0, 2).every((p) => p.outfit === 'everyday')).toBe(true);
+      expect(plan.pages[2].outfit).toBe('transforming');
+      expect(plan.pages.slice(3, 11).every((p) => p.outfit === 'suit')).toBe(true);
+      expect(plan.pages[11].outfit).toBe('everyday');
+      for (const p of plan.pages) {
+        expect(p.acting.length).toBeGreaterThan(40);
+        expect(p.narration).not.toContain('{name}');
+      }
+    }
+  });
+
+  it('uses an original suit by default and flags a licensed suit', () => {
+    expect(planHeroBook({ childName: 'Mia' }).suitIsOriginal).toBe(true);
+    const iron = planHeroBook({ childName: 'Mia', gender: 'girl', suitHeroId: 'iron' });
+    expect(iron.suitIsOriginal).toBe(false);
+    expect(iron.suit).toContain('red-gold');
+  });
+
+  it('keeps every prompt under the service cap with identity, acting and anchors', () => {
+    const plan = planHeroBook({ childName: 'Aarav', missionId: 'volcano' });
+    const jobs = heroImageJobs(plan, 'hair: short wavy black');
+    expect(jobs.map((j) => j.slot)).toEqual(['cover', ...plan.pages.map((p) => `page-${p.number}`), 'back']);
+    for (const j of jobs) {
+      expect(j.prompt.length).toBeLessThanOrEqual(HERO_PROMPT_CAP);
+      expect(j.prompt).toContain('IDENTITY LOCK');
+      expect(j.prompt).toContain('PERFORMANCE');
+      expect(j.prompt).toMatch(/NOT a cartoon/);
+    }
+    expect(jobs.find((j) => j.slot === 'page-6')!.anchors).toEqual(['cover']);
+    expect(jobs.find((j) => j.slot === 'page-12')!.anchors).toEqual(['everyday']);
+  });
+
+  it('reads JPEG size and builds a 15-page PDF (cover, meet the hero, 12 story, back)', async () => {
+    const img = jpegFromBytes(tinyJpeg(1536, 1024));
+    expect([img.width, img.height]).toEqual([1536, 1024]);
+    const plan = planHeroBook({ childName: 'Aarav' });
+    const pdf = buildHeroStorybookPdf(plan, { photo: img, cover: img, back: img, pages: plan.pages.map(() => img) });
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await pdf.arrayBuffer()));
+    expect(text.startsWith('%PDF-1.4')).toBe(true);
+    expect(text).toContain('/Count 15');
+    expect(text).toContain('MediaBox [0 0 720 648]');
+  });
+});
