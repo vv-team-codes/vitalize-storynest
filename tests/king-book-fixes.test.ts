@@ -146,8 +146,8 @@ describe('King book fixes', () => {
           'The Trouble Returns',
           'Everyone Safe',
         ]);
-        // Rescue chapter shows the rescue action, not only aftermath.
-        expect(chapters[3].scene).toMatch(/rescue/);
+        // Helping chapter shows the helping action, not only aftermath.
+        expect(chapters[3].scene).toMatch(/helping neighbours cross/);
         expect(chapters[3].paragraphs('King', heroDisplayName(hero, 'boy'), 'boy').join(' ')).toMatch(/carrying people/);
         expect(chapters.map((c) => (c.outfit === 'normal' ? 'N' : 'S')).join('')).toBe('NNSSS');
       }

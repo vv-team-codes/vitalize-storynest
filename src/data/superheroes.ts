@@ -579,8 +579,8 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       ],
     },
     {
-      heading: 'The Problem', age: 9, power: 10, suitStatus: 'No suit yet', outfit: 'normal', location: 'at the edge of the flooded road', placement: 'right',
-      scene: 'standing at the edge of a flooded road in everyday clothes, people stuck on the other side calling for help, heavy rain clouds, worried expression',
+      heading: 'The Problem', age: 9, power: 10, suitStatus: 'No suit yet', outfit: 'normal', location: 'at home by the window', placement: 'right',
+      scene: 'safe at home by a bright window in everyday clothes, looking at gentle rain and shallow puddles outside, neighbours waiting safely under a shelter across the puddles, thoughtful caring expression, thinking how to help, everyone safe and comfortable',
       paragraphs: (name) => [
         'Then the big rain came. By morning, our whole road was under brown, rushing water, and the little bridge was covered completely. People were stuck on the other side, holding their bags and children, calling out for help. Even I could not cross.',
         'I stood at the edge of the water with my shoes getting wet, and my heart felt heavy. An old grandfather was shivering. A small girl was crying. Everyone was looking around, hoping somebody strong would come, but nobody came.',
@@ -625,7 +625,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
     },
     {
       heading: 'My First Test', age: 12, power: 95, suitStatus: 'Suit on', outfit: 'suit', location: 'in the neighbourhood', placement: 'centre',
-      scene: 'wearing the complete hero suit, helping neighbours with a small rescue, lifting a fallen branch off the path, brave kind expression',
+      scene: 'wearing the complete hero suit, helping neighbours by lifting a fallen branch off the path, brave kind expression, everyone safe',
       paragraphs: (name) => [
         'My first test in the suit was small, and that was perfect. A fallen branch blocked our lane, and neighbours were stuck on both sides. I took a breath, remembered all my practice, and lifted the branch gently out of the way.',
         'People clapped, and I felt shy and proud at the same time. The suit felt right, not because it looked grand, but because every part of it had been earned by learning, failing, and trying again.',
@@ -633,8 +633,8 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       ],
     },
     {
-      heading: 'The Trouble Returns', age: 13, power: 100, suitStatus: 'Suit on', outfit: 'suit', location: 'at the flooded road', placement: 'left',
-      scene: 'wearing the complete hero suit, arriving at a flooded road where people are stuck, ready to rescue, brave and kind expression',
+      heading: 'The Trouble Returns', age: 13, power: 100, suitStatus: 'Suit on', outfit: 'suit', location: 'at the rainy road with puddles', placement: 'left',
+      scene: 'wearing the complete hero suit, helping neighbours cross shallow puddles on a wooden walkway, brave kind expression, everyone safe',
       paragraphs: (_name, _heroName, gender) => {
         const p = pron(gender);
         return [
@@ -645,8 +645,8 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
       },
     },
     {
-      heading: 'Everyone Safe', age: 14, power: 100, suitStatus: 'Rescue done', outfit: 'suit', location: 'at the flooded road at sunset', placement: 'centre',
-      scene: 'wearing the complete hero suit at sunset with happy rescued people waving behind, town safe, warm golden light',
+      heading: 'Everyone Safe', age: 14, power: 100, suitStatus: 'Rescue done', outfit: 'suit', location: 'at the rainy road at sunset', placement: 'centre',
+      scene: 'wearing the complete hero suit at sunset with happy neighbours waving behind, town safe and comfortable, warm golden light',
       paragraphs: (name, heroName) => [
         'By evening, the water had gone down and everyone was safe. People were hugging, laughing and drying their clothes in the last sunshine. The small girl who once cried at the bridge now waved at me with the biggest smile in the world.',
         'They called me a hero, and I felt shy and proud at the same time. But I knew the truth of my story. My power did not begin with a suit. It began with a problem, a question, and a promise made by an ordinary child.',
@@ -909,7 +909,7 @@ export function extractCharacterTraits(notesText?: string): string {
 }
 
 const heroBeat = (hero: Superhero, gender: HeroGender) => ({
-  rescueScene: `brave rescue action in the rain, using ${heroProp(hero, gender)} to carry neighbours safely across the floodwater`,
+  rescueScene: `brave helping action in gentle rain, using ${heroProp(hero, gender)} to help neighbours cross shallow puddles on a wooden walkway, everyone safe`,
   coverScene: `dynamic cover action above sunlit town rooftops, ready to help, bright morning sky behind`,
 });
 
