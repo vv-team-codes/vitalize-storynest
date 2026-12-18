@@ -43,7 +43,10 @@ function clientIp(req) {
   if (typeof fwd === 'string' && fwd) return fwd.split(',')[0].trim();
   return (req.socket && req.socket.remoteAddress) || 'unknown';
 }
-const str = (v, max) => (typeof v === 'string' ? v.replace(/[^\x20-\x7E]/g, '').trim().slice(0, max) : '');
+const str = (v, max) => (typeof v === 'string'
+  ? v.replace(/[\u2014\u2013]/g, ' - ').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\u2026/g, '...')
+    .replace(/[^\x20-\x7E]/g, '').replace(/ {2,}/g, ' ').trim().slice(0, max)
+  : '');
 
 const SYSTEM = [
   'You are an award-winning children\'s author and film storyboard artist. You write cinematic, realistic superhero picture books for readers aged 5 to 15.',
@@ -91,7 +94,7 @@ function validate(data, pages) {
     const narration = str(pg.narration, 1200);
     if (!wide || !close || narration.split(/\s+/).length < 50) return null;
     if (wide.outfit !== 'everyday' || close.outfit !== 'everyday') suitSeen = true;
-    out.push({ heading: str(pg.heading, 60) || 'Chapter', narration, dialogue: str(pg.dialogue, 200), wide, close });
+    out.push({ heading: str(pg.heading, 60).replace(/^(chapter\s*)?\d+[.:)\s-]*/i, '') || 'Chapter', narration, dialogue: str(pg.dialogue, 200), wide, close });
   }
   if (out.length < Math.min(8, pages)) return null;
   const cover = cleanPicture(data.cover, 'suit');
