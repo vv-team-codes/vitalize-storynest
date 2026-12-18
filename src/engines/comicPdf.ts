@@ -90,11 +90,6 @@ function imageFaceSafe(p: PageBuilder, names: string[], idx: number, img: JpegIm
   p.ops.push('Q');
 }
 
-function panelBorder(p: PageBuilder) {
-  p.ops.push(`${BLACK} RG 5 w 2.5 2.5 ${f(W - 5)} ${f(H - 5)} re S`);
-  p.ops.push(`${WHITE} RG 1.2 w 6 6 ${f(W - 12)} ${f(H - 12)} re S`);
-}
-
 /** Angled white PAGE tag, bottom-right (reference). */
 function pageTag(p: PageBuilder, pageNumber: number) {
   const label = `PAGE ${pageNumber}`;
@@ -123,7 +118,7 @@ function banner(p: PageBuilder, text: string, x = 14, topY = H - 14, size = 17) 
 
 /** Saturated-yellow narration box, black border, bold text. */
 function narrationBox(p: PageBuilder, text: string, x: number, topY: number, boxW = 208) {
-  const lines = wrapText(text, 11, boxW - 22);
+  const lines = wrapText(text, 10.5, boxW - 36);
   const h = lines.length * 14.5 + 16;
   const ncol = STYLE.palette.narration;
   if (STYLE.narrationStyle === 1) {
@@ -134,7 +129,7 @@ function narrationBox(p: PageBuilder, text: string, x: number, topY: number, box
     if (STYLE.narrationStyle === 2) p.rect(x, topY - h, 7, h, STYLE.palette.accent);
   }
   let y = topY - 19;
-  for (const line of lines) { comicText(p, line, x + 11, y, 11, INK, 0.05); y -= 14.5; }
+  for (const line of lines) { comicText(p, line, x + 11, y, 10.5, INK, 0.05); y -= 14.5; }
   return topY - h;
 }
 
@@ -207,24 +202,10 @@ function speechBubble(p: PageBuilder, text: string, cx?: number, cy?: number, ki
   }
 }
 
-/** Inset sub-panel, diagonal-cut top-left, white+black border. */
-function insetPanel(p: PageBuilder, names: string[], idx: number, img: JpegImage, side: 'right' | 'left' = 'right', diagonal = true) {
-  const w = 190; const h = 128; const x = side === 'left' ? 16 : W - w - 16; const y = 44; const cut = diagonal ? 34 : 0;
-  const pts: [number, number][] = [[x + cut, y + h], [x + w, y + h], [x + w, y], [x, y], [x, y + h - cut]];
-  p.ops.push('q ' + pts.map(([px, py], i) => `${f(px)} ${f(py)} ${i ? 'l' : 'm'}`).join(' ') + ' h W n');
-  imageFaceSafe(p, names, idx, img, x, y, w, h, 0.3, 1.7);
-  p.ops.push('Q');
-  poly(p, pts, WHITE, 0); // border only via stroke below (fill overwritten by image order fix)
-  p.ops.pop();
-  p.ops.push(`${WHITE} RG 5 w ` + pts.map(([px, py], i) => `${f(px)} ${f(py)} ${i ? 'l' : 'm'}`).join(' ') + ' h S');
-  p.ops.push(`${BLACK} RG 2 w ` + pts.map(([px, py], i) => `${f(px)} ${f(py)} ${i ? 'l' : 'm'}`).join(' ') + ' h S');
-}
-
 /** Stylized SFX burst (master prompt): bold layered lettering,
  * yellow/white/red headline colours, black outline shadow. */
-function sfxBurst(p: PageBuilder, word: string) {
-  if (!word) return;
-  const x = W - 210; const y = 118; const size = 30;
+function sfxBurst(p: PageBuilder, word: string, x = W - 210, y = 118) {
+  if (!word) return; const size = 30;
   comicText(p, word, x + 3, y - 3, size, BLACK, 0.22);
   comicText(p, word, x + 1.5, y - 1.5, size, '0.9 0.15 0.1', 0.22);
   comicText(p, word, x, y, size, '1 0.86 0.04', 0.22);
@@ -232,14 +213,14 @@ function sfxBurst(p: PageBuilder, word: string) {
 }
 
 /** Metallic layered cover title (reference SKY GUARDIAN). */
-function metallicTitle(p: PageBuilder, lines: string[]) {
-  let y = H - 78;
+function metallicTitle(p: PageBuilder, lines: string[], x = 17, topY = H - 78, maxW = 280) {
+  let y = topY;
   for (const line of lines.slice(0, 3)) {
-    const size = line.length > 10 ? 44 : 56;
-    comicText(p, line, 22, y - 4, size, '0.02 0.05 0.25', 0.2);
-    comicText(p, line, 19, y - 1.5, size, '0.05 0.35 0.85', 0.2);
-    comicText(p, line, 17, y, size, '0.45 0.8 1', 0.2);
-    comicText(p, line, 17, y + 1.6, size, WHITE, 0.2);
+    const size = Math.min(line.length > 10 ? 40 : 50, maxW / Math.max(1, textWidth(line, 50, true)) * 50);
+    comicText(p, line, x + 5, y - 4, size, '0.02 0.05 0.25', 0.2);
+    comicText(p, line, x + 2, y - 1.5, size, '0.05 0.35 0.85', 0.2);
+    comicText(p, line, x, y, size, '0.45 0.8 1', 0.2);
+    comicText(p, line, x, y + 1.6, size, WHITE, 0.2);
     y -= size + 8;
   }
   return y;
@@ -258,57 +239,85 @@ export interface ComicPageInput {
   language?: 'English';
 }
 
-/** One landscape comic page, reference text/bubble design. */
+/** Photo contained in a bordered comic panel — never full page
+ * (user 18 Dec 2026 19:31 IST). */
+function photoPanel(p: PageBuilder, names: string[], idx: number, img: JpegImage,
+  x: number, y: number, w: number, h: number, zoom = 1) {
+  p.ops.push(`${WHITE} rg ${BLACK} RG 4 w ${f(x)} ${f(y)} ${f(w)} ${f(h)} re B`);
+  imageFaceSafe(p, names, idx, img, x + 3, y + 3, w - 6, h - 6, 0.14, zoom);
+  p.ops.push(`${BLACK} RG 4 w ${f(x)} ${f(y)} ${f(w)} ${f(h)} re S`);
+  p.ops.push(`${WHITE} RG 1.2 w ${f(x + 5)} ${f(y + 5)} ${f(w - 10)} ${f(h - 10)} re S`);
+}
+function pageBg(p: PageBuilder) {
+  p.rect(0, 0, W, H, '0.98 0.96 0.90');
+  p.ops.push(`${BLACK} RG 5 w 2.5 2.5 ${f(W - 5)} ${f(H - 5)} re S`);
+}
+
+/** One landscape comic page: panels with gutters/borders like
+ * the reference sheets. No top header/kicker text on any page,
+ * title never over the photo, photo never fills the page
+ * (user 18 Dec 2026 19:31 IST). */
 export function comicPage(
   imageNames: string[], imgIndex: number, img: JpegImage,
   input: ComicPageInput, pageNumber: number,
 ): string {
   STYLE = comicStyle(input.seed || `${input.kind}-${input.title}-${pageNumber}`);
   const p = new PageBuilder(imageNames);
-  imageFaceSafe(p, imageNames, imgIndex, img);
+  pageBg(p);
+  const M = 18; // gutter margin
   if (input.kind === 'cover') {
-    banner(p, (input.kicker || 'A SUPERHERO STORY').toUpperCase(), 14, H - 14, 13);
-    const below = metallicTitle(p, wrapText(input.title.toUpperCase(), 52, W * 0.5));
-    const begins = 'THE STORY BEGINS';
-    comicText(p, begins, 21, below + 15, 15, BLACK);
-    comicText(p, begins, 20, below + 16, 15, WHITE);
-    narrationBox(p, comicNarration(input.paragraph, 26), 16, 128, 232);
+    // Left title panel (solid), right photo panel contained.
+    const tw = 292;
+    p.ops.push(`0.05 0.09 0.28 rg ${BLACK} RG 4 w ${M} ${M} ${tw} ${f(H - 2 * M)} re B`);
+    p.rect(M, H - M - 14, tw, 14, STYLE.palette.banner);
+    const below = metallicTitle(p, wrapText(input.title.toUpperCase(), 46, tw - 36), M + 18, H - 110, tw - 36);
+    comicText(p, 'THE STORY BEGINS', M + 20, below + 12, 15, '1 0.86 0.04');
+    narrationBox(p, comicNarration(input.paragraph, 26), M + 16, 170, tw - 32);
+    speechBubble(p, comicDialogue(input.emotion), M + tw / 2, 300);
+    photoPanel(p, imageNames, imgIndex, img, M + tw + 12, M, W - 2 * M - tw - 12, H - 2 * M);
   } else if (input.kind === 'back') {
-    narrationBox(p, comicNarration(input.paragraph, 30), 16, H - 18, 224);
-    speechBubble(p, input.dialogue || comicDialogue(undefined, 'back'));
-    // Angled THE END yellow tag above PAGE tag (reference).
-    const w = 150; const h = 44; const s = 14; const x = W - w - 14; const y = 38;
+    const tw = 292;
+    p.ops.push(`${STYLE.palette.narration} rg ${BLACK} RG 4 w ${M} ${M} ${tw} ${f(H - 2 * M)} re B`);
+    narrationBox(p, comicNarration(input.paragraph, 30), M + 16, H - M - 16, tw - 32);
+    speechBubble(p, input.dialogue || comicDialogue(undefined, 'back'), M + tw / 2, 250);
+    const w = 170; const h = 52; const s = 14; const x = M + (tw - w) / 2; const y = 64;
     poly(p, [[x + s, y], [x + w, y], [x + w - s, y + h], [x, y + h]], STYLE.palette.banner, 2.6);
-    comicText(p, 'THE END', x + 24, y + 24, 21, INK);
-    comicText(p, '(For Now...)', x + 38, y + 8, 11, INK);
+    comicText(p, 'THE END', x + 34, y + 30, 23, INK);
+    comicText(p, '(For Now...)', x + 48, y + 10, 11, INK);
+    photoPanel(p, imageNames, imgIndex, img, M + tw + 12, M, W - 2 * M - tw - 12, H - 2 * M);
   } else if (input.kind === 'text') {
-    // Dedication / About: distinct layout, not a duplicate full
-    // page — solid comic panel left, picture visible right.
-    const panelW = 318;
-    p.ops.push(`${STYLE.palette.narration} rg ${BLACK} RG 3 w 14 14 ${panelW} ${f(H - 28)} re B`);
-    banner(p, input.title.toUpperCase(), 28, H - 30, 16);
+    const panelW = 330;
+    p.ops.push(`${STYLE.palette.narration} rg ${BLACK} RG 4 w ${M} ${M} ${panelW} ${f(H - 2 * M)} re B`);
+    banner(p, input.title.toUpperCase(), M + 16, H - M - 16, 16);
     const lines = wrapText(input.paragraph, 12.5, panelW - 44);
-    let y = H - 104;
-    for (const line of lines) { comicText(p, line, 36, y, 12.5, INK, 0.05); y -= 18; }
-    p.rect(36, y - 26, panelW - 44, 5, STYLE.palette.accent);
+    let y = H - 118;
+    for (const line of lines) { comicText(p, line, M + 24, y, 12.5, INK, 0.05); y -= 18; }
+    p.rect(M + 24, y - 18, panelW - 48, 5, STYLE.palette.accent);
     const quote = wrapText('"Dream big, work hard, be kind, and never give up."', 13, panelW - 60);
-    let qy = y - 56;
-    for (const line of quote) { comicText(p, line, 36, qy, 13, INK, 0.08); qy -= 19; }
-    speechBubble(p, comicDialogue(input.emotion), 14 + panelW / 2, 118);
+    let qy = y - 48;
+    for (const line of quote) { comicText(p, line, M + 24, qy, 13, INK, 0.08); qy -= 19; }
+    speechBubble(p, comicDialogue(input.emotion), M + panelW / 2, 170);
+    photoPanel(p, imageNames, imgIndex, img, M + panelW + 12, M, W - 2 * M - panelW - 12, H - 2 * M);
   } else {
+    // Chapter: banner strip on page background (not over photo),
+    // main photo panel left, right column narration + bubble +
+    // inset panel. Nothing covers the face.
     const head = input.chapterNumber
       ? comicBanner(input.chapterNumber, input.title)
       : input.title.toUpperCase();
-    const below = banner(p, head);
+    banner(p, head, M, H - M, 17);
+    const top = H - M - 46;
+    const mainW = 500; const mainH = top - M;
+    photoPanel(p, imageNames, imgIndex, img, M, M, mainW, mainH);
+    const rx = M + mainW + 12; const rw = W - rx - M;
     const layout = comicLayout(input.seed || `${input.title}-${pageNumber}`);
-    narrationBox(p, comicNarration(input.paragraph, 26), layout.narrationRight ? W - 224 : 16, below - 8, 208);
-    speechBubble(p, input.dialogue || professionDialogue(input.role, input.emotion, input.seed || input.title), undefined, undefined, comicBubbleKind(input.emotion));
-    sfxBurst(p, comicSfx(input.emotion));
-    if (layout.inset !== 'none') {
-      insetPanel(p, imageNames, imgIndex, img, layout.inset, layout.diagonal);
-    }
+    const narrBottom = narrationBox(p, comicNarration(input.paragraph, 26), rx, top, rw);
+    speechBubble(p, input.dialogue || professionDialogue(input.role, input.emotion, input.seed || input.title),
+      rx + rw / 2, narrBottom - 78, comicBubbleKind(input.emotion));
+    sfxBurst(p, comicSfx(input.emotion), rx + 18, narrBottom - 175);
+    void layout;
+    photoPanel(p, imageNames, imgIndex, img, rx, M, rw, Math.max(120, narrBottom - 195 - M), 1.6);
   }
-  panelBorder(p);
   pageTag(p, pageNumber);
   return p.build();
 }

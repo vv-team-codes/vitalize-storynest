@@ -21,7 +21,7 @@ import {
   heroAction,
   heroBookTitle,
   heroChapters,
-  heroCostume,
+  heroSuitRule,
   heroProp,
   heroDisplayName,
   heroPowerOrigins,
@@ -356,13 +356,13 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             expression: expressionForChapter(i, savedPages), emotion: emotionForChapter(i, savedPages).label,
             banner: `CHAPTER ${i + 1} - POWER ${c.power}% - ${c.suitStatus.toUpperCase()}`, title: c.heading,
             paragraph: heroShortParagraph(c, child, name, sv.gender), scene: c.scene,
-            outfit: c.outfit === 'suit' ? `hero suit: ${heroCostume(savedHero, sv.gender)}` : 'normal everyday clothes only — NO hero suit, NO cape, NO armour, NO emblem yet; the suit comes only after the power/hammer reaches the hand',
+            outfit: c.outfit === 'suit' ? `hero suit: ${heroSuitRule(savedHero, sv.gender)}` : 'normal everyday clothes only — NO hero suit, NO cape, NO armour, NO emblem yet; the suit comes only after the power/hammer reaches the hand',
             footer: `${title} - Story page ${i + 1} of ${savedPages}` })),
           ...(plan.hasBackPanel ? [{ kind: 'back' as const, banner: 'THE END',
             title: `${heroBackHeading(savedHero, sv.gender)} ${child}?`,
             paragraph: `When trouble came, ${child} learned, practised and helped everyone. A real hero has a kind heart.`,
             scene: `the same child in the hero suit waving kindly to the rescued people`,
-            outfit: `hero suit: ${heroCostume(savedHero, sv.gender)}`, footer: 'ekiddy.com' }] : []),
+            outfit: `hero suit: ${heroSuitRule(savedHero, sv.gender)}`, footer: 'ekiddy.com' }] : []),
         ];
         setStoryboardPanelsState(assignPanelEmotions(raw, saved.id));
       }
@@ -436,6 +436,13 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     storyPages: typedStoryPages,
   });
 
+  const hybridHeroOverride = () => hero && storyType === 'superhero' ? {
+    subject: heroName,
+    world: `${heroName} world - places and props from this hero only`,
+    prop: heroProp(hero, gender),
+    outfitAfter: heroSuitRule(hero, gender),
+  } : undefined;
+
   const currentBrief = () => buildStoryBrief({
     storyType: storyType || 'custom', templateId: templateId || null,
     customInstructions, language: 'English',
@@ -447,7 +454,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     const errors = [...(!photo ? ['Add a reference photo first.'] : []), ...briefErrors(brief)];
     setFormErrors(errors);
     if (errors.length) { pushToast({ type: 'info', title: 'A few things are still needed', description: errors[0] }); return; }
-    const chaptersPreview = planHybridChapters(brief, seed);
+    const chaptersPreview = planHybridChapters(brief, seed, hybridHeroOverride());
     const problems = validateHybridChapters(chaptersPreview, brief);
     if (problems.length) { setFormErrors(problems); return; }
     setPreviewChapters(chaptersPreview);
@@ -495,7 +502,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       const plan = storyboardPlan(storyPages);
       const child = childName.trim();
       const rawPanels: StoryboardPanel[] = [
-        { kind: 'cover', banner: 'A STORYBOOK ADVENTURE',
+        { kind: 'cover', banner: '',
           expression: 'warm confident smile, brave young hero',
           title: title.toUpperCase(),
           paragraph: `The story of ${child}, a dream, and a brave kind heart.`,
@@ -520,7 +527,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           footer: 'ekiddy.com' }] : []),
       ];
       const panels = assignPanelEmotions(rawPanels, `${brief.storyType}-${templateId}-${child}-${Date.now()}`);
-      worldRef.current = `${template?.subject || brief.storyType} story world: ${template?.world || 'places from the approved custom story'}; custom instructions: ${brief.customInstructions || 'none'}`;
+      worldRef.current = hero && brief.storyType === 'superhero'
+        ? `${heroName} story world; ${heroSuitRule(hero, gender)}; custom instructions: ${brief.customInstructions || 'none'}`
+        : `${template?.subject || brief.storyType} story world: ${template?.world || 'places from the approved custom story'}; custom instructions: ${brief.customInstructions || 'none'}`;
       const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: worldRef.current });
       const faceCrop = await faceCropDataUrl(photo);
       const result = await generateStoryboardWithRetry({
@@ -607,7 +616,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       characterType: heroName,
       theme: 'A kind child earns the suit and rescues everyone.',
       origin: origin.label,
-      costumeProgression: `Normal dress until the suit is ready, then the exact same suit: ${heroCostume(hero, gender)}.`,
+      costumeProgression: `Normal dress until the suit is ready, then the exact same suit: ${heroSuitRule(hero, gender)}.`,
       mainConflict: 'The flooded road traps people and the child cannot help yet.',
       resolution: 'Everyone is rescued and safe; the child keeps helping.',
       importantObjects: [heroProp(hero, gender)],
@@ -616,7 +625,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         paragraph: heroShortParagraph(c, childName.trim() || 'the child', heroName, gender),
         scene: c.scene,
         location: c.location,
-        outfitState: c.outfit === 'suit' ? `hero suit: ${heroCostume(hero, gender)}` : 'normal everyday clothes from the photo',
+        outfitState: c.outfit === 'suit' ? `hero suit: ${heroSuitRule(hero, gender)}` : 'normal everyday clothes from the photo',
         outfitPhase: c.outfit === 'suit' ? 'earned' as const : 'normal' as const,
         props: c.outfit === 'suit' ? heroProp(hero, gender) : 'none',
       })),
@@ -662,7 +671,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           title: c.heading,
           paragraph: heroShortParagraph(c, child, heroName, gender),
           scene: c.scene,
-          outfit: c.outfit === 'suit' ? `hero suit: ${heroCostume(hero, gender)}` : 'normal everyday clothes only — NO hero suit, NO cape, NO armour, NO emblem yet; the suit comes only after the power/hammer reaches the hand',
+          outfit: c.outfit === 'suit' ? `hero suit: ${heroSuitRule(hero, gender)}` : 'normal everyday clothes only — NO hero suit, NO cape, NO armour, NO emblem yet; the suit comes only after the power/hammer reaches the hand',
           footer: `${title} - Story page ${i + 1} of ${storyPages} - Book page ${i + 2} of ${storyPages + 2}`,
         })),
         ...(plan.hasBackPanel ? [{
@@ -671,13 +680,13 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           title: `${heroBackHeading(hero, gender)} ${child}?`,
           paragraph: `When trouble came, ${child} learned, practised and helped everyone. A real hero has a kind heart.`,
           scene: `the same child in the hero suit waving kindly to the rescued people at sunset`,
-          outfit: `hero suit: ${heroCostume(hero, gender)}`,
+          outfit: `hero suit: ${heroSuitRule(hero, gender)}`,
           footer: 'ekiddy.com',
         }] : []),
       ];
       const panels = assignPanelEmotions(rawPanels, `${heroId}-${child}-${Date.now()}-${Math.random()}`);
-      worldRef.current = `${heroName} — signature power: ${heroAction(hero, gender)}, signature prop: ${heroProp(hero, gender)}, suit: ${heroCostume(hero, gender)}; places and props from ${heroName}'s own world, not a generic village`;
-      const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: `${heroName} — signature power: ${heroAction(hero, gender)}, signature prop: ${heroProp(hero, gender)}, suit: ${heroCostume(hero, gender)}; places and props from ${heroName}'s own world, not a generic village` });
+      worldRef.current = `${heroName} — signature power: ${heroAction(hero, gender)}, signature prop: ${heroProp(hero, gender)}, suit: ${heroSuitRule(hero, gender)}; places and props from ${heroName}'s own world, not a generic village`;
+      const prompt = storyboardPrompt({ plan, childName: child, gender, panels, world: `${heroName} — signature power: ${heroAction(hero, gender)}, signature prop: ${heroProp(hero, gender)}, suit: ${heroSuitRule(hero, gender)}; places and props from ${heroName}'s own world, not a generic village` });
       const faceCrop = await faceCropDataUrl(photo);
       const result = await generateStoryboardWithRetry({
         prompt,

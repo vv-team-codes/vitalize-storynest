@@ -42,11 +42,11 @@ export const STORY_TEMPLATES: StoryTemplate[] = [
   t('teacher_journey', 'career', 'Teacher', 'Teacher', 'a cheerful classroom, library and school garden', 'a favourite story book', 'smart teacher clothes holding a book', 'students, by lighting up their future', 'teacher'),
   t('custom_career', 'career', 'Custom Career', 'Dream Professional', 'the workplace of the chosen career', 'the tools of the chosen career', 'the proud uniform of the chosen career', 'everyone who needs help'),
   // B. Superhero Adventure (same child age, suit after trigger)
-  t('superhero_origin', 'superhero', 'Superhero Origin', 'Superhero', 'the home town, rooftops and a bright sky', 'a glowing hero emblem', 'a brave hero suit with a flowing cape', 'everyone in the town'),
-  t('hidden_powers', 'superhero', 'Discovering Hidden Powers', 'Superhero', 'the school, park and quiet streets at sunset', 'a small glowing crystal', 'a brave hero suit with a flowing cape', 'friends and neighbours'),
-  t('magical_transformation', 'superhero', 'Magical Transformation', 'Superhero', 'a sparkling forest clearing and the home town', 'a magical glowing pendant', 'a shining hero suit with a flowing cape', 'everyone who needs help'),
-  t('first_mission', 'superhero', 'First Mission', 'Superhero', 'the town bridge, market and rooftops', 'a hero communicator watch', 'a brave hero suit with a flowing cape', 'the people of the town'),
-  t('protecting_city', 'superhero', 'Protecting the City', 'Superhero', 'city streets, a tall tower and evening lights', 'a glowing hero shield', 'a brave hero suit with a flowing cape', 'the whole city'),
+  t('superhero_origin', 'superhero', 'Superhero Origin', 'Superhero', 'the home town, rooftops and a bright sky', 'a small glowing crystal', 'an original hero suit designed only for this story, plain chest with no other hero emblem, symbol or colours', 'everyone in the town'),
+  t('hidden_powers', 'superhero', 'Discovering Hidden Powers', 'Superhero', 'the school, park and quiet streets at sunset', 'a small glowing crystal', 'an original hero suit designed only for this story, plain chest with no other hero emblem, symbol or colours', 'friends and neighbours'),
+  t('magical_transformation', 'superhero', 'Magical Transformation', 'Superhero', 'a sparkling forest clearing and the home town', 'a magical glowing pendant', 'an original shining hero suit designed only for this story, plain chest with no other hero emblem, symbol or colours', 'everyone who needs help'),
+  t('first_mission', 'superhero', 'First Mission', 'Superhero', 'the town bridge, market and rooftops', 'a hero communicator watch', 'an original hero suit designed only for this story, plain chest with no other hero emblem, symbol or colours', 'the people of the town'),
+  t('protecting_city', 'superhero', 'Protecting the City', 'Superhero', 'city streets, a tall tower and evening lights', 'a glowing hero shield', 'an original hero suit designed only for this story, plain chest with no other hero emblem, symbol or colours', 'the whole city'),
   t('custom_superhero', 'superhero', 'Custom Superhero', 'Superhero', 'the places from the custom story', 'the hero prop from the custom story', 'the hero suit from the custom story', 'everyone who needs help'),
   // C. Fantasy Adventure (same age unless custom asks growth)
   t('magical_kingdom', 'fantasy', 'Magical Kingdom', 'Brave Explorer', 'a magical kingdom with a castle, river and talking trees', 'a golden key', 'a royal explorer cloak', 'the people of the kingdom'),
@@ -291,13 +291,23 @@ function pickBeats(beats: Beat[], n: number, seed: number): Beat[] {
   return idx.map((i) => beats[i]);
 }
 
-export function planHybridChapters(brief: StoryBrief, seed = 0): HybridChapter[] {
+/** Selected Marvel/DC hero override: exact suit/prop/world must
+ * replace the generic template suit (Thor got a Flash-like suit
+ * 18 Dec 2026 because the generic template suit was sent). */
+export interface HybridHeroOverride {
+  subject: string;
+  world: string;
+  prop: string;
+  outfitAfter: string;
+}
+
+export function planHybridChapters(brief: StoryBrief, seed = 0, heroOverride?: HybridHeroOverride): HybridChapter[] {
   const template = brief.templateId ? templateById(brief.templateId) : null;
   const child = brief.characterName || 'the child';
-  const subject = template?.subject || (brief.storyType === 'career' ? 'Dream Professional' : brief.storyType === 'superhero' ? 'Superhero' : 'Brave Explorer');
-  const world = template?.world || 'the places from the custom story';
-  const prop = template?.prop || 'a special keepsake from the story';
-  const outfitAfter = template?.outfitAfter || 'the proud outfit from the story';
+  const subject = heroOverride?.subject || template?.subject || (brief.storyType === 'career' ? 'Dream Professional' : brief.storyType === 'superhero' ? 'Superhero' : 'Brave Explorer');
+  const world = heroOverride?.world || template?.world || 'the places from the custom story';
+  const prop = heroOverride?.prop || template?.prop || 'a special keepsake from the story';
+  const outfitAfter = heroOverride?.outfitAfter || template?.outfitAfter || 'the proud outfit from the story';
   const beats = pickBeats(beatsFor(brief.storyType), brief.chapterCount, seed);
   const growth = brief.storyType === 'career'
     || /grow up|grown|adult|older/.test(brief.customInstructions.toLowerCase());

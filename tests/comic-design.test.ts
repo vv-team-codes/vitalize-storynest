@@ -124,3 +124,19 @@ describe('master system prompt (18 Dec 2026 17:28 IST)', () => {
     expect(thought).toContain('WOW!');
   });
 });
+
+describe('panel layout (user 19:31 IST)', () => {
+  it('no Storybook Adventure header, photo contained in panel not full page', () => {
+    const img = { bytes: new Uint8Array([1]), width: 1536, height: 1024 };
+    const cover = comicPage(['Im1'], 0, img, { kind: 'cover', title: 'Thor the Superhero', paragraph: 'A brave kind heart story begins here today.', kicker: 'A STORYBOOK ADVENTURE' }, 1);
+    expect(cover).not.toContain('STORYBOOK ADVENTURE');
+    expect(cover).toContain('THOR THE');
+    // image clip is panel box, not 0 0 full page
+    expect(cover).not.toContain('0.00 0.00 841.89 595.28 re W n');
+    expect(cover).toContain('325.00 21.00'); // photo panel inset by gutter+title panel
+    const ch = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'A Normal Day', chapterNumber: 1, paragraph: 'Thor was kind and curious in normal dress.', emotion: 'Wonder' }, 3);
+    expect(ch).not.toContain('STORYBOOK ADVENTURE');
+    expect(ch).not.toContain('0.00 0.00 841.89 595.28 re W n');
+    expect(ch).toContain('PAGE 3');
+  });
+});

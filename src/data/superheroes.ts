@@ -131,23 +131,49 @@ export const heroProp = (hero: Superhero, gender: HeroGender = 'boy'): string =>
     ? 'glowing energy light around the hands'
     : HERO_PROPS[hero.id] || 'no weapon; kind helping hands';
 
+/** Other heroes' signature suits/emblems — banned for every hero
+ * except the owner. Root cause 18 Dec 2026: Thor generated in a
+ * Flash-like red suit with a gold lightning-bolt chest emblem
+ * because the hybrid path sent a generic "brave hero suit" and
+ * no ban list. Suit accuracy is mandatory in every prompt. */
+const OTHER_HERO_MARKS: Record<string, string> = {
+  iron: 'arc-light armour', spider: 'spider/web suit', captain: 'shield/star suit',
+  thor: 'Asgard discs/hammer', hulk: 'green skin', panther: 'panther claws',
+  widow: 'hourglass symbol', witch: 'red crown coat', storm: 'white cape suit',
+  superman: 'S shield', batman: 'bat symbol/cowl', wonder: 'tiara/lasso',
+  flash: 'red speed suit/lightning-bolt chest emblem', aquaman: 'trident/scale armour',
+  lantern: 'lantern ring/symbol',
+};
+
+/** Mandatory exact-suit instruction for storyboard + HD prompts. */
+export const heroSuitRule = (hero: Superhero, gender: HeroGender): string => {
+  const bans = Object.entries(OTHER_HERO_MARKS)
+    .filter(([id]) => id !== hero.id)
+    .map(([, mark]) => mark)
+    .join('; ');
+  return `SUIT ACCURACY MANDATORY - exact same superhero suit, identical on every suit panel: ${heroCostume(hero, gender)}. Own prop only: ${heroProp(hero, gender)}. NEVER another hero's suit/emblem/prop - banned: ${bans}. No generic suit/emblem.`;
+};
+
 export const SUPERHEROES: Superhero[] = [
-  { id: 'iron', universe: 'Marvel', boyName: 'Iron Man', girlName: 'Iron Girl', costume: 'a red and gold armoured suit with a glowing round light on the chest, glowing palm lights and gold boots', power: 'armour flight and helping hands of light', action: 'fly' },
-  { id: 'spider', universe: 'Marvel', boyName: 'Spider-Man', girlName: 'Spider Girl', costume: 'a red and blue suit with a small spider symbol on the chest and white eye lenses on the hood pushed back so the face is fully visible', power: 'climbing, swinging and super-quick rescue jumps', action: 'swing' },
+  { id: 'iron', universe: 'Marvel', boyName: 'Iron Man', girlName: 'Iron Girl', costume: 'a red-gold metal armoured suit, glowing round arc light on chest, glowing palm lights, gold faceplate pushed up, face fully visible', power: 'armour flight and helping hands of light', action: 'fly' },
+  { id: 'spider', universe: 'Marvel', boyName: 'Spider-Man', girlName: 'Spider Girl', costume: 'a red-blue suit with black web pattern, small black spider symbol on chest, blue legs, red boots/gloves, hood pushed back, face fully visible', power: 'climbing, swinging and super-quick rescue jumps', action: 'swing' },
   { id: 'captain', universe: 'Marvel', boyName: 'Captain America', girlName: 'Captain Marvel', costume: 'a blue, red and gold suit with a gold star symbol on the chest and a red sash belt', power: 'glowing energy flight and super strength', action: 'fly', boyCostume: 'a blue suit with a white star on the chest, red and white stripes at the waist, brown belt and a round red, white and blue shield', boyPower: 'super strength, courage and a protective shield', boyAction: 'protect' },
-  { id: 'thor', universe: 'Marvel', boyName: 'Thor', girlName: 'Thor Girl', costume: 'silver armour with a red cape and round silver discs on the chest plate', power: 'thunder-light flight and storm-clearing wind', action: 'fly' },
-  { id: 'hulk', universe: 'Marvel', boyName: 'Hulk', girlName: 'Hulk Girl', costume: 'a purple and green strong-hero suit with a bold fist symbol on the chest', power: 'super strength to lift and clear heavy things', action: 'lift' },
-  { id: 'panther', universe: 'Marvel', boyName: 'Black Panther', girlName: 'Panther Girl', costume: 'a sleek black panther suit with silver claw necklace, silver trim lines and pointed panther ears on the hood pushed back so the face is fully visible', power: 'super strength, agility, sharp senses and silent leaping', action: 'leap' },
+  { id: 'thor', universe: 'Marvel', boyName: 'Thor', girlName: 'Thor Girl', costume: 'silver-black Asgardian armour, round silver discs on chest plate, dark trousers, silver arm guards, long red cape, NO chest emblem', power: 'thunder-light flight and storm-clearing wind', action: 'fly' },
+  { id: 'hulk', universe: 'Marvel', boyName: 'Hulk', girlName: 'Hulk Girl', costume: 'green skin, very strong bulky arms, torn purple trousers, bare green chest with no suit and no emblem', power: 'super strength to lift and clear heavy things', action: 'lift' },
+  { id: 'panther', universe: 'Marvel', boyName: 'Black Panther', girlName: 'Panther Girl', costume: 'a sleek black panther suit in black vibranium, silver claw necklace and trim, claw gloves, panther-ear hood pushed back, face fully visible', power: 'super strength, agility, sharp senses and silent leaping', action: 'leap' },
   { id: 'widow', universe: 'Marvel', boyName: 'Widow Hero', girlName: 'Black Widow', costume: 'a black suit with red belt details and a small red hourglass symbol on the chest', power: 'super agility, climbing and clever gadgets', action: 'climb' },
   { id: 'witch', universe: 'Marvel', boyName: 'Scarlet Hero', girlName: 'Scarlet Witch', costume: 'a deep red coat suit with a red crown-like headpiece and red glowing hands', power: 'red magic light that lifts and protects', action: 'shine', boyCostume: 'a deep red coat suit with a red belt and red glowing hands' },
-  { id: 'storm', universe: 'Marvel', boyName: 'Storm Hero', girlName: 'Storm', costume: 'a white and silver suit with a flowing cape and a small lightning-cloud symbol on the chest', power: 'wind flight and rain-clearing weather power', action: 'fly' },
-  { id: 'superman', universe: 'DC', boyName: 'Superman', girlName: 'Supergirl', costume: 'a blue suit with a red cape, red boots, gold belt and a red-and-gold shield symbol on the chest', power: 'sky flight, super strength and gentle rescue hands', action: 'fly' },
-  { id: 'batman', universe: 'DC', boyName: 'Batman', girlName: 'Batgirl', costume: 'a dark grey and black suit with a flowing cape, gold belt and a bat symbol on the chest, cowl pushed back so the face is fully visible', power: 'gliding, climbing and clever rescue gadgets', action: 'glide' },
-  { id: 'wonder', universe: 'DC', boyName: 'Wonder Hero', girlName: 'Wonder Woman', costume: 'a red, blue and gold suit with a gold eagle symbol on the chest, gold bracelets and a flowing skirt over leggings', power: 'super strength, leaping flight and a golden lasso of truth', action: 'leap', boyCostume: 'a red, blue and gold suit with a gold eagle symbol on the chest, gold bracelets and blue leggings' },
-  { id: 'flash', universe: 'DC', boyName: 'The Flash', girlName: 'Flash Girl', costume: 'a bright red suit with gold boots and a gold lightning-bolt symbol in a white circle on the chest', power: 'super speed to reach everyone in time', action: 'run' },
-  { id: 'aquaman', universe: 'DC', boyName: 'Aquaman', girlName: 'Aqua Girl', costume: 'a green and gold suit with a gold wave symbol on the chest', power: 'swimming super fast and calming big waves', action: 'swim' },
+  { id: 'storm', universe: 'Marvel', boyName: 'Storm Hero', girlName: 'Storm', costume: 'a white and silver suit with a long flowing white cape attached at the wrists, silver belt, no chest emblem', power: 'wind flight and rain-clearing weather power', action: 'fly' },
+  { id: 'superman', universe: 'DC', boyName: 'Superman', girlName: 'Supergirl', costume: 'a blue suit with a long red cape, red boots, gold belt and a red-and-gold S shield symbol on the chest', power: 'sky flight, super strength and gentle rescue hands', action: 'fly' },
+  { id: 'batman', universe: 'DC', boyName: 'Batman', girlName: 'Batgirl', costume: 'a dark grey suit, black cape/gloves/boots, gold utility belt, black bat symbol on chest, bat-ear cowl pushed back, face fully visible', power: 'gliding, climbing and clever rescue gadgets', action: 'glide' },
+  { id: 'wonder', universe: 'DC', boyName: 'Wonder Hero', girlName: 'Wonder Woman', costume: 'a red and gold armoured top with gold eagle symbol, gold tiara with red star, gold bracelets, blue skirt with gold trim over leggings, golden lasso at the belt', power: 'super strength, leaping flight and a golden lasso of truth', action: 'leap', boyCostume: 'a red and gold armoured top with gold eagle symbol, gold bracelets, blue leggings, golden lasso at the belt' },
+  { id: 'flash', universe: 'DC', boyName: 'The Flash', girlName: 'Flash Girl', costume: 'a bright red speed suit, gold boots and belt, gold lightning-bolt symbol in a white circle on the chest, red cowl with gold lightning ear wings pushed back, face fully visible', power: 'super speed to reach everyone in time', action: 'run' },
+  { id: 'aquaman', universe: 'DC', boyName: 'Aquaman', girlName: 'Aqua Girl', costume: 'gold scale armour top, green leggings, gold belt and arm guards, holding a golden trident upright', power: 'swimming super fast and calming big waves', action: 'swim' },
   { id: 'lantern', universe: 'DC', boyName: 'Green Lantern', girlName: 'Lantern Girl', costume: 'a green and black suit with a glowing green lantern symbol on the chest and a glowing green ring', power: 'green light shapes that lift, carry and protect', action: 'shine' },
 ];
+
+export const heroSuitRuleCompact = (hero: Superhero, gender: HeroGender): string =>
+  `exact same superhero suit: ${heroCostume(hero, gender)}. No other hero emblem`;
 
 export const heroDisplayName = (hero: Superhero, gender: HeroGender) =>
   gender === 'girl' ? hero.girlName : hero.boyName;
@@ -273,19 +299,19 @@ export const POWER_ORIGINS: Record<string, PowerOrigin[]> = {
       'At the science museum, I stood in front of the green light exhibit and my hands began to tingle and glow softly. The guide said the light only wakes up for visitors with a helping heart, and mine would not stop glowing.',
       'Calm Is Strong', 'in the backyard practising calm breathing while lifting a heavy log slowly, same everyday clothes', 'in the backyard at home',
       'My new strength was hard to control. When I got excited, I squeezed a football flat by mistake. I learned that calm breathing keeps the strength gentle, and gentle strength is the best kind.',
-      'When I could lift heavy things calmly and safely, I made my purple and green strong-hero suit.'),
+      'When I could lift heavy things calmly and safely, my skin turned green and strong, with torn purple trousers.'),
     O('hulk-help-lift', 'Strength to help lift', 'Helping lift heavy things grows real strength.',
       'The Heavy Cart', 'helping push a stuck vegetable cart in the market lane, everyone pushing together, everyday clothes', 'in the market lane',
       'When the vegetable cart got stuck in the mud, I pushed with everyone else and did not stop, even when my arms ached. That night my muscles tingled warmly, as if helping had planted strength inside me.',
       'Stronger Every Week', 'in the backyard lifting sandbags carefully with good posture, same everyday clothes, proud smile', 'in the backyard at home',
       'Week by week I practised lifting safely, but my first big sandbag lift failed and I sat down in the grass. I rested, drank water, and tried again with better steps, the way my coach taught me.',
-      'My strength grew steady and safe, so I made my strong-hero suit, ready to lift and clear anything blocking the way.'),
+      'My strength grew steady and safe, so my green strong form was ready to lift and clear anything blocking the way.'),
     O('hulk-calm-heart', 'Calm heart, giant strength', 'Meditation and kindness unlock gentle giant strength.',
       'The Quiet Garden', 'meditating in a quiet garden at sunrise, soft green light around the hands, peaceful expression', 'in the quiet garden',
       'Grandfather taught me to sit quietly in the garden and breathe like the slow river. One sunrise, a soft green light gathered around my hands, and I felt a gentle giant strength waking inside me.',
       'Gentle Giant Practice', 'in the same garden carefully moving big stones to make a path, same everyday clothes', 'in the same quiet garden',
       'Moving the big garden stones, I dropped the first one with a thud and scared the butterflies. I apologised, breathed slowly, and lifted with calm hands. The stone rose as gently as a pillow.',
-      'Calm heart and giant strength together earned me my purple and green suit, made for helping, never for scaring.'),
+      'Calm heart and giant strength together earned me my green strong form with torn purple trousers, made for helping, never for scaring.'),
   ],
   panther: [
     O('panther-herb', 'The heart-shaped herb', 'A royal herb gives panther strength and senses.',
@@ -823,7 +849,7 @@ export const heroShortParagraph = (
 
 const heroOutfitState = (hero: Superhero, chapter: HeroChapter, gender: HeroGender): string =>
   chapter.outfit === 'suit'
-    ? `the exact same superhero suit on every suit page: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}. ` +
+    ? `${heroSuitRuleCompact(hero, gender)}, modest${gender === 'girl' ? ', full leggings' : ''}. ` +
       (chapter.suitStatus.startsWith('Suit ready')
         ? 'This is the FIRST time the suit is worn; it has just become ready.'
         : 'The suit is already earned and identical to the previous suit page — same colours, design and symbol, never missing.')
@@ -868,7 +894,7 @@ export const heroSafePrompt = (
 export const heroCoverPrompt = (hero: Superhero, gender: HeroGender): string =>
   buildShortImagePrompt({
     scene: `front cover picture, different from every chapter: the hero in mid-action ready to ${heroAction(hero, gender)}, town rooftops and bright morning sky behind, brave kind smile`,
-    outfit: `the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}`,
+    outfit: `${heroSuitRuleCompact(hero, gender)}, modest${gender === 'girl' ? ', full leggings' : ''}`,
     prop: heroProp(hero, gender),
     titleSpace: true,
   });
@@ -877,7 +903,7 @@ export const heroCoverPrompt = (hero: Superhero, gender: HeroGender): string =>
 export const heroBackCoverPrompt = (hero: Superhero, gender: HeroGender): string =>
   buildShortImagePrompt({
     scene: 'back cover picture, different from the front cover and every chapter: quiet wide early-evening scene, the hero standing small at the right of a calm town square waving goodbye to happy neighbours and children, warm lamps and deep blue-pink sunset sky, seen from a distance; lower part simple and uncluttered',
-    outfit: `the exact same superhero suit as the suit chapters: ${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}`,
+    outfit: `${heroSuitRuleCompact(hero, gender)}, modest${gender === 'girl' ? ', full leggings' : ''}`,
     prop: heroProp(hero, gender),
   });
 
@@ -931,7 +957,7 @@ function buildStoryboardSheetPrompt(
   const heroName = heroDisplayName(hero, gender);
   const beat = heroBeat(hero, gender);
   const traits = extractCharacterTraits(characterTraits);
-  const suit = `${heroCostume(hero, gender)}, modest and age-appropriate${gender === 'girl' ? ', skirt or full leggings coverage' : ''}`;
+  const suit = `${heroSuitRule(hero, gender)} Modest${gender === 'girl' ? ', full leggings' : ''}`;
   const everyday = normalOutfit(gender);
 
   const slotPosition = (idx: number): string => {
