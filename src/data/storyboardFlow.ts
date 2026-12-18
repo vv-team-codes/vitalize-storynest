@@ -412,6 +412,11 @@ export const pdfButtonEnabled = (hasStoryboard: boolean, making: boolean): boole
  * 5p ~$0.49, 10p ~$0.84, 15p ~$1.19 (total incl. storyboard
  * ~$0.56 / ~$0.91 / ~$1.26). Standard PDF from storyboard crops
  * stays free. */
+/** REMOVED from UI 18 Dec 2026 11:08 IST at user's word: Ultra HD
+ * credits waste, no use. Do NOT re-add without his explicit ask.
+ * Code below stays dormant only so already-saved Ultra HD books
+ * still open and re-download free; no UI path may trigger it. */
+export const ULTRA_HD_ENABLED = false;
 export const ULTRA_HD_PANEL_COST_USD_ESTIMATE = 0.07;
 export const ULTRA_HD_TARGET_WIDTH_PX = 1536;
 export const PDF_PICTURE_BOX_MM = 178;
@@ -424,7 +429,11 @@ export const ultraHdEffectiveDpi = (
   widthPx: number = ULTRA_HD_TARGET_WIDTH_PX, boxMm: number = PDF_PICTURE_BOX_MM,
 ): number => Math.round(widthPx / (boxMm / 25.4));
 
-export const standardPdfButtonLabel = 'Create PDF (standard, free)';
+export const standardPdfButtonLabel = 'Create PDF (no extra credits)';
+
+/** Already-saved Ultra HD set complete? Free re-download only. */
+export const ultraHdComplete = (images: (string | null)[], storyPages: number): boolean =>
+  images.length === ultraHdPanelCount(storyPages) && images.every(Boolean);
 
 export function ultraHdButtonLabel(args: {
   storyPages: number;
