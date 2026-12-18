@@ -25,14 +25,15 @@ export type RealImageError = 'not-configured' | 'limit' | 'unavailable' | 'paid-
 
 /** Error result carrying the upstream HTTP status when known, so
  * the UI can say e.g. "model busy (429)" instead of a generic line. */
-export interface RealImageFailure { error: RealImageError; upstreamStatus?: number }
+export interface RealImageFailure { error: RealImageError; upstreamStatus?: number; reason?: string }
 
 const KNOWN_ERRORS = ['model-unavailable','refusal','credits','auth','limit','bad-request','not-configured'];
 function failureFrom(data: any, resStatus: number): RealImageFailure | null {
   const tried = data && Array.isArray(data.tried) ? data.tried.filter((t: unknown) => typeof t === 'number') : [];
   const upstreamStatus = data && typeof data.upstream_status === 'number' ? data.upstream_status
     : tried.length ? tried[tried.length - 1] : undefined;
-  if (data && KNOWN_ERRORS.includes(data.error)) return { error: data.error, upstreamStatus };
+  const reason = data && typeof data.reason === 'string' ? data.reason.slice(0, 200) : undefined;
+  if (data && KNOWN_ERRORS.includes(data.error)) return { error: data.error, upstreamStatus, reason };
   if (data && data.error === 'reference-required') return { error: 'bad-request', upstreamStatus: 400 };
   if (resStatus === 503) return { error: 'not-configured', upstreamStatus };
   if (resStatus === 402) return { error: 'credits', upstreamStatus };
@@ -174,7 +175,7 @@ export async function waitForRealImage(
   return { error: 'unavailable' };
 }
 
-export function realImageErrorText(error: RealImageError | 'failed', upstreamStatus?: number): string {
+export function realImageErrorText(error: RealImageError | 'failed', upstreamStatus?: number, reason?: string): string {
   const code = upstreamStatus ? ` (${upstreamStatus})` : '';
   switch (error) {
     case 'not-configured':
@@ -194,7 +195,7 @@ export function realImageErrorText(error: RealImageError | 'failed', upstreamSta
     case 'model-unavailable':
       return `The storybook picture model is unavailable right now${code}. No weaker model was used instead — please try again in a little while.`;
     case 'bad-request':
-      return `The picture request was rejected as invalid${code} — check the photo and choices, then try again.`;
+      return `The picture request was rejected as invalid${code}${reason ? ` (${reason})` : ''} — check the photo and choices, then try again.`;
     case 'cancelled':
       return 'Real picture generation was cancelled.';
     case 'failed':

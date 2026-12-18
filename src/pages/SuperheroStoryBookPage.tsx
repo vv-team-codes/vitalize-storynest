@@ -503,7 +503,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         onStatus: setProcStatus,
       });
       if ('error' in result) {
-        if (result.error !== 'cancelled') setError(realImageErrorText(result.error, result.upstreamStatus));
+        if (result.error !== 'cancelled') setError(realImageErrorText(result.error, result.upstreamStatus, result.reason));
         else setError('Stopped. No storyboard was saved — tap Create storyboard to try again.');
         return;
       }

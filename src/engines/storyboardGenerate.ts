@@ -13,7 +13,7 @@ import {
 
 export type StoryboardResult =
   | { image: string; modelUsed?: string }
-  | { error: RealImageError | 'failed'; upstreamStatus?: number };
+  | { error: RealImageError | 'failed'; upstreamStatus?: number; reason?: string };
 
 interface Deps {
   submit: typeof submitRealImage;
@@ -32,7 +32,7 @@ export async function generateStoryboardWithRetry(
   opts: { isCancelled: () => boolean; onStatus: (text: string) => void },
   deps: Deps = defaultDeps,
 ): Promise<StoryboardResult> {
-  let last: { error: RealImageError | 'failed'; upstreamStatus?: number } = { error: 'unavailable' };
+  let last: { error: RealImageError | 'failed'; upstreamStatus?: number; reason?: string } = { error: 'unavailable' };
   for (let attempt = 1; attempt <= STORYBOARD_ATTEMPTS; attempt++) {
     if (opts.isCancelled()) return { error: 'cancelled' };
     if (attempt > 1) {

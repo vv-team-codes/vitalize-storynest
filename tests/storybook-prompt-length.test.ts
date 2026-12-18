@@ -35,7 +35,7 @@ const apiSource = readFileSync(
   new URL('../api/generate-image-openrouter.js', import.meta.url),
   'utf8',
 );
-const capMatch = apiSource.match(/prompt\.length > (\d+)/);
+const capMatch = apiSource.match(/body\.storyboard === true \? \d+ : (\d+)/);
 const PROMPT_CAP = capMatch ? Number(capMatch[1]) : NaN;
 
 // A long-ish child name, so name interpolation is covered too.

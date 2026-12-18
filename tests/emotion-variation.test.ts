@@ -53,7 +53,7 @@ describe('emotion variation (user 18 Dec 2026: same concept every book)', () => 
       if (i) expect(p.emotion).not.toBe(chapters[i - 1].emotion);
     });
     const prompt = storyboardPrompt({ plan: storyboardPlan(5), childName: 'Ram', gender: 'boy', panels: assigned, world: 'Thor thunder' });
-    expect(prompt).toContain('REACTION: the person is reacting to what is happening in this exact chapter moment');
+    expect(prompt).toContain('REACTION: face, gaze, hands and body respond to the visible trigger in this scene');
     expect(prompt).toContain('Body language:');
     expect(prompt).toContain('never the same image');
     expect(prompt.length).toBeLessThan(12000);

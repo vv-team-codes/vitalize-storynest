@@ -182,13 +182,23 @@ async function upstreamErrorMessage(upstream) {
 
 async function handleSubmit(req, res, key) {
   const body = parseBody(req);
-  if (!body) return send(res, 400, { error: 'bad-request' });
+  if (!body) return send(res, 400, { error: 'bad-request', reason: 'invalid-json' });
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
   // Cap is 6000: strict-continuity storybook prompts run 2,300-3,100
   // chars (16 Dec 2026 — a 2000 cap rejected every storybook page
-  // before any provider call). Per-IP/global daily limits below are
-  // the abuse guard, not this length check.
-  if (!prompt || (prompt.length > 6000 && !(body.storyboard === true && prompt.length <= 12000))) return send(res, 400, { error: 'bad-request' });
+  // before any provider call). Storyboard grid prompts carry every
+  // panel's scene/emotion/reaction: a real Thor 5-page prompt is
+  // ~12,200 chars and 15 pages ~25,000 (18 Dec 2026 — the old
+  // 12,000 storyboard cap rejected the Thor test before any
+  // provider call, no credits spent). Cap 30,000 stays under the
+  // image model's prompt limit. Per-IP/global daily limits below
+  // are the abuse guard, not this length check.
+  const promptCap = body.storyboard === true ? 30000 : 6000;
+  if (!prompt) return send(res, 400, { error: 'bad-request', reason: 'prompt-empty' });
+  if (prompt.length > promptCap) {
+    console.error('image service prompt too long', prompt.length, 'cap', promptCap, 'storyboard', body.storyboard === true);
+    return send(res, 400, { error: 'bad-request', reason: 'prompt-too-long', prompt_length: prompt.length, prompt_cap: promptCap });
+  }
   const refRaw = typeof body.reference_image === 'string' ? body.reference_image.trim() : '';
   const reference = refRaw && refRaw.indexOf('data:image/') === 0 && refRaw.length <= MAX_REFERENCE_CHARS ? refRaw : '';
   // Optional extra references (face crop, first finished scene,
@@ -211,7 +221,7 @@ async function handleSubmit(req, res, key) {
   if (requestId && requestResults.has(requestId)) {
     return send(res, 200, requestResults.get(requestId));
   }
-  if (storybook && !reference) return send(res, 400, { error: 'reference-required' });
+  if (storybook && !reference) return send(res, 400, { error: 'reference-required', reason: 'reference-missing-or-too-large' });
 
   resetIfNewDay();
   if (globalCount >= GLOBAL_DAY_LIMIT) return send(res, 429, { error: 'limit' });
@@ -314,6 +324,7 @@ async function handleSubmit(req, res, key) {
   let sawLimit = false;
   let lastKind = 'transient';
   let lastUpstreamStatus = 0;
+  let lastUpstreamReason = '';
   // Status of each try, without provider names, for diagnosis.
   const tried = [];
   // Whole-request budget so a slow first model can't push the request
@@ -344,6 +355,9 @@ async function handleSubmit(req, res, key) {
         const msg = await upstreamErrorMessage(upstream);
         lastKind = classifyUpstream(upstream.status, msg);
         lastUpstreamStatus = upstream.status;
+        // Safe diagnostic category for the client (no secrets, no
+        // photo data): truncated upstream reason, keys redacted.
+        lastUpstreamReason = String(msg || '').replace(/sk-[A-Za-z0-9_-]+/g, '[redacted]').slice(0, 200);
         // Server log only (never sent to the browser): truncated
         // upstream message so the exact cause is diagnosable.
         console.error('image service upstream HTTP', upstream.status, lastKind, att.payload.model,
@@ -385,7 +399,7 @@ async function handleSubmit(req, res, key) {
       if (a + 1 < attempts.length) await new Promise(function (r) { setTimeout(r, 1500); });
     }
   }
-  const errBody = { tried: tried, upstream_status: lastUpstreamStatus || undefined, model_used: null, model_tried: storybook ? STORYBOOK_MODEL : null };
+  const errBody = { tried: tried, upstream_status: lastUpstreamStatus || undefined, reason: lastUpstreamReason || undefined, model_used: null, model_tried: storybook ? STORYBOOK_MODEL : null };
   if (lastKind === 'refusal') return send(res, 422, Object.assign({ error: 'refusal' }, errBody));
   if (lastKind === 'bad-request') return send(res, 400, Object.assign({ error: 'bad-request' }, errBody));
   if (lastKind === 'credits') return send(res, 402, Object.assign({ error: 'credits' }, errBody));

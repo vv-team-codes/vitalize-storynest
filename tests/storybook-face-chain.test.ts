@@ -81,7 +81,7 @@ describe('storybook face reference chain', () => {
     expect(api).toMatch(/\.slice\(0, 3\)/);
     expect(api).toMatch(/const allRefs = reference \? \[reference\]\.concat\(extraRefs\) : \[\]/);
     expect(api).toMatch(/input_references: allRefs\.map/);
-    expect(api).toMatch(/prompt\.length > 6000/);
+    expect(api).toMatch(/body\.storyboard === true \? 30000 : 6000/);
   });
 
   it('client sends extra_references only alongside the original photo', () => {

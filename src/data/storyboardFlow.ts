@@ -417,7 +417,9 @@ export function storyboardPrompt(args: {
       emotion = `EMOTION: ${p.emotion || 'Warm Giving Back'}. `;
       framing = p.framing || 'warm medium shot, grateful smile, waving to the people helped';
     }
-    const reaction = p.reaction ? ` REACTION: the person is ${p.reaction}. The emotion must be caused by that visible moment — show the trigger (person/object/place) in the panel and the face/body responding to it, feeling it, never a generic posed smile.` : '';
+    // Short reaction (18 Dec 2026): p.reaction repeats the whole
+    // scene, which pushed real prompts past the backend cap.
+    const reaction = p.reaction ? ` REACTION: face, gaze, hands and body respond to the visible trigger in this scene, feeling the emotion — never a generic posed smile.` : '';
     const body = p.bodyLanguage ? ` Body language: ${p.bodyLanguage}.` : '';
     return `${pos} ${kind}: full-bleed illustrated picture filling the WHOLE panel edge to edge${p.age ? ` of the same person at age ${p.age}` : ''}. ${emotion}Expression: ${expression}: ${p.scene} Framing: ${framing}.${body}${reaction} Outfit: ${p.outfit}. Keep the whole head and face inside the panel with space above the head.`;
   });
