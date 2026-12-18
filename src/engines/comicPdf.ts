@@ -15,7 +15,7 @@ import {
   PageBuilder, textWidth, wrapText, WHITE,
   type JpegImage,
 } from './dreamJobPdf';
-import { COMIC_PAGE, comicBanner, comicDialogue, comicNarration } from '../data/comicDesign';
+import { COMIC_PAGE, comicBanner, comicBubbleKind, comicDialogue, comicLayout, comicNarration, comicSfx } from '../data/comicDesign';
 
 const BLACK = '0.04 0.04 0.06';
 const INK = '0.05 0.05 0.08';
@@ -47,10 +47,10 @@ export function comicStyle(seed: string): ComicStyle {
   const h = comicSeed(seed);
   return {
     palette: COMIC_PALETTES[h % COMIC_PALETTES.length],
-    bannerShape: (h >> 3) % 3,
-    narrationStyle: (h >> 5) % 3,
-    bubbleShape: (h >> 7) % 3,
-    bubblePos: (h >> 9) % 3,
+    bannerShape: (h >>> 3) % 3,
+    narrationStyle: (h >>> 5) % 3,
+    bubbleShape: (h >>> 7) % 3,
+    bubblePos: (h >>> 9) % 3,
   };
 }
 const BUBBLE_POS: [number, number][] = [[W - 122, H - 96], [W - 152, H - 80], [W - 104, H - 120]];
@@ -140,7 +140,7 @@ function narrationBox(p: PageBuilder, text: string, x: number, topY: number, box
 
 /** SMALL irregular-oval speech bubble, short tail, bold text.
  * Max width 24% of page (reference), never covering the face. */
-function speechBubble(p: PageBuilder, text: string, cx?: number, cy?: number) {
+function speechBubble(p: PageBuilder, text: string, cx?: number, cy?: number, kind: 'dialogue' | 'shout' | 'thought' = 'dialogue') {
   if (cx === undefined || cy === undefined) { [cx, cy] = BUBBLE_POS[STYLE.bubblePos]; }
   const rx = Math.min(W * 0.12, 96);
   const lines = wrapText(text, 11.5, rx * 1.28);
@@ -151,6 +151,31 @@ function speechBubble(p: PageBuilder, text: string, cx?: number, cy?: number) {
     p.roundRect(cx - rx - 2, cy - ry - 2, rx * 2 + 4, ry * 2 + 4, 18, BLACK);
     p.roundRect(cx - rx, cy - ry, rx * 2, ry * 2, 16, WHITE);
     p.ops.push(`${WHITE} rg ${f(cx - rx * 0.5)} ${f(cy - ry - 2)} ${f(rx * 0.5)} 7 re f`);
+    let yy = cy + (lines.length - 1) * 7.5 - 4;
+    for (const line of lines) { comicText(p, line, cx - textWidth(line, 11.5, true) / 2, yy, 11.5, INK, 0.06); yy -= 15; }
+    return;
+  }
+  if (kind === 'shout') { // jagged shouting bubble (master prompt)
+    const spikes = 14; const pts: [number, number][] = [];
+    for (let i = 0; i < spikes * 2; i++) {
+      const a = (i / (spikes * 2)) * Math.PI * 2; const m = i % 2 ? 0.82 : 1.08;
+      pts.push([cx + Math.cos(a) * rx * m, cy + Math.sin(a) * ry * m]);
+    }
+    p.ops.push(`${WHITE} rg ${BLACK} RG 2.6 w ` + pts.map(([x, y], i) => `${f(x)} ${f(y)} ${i ? 'l' : 'm'}`).join(' ') + ' h B');
+    let yy = cy + (lines.length - 1) * 7.5 - 4;
+    for (const line of lines) { comicText(p, line, cx - textWidth(line, 11.5, true) / 2, yy, 11.5, INK, 0.06); yy -= 15; }
+    return;
+  }
+  if (kind === 'thought') { // cloud thought bubble + small circles tail
+    const bumps = 10; const pts: [number, number][] = [];
+    for (let i = 0; i < bumps * 2; i++) {
+      const a = (i / (bumps * 2)) * Math.PI * 2; const m = i % 2 ? 0.9 : 1.05;
+      pts.push([cx + Math.cos(a) * rx * m, cy + Math.sin(a) * ry * m]);
+    }
+    p.ops.push(`${WHITE} rg ${BLACK} RG 2.2 w ` + pts.map(([x, y], i) => `${f(x)} ${f(y)} ${i ? 'l' : 'm'}`).join(' ') + ' h B');
+    for (const [ox, oy, r] of [[-rx - 18, -ry - 12, 9], [-rx - 34, -ry - 26, 6]] as [number, number, number][]) {
+      p.ops.push(`${WHITE} rg ${BLACK} RG 2 w ${f(cx + ox - r)} ${f(cy + oy)} m ${f(cx + ox - r)} ${f(cy + oy + r * 0.55)} ${f(cx + ox - r * 0.55)} ${f(cy + oy + r)} ${f(cx + ox)} ${f(cy + oy + r)} c ${f(cx + ox + r * 0.55)} ${f(cy + oy + r)} ${f(cx + ox + r)} ${f(cy + oy + r * 0.55)} ${f(cx + ox + r)} ${f(cy + oy)} c ${f(cx + ox + r)} ${f(cy + oy - r * 0.55)} ${f(cx + ox + r * 0.55)} ${f(cy + oy - r)} ${f(cx + ox)} ${f(cy + oy - r)} c ${f(cx + ox - r * 0.55)} ${f(cy + oy - r)} ${f(cx + ox - r)} ${f(cy + oy - r * 0.55)} ${f(cx + ox - r)} ${f(cy + oy)} c h B`);
+    }
     let yy = cy + (lines.length - 1) * 7.5 - 4;
     for (const line of lines) { comicText(p, line, cx - textWidth(line, 11.5, true) / 2, yy, 11.5, INK, 0.06); yy -= 15; }
     return;
@@ -183,8 +208,8 @@ function speechBubble(p: PageBuilder, text: string, cx?: number, cy?: number) {
 }
 
 /** Inset sub-panel, diagonal-cut top-left, white+black border. */
-function insetPanel(p: PageBuilder, names: string[], idx: number, img: JpegImage) {
-  const w = 190; const h = 128; const x = W - w - 16; const y = 44; const cut = 34;
+function insetPanel(p: PageBuilder, names: string[], idx: number, img: JpegImage, side: 'right' | 'left' = 'right', diagonal = true) {
+  const w = 190; const h = 128; const x = side === 'left' ? 16 : W - w - 16; const y = 44; const cut = diagonal ? 34 : 0;
   const pts: [number, number][] = [[x + cut, y + h], [x + w, y + h], [x + w, y], [x, y], [x, y + h - cut]];
   p.ops.push('q ' + pts.map(([px, py], i) => `${f(px)} ${f(py)} ${i ? 'l' : 'm'}`).join(' ') + ' h W n');
   imageFaceSafe(p, names, idx, img, x, y, w, h, 0.3, 1.7);
@@ -193,6 +218,17 @@ function insetPanel(p: PageBuilder, names: string[], idx: number, img: JpegImage
   p.ops.pop();
   p.ops.push(`${WHITE} RG 5 w ` + pts.map(([px, py], i) => `${f(px)} ${f(py)} ${i ? 'l' : 'm'}`).join(' ') + ' h S');
   p.ops.push(`${BLACK} RG 2 w ` + pts.map(([px, py], i) => `${f(px)} ${f(py)} ${i ? 'l' : 'm'}`).join(' ') + ' h S');
+}
+
+/** Stylized SFX burst (master prompt): bold layered lettering,
+ * yellow/white/red headline colours, black outline shadow. */
+function sfxBurst(p: PageBuilder, word: string) {
+  if (!word) return;
+  const x = W - 210; const y = 118; const size = 30;
+  comicText(p, word, x + 3, y - 3, size, BLACK, 0.22);
+  comicText(p, word, x + 1.5, y - 1.5, size, '0.9 0.15 0.1', 0.22);
+  comicText(p, word, x, y, size, '1 0.86 0.04', 0.22);
+  comicText(p, word, x, y + 1.2, size, WHITE, 0.22);
 }
 
 /** Metallic layered cover title (reference SKY GUARDIAN). */
@@ -260,10 +296,12 @@ export function comicPage(
       ? comicBanner(input.chapterNumber, input.title)
       : input.title.toUpperCase();
     const below = banner(p, head);
-    narrationBox(p, comicNarration(input.paragraph, 26), 16, below - 8, 208);
-    speechBubble(p, comicDialogue(input.emotion));
-    if (input.chapterNumber && input.chapterNumber % 2 === 0) {
-      insetPanel(p, imageNames, imgIndex, img);
+    const layout = comicLayout(input.seed || `${input.title}-${pageNumber}`);
+    narrationBox(p, comicNarration(input.paragraph, 26), layout.narrationRight ? W - 224 : 16, below - 8, 208);
+    speechBubble(p, comicDialogue(input.emotion), undefined, undefined, comicBubbleKind(input.emotion));
+    sfxBurst(p, comicSfx(input.emotion));
+    if (layout.inset !== 'none') {
+      insetPanel(p, imageNames, imgIndex, img, layout.inset, layout.diagonal);
     }
   }
   panelBorder(p);

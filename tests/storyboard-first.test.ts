@@ -45,16 +45,16 @@ describe('storyboard-first grid', () => {
     expect(prompt).toContain('3 columns x 2 rows grid of 6 equal panels');
     expect(prompt).toContain('IMAGE ONLY');
     expect(prompt).toContain('NO banner, NO title, NO paragraph, NO footer');
-    expect(prompt).toContain('full-bleed photorealistic picture filling the WHOLE panel');
+    expect(prompt).toContain('full-bleed semi-realistic cinematic comic picture filling the WHOLE panel');
     // Realistic style, no illustration (18 Dec 2026): expressive feeling,
     // hero/job-world backgrounds + props, face growing age by age.
-    expect(prompt).toContain('photorealistic cinematic real-life photography');
-    expect(prompt).toContain('NOT illustration, NOT illustrated comic art');
+    expect(prompt).toContain('semi-realistic');
+    expect(prompt).toContain('NOT cheap cartoon');
     expect(prompt).toContain('COMIC PANEL COMPOSITION');
     expect(prompt).toContain('real skin texture');
     expect(prompt).toContain('BACKGROUND + MATERIALS/PROPS');
     expect(prompt).toContain('match this hero/job world');
-    expect(prompt).toContain('grows up VISIBLY chapter by chapter');
+    expect(prompt).toContain('SAME AGE IDENTITY'); // master prompt hero comic same-age
     expect(prompt).not.toContain('normal comic book illustration');
     // Story contents live in the PDF, never in the generated image.
     expect(prompt).not.toContain('RAM THE FLASH');
@@ -385,7 +385,7 @@ describe('age-progression realistic style (no illustration, 18 Dec 2026)', () =>
       })),
     ];
     const prompt = storyboardPrompt({ plan, childName: 'Ram', gender: 'boy', panels });
-    expect(prompt).toContain('photorealistic cinematic real-life photography');
+    expect(prompt).toContain('semi-realistic');
     expect(prompt).toContain('NOT cartoon, NOT anime');
     expect(prompt).not.toContain('normal comic book illustration');
     expect(prompt).not.toMatch(/cartoon style|animated body/i);

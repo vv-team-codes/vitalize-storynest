@@ -76,3 +76,51 @@ describe('comic design', () => {
     expect(ultraHdButtonLabel({ storyPages: 5, doneCount: 0, making: false })).toBe('Create PDF (7 HD pictures)');
   });
 });
+
+describe('master system prompt (18 Dec 2026 17:28 IST)', () => {
+  it('face identity + age growth, expressions, story/visual/panel rules in prompts', async () => {
+    const { MASTER_FACE_IDENTITY, comicBubbleKind, comicSfx, comicLayout } = await import('../src/data/comicDesign');
+    expect(MASTER_FACE_IDENTITY).toContain('HIGHEST PRIORITY');
+    expect(comicBubbleKind('Joy of Victory')).toBe('shout');
+    expect(comicBubbleKind('Curious Discovery')).toBe('thought');
+    expect(comicBubbleKind('Proud Achievement')).toBe('dialogue');
+    expect(comicSfx('Surprised Discovery')).toBe('WOW!');
+    expect(new Set(Array.from({length:12},(_,i)=>comicLayout(`p-${i}`).inset)).size).toBeGreaterThan(1);
+    const plan = storyboardPlan(5);
+    const panels = Array.from({ length: plan.panels }, (_, i) => ({
+      kind: (i === 0 ? 'cover' : 'chapter') as 'cover' | 'chapter',
+      banner: '', title: 'T', paragraph: 'P.', scene: 'safe at home by a bright window, gentle rain outside',
+      outfit: 'everyday clothes', footer: '', emotion: 'Wonder', age: i===0?30:8+i*5,
+    }));
+    const prompt = storyboardPrompt({ plan, childName: 'Mark', gender: 'boy', panels: panels as any, world: 'hero world' });
+    expect(prompt).toContain('grows up VISIBLY');
+    expect(prompt).toContain('cover and back cover clearly adult');
+    expect(prompt).toContain('semi-realistic');
+    expect(prompt).not.toMatch(/\b(fear|pain|crying|shouting|anger)\b/i);
+    expect(prompt).toContain('NATURAL EXPRESSIONS');
+    expect(prompt).toContain('STORY ENGINE');
+    expect(prompt).toContain('PANEL DESIGN');
+    expect(prompt.length).toBeLessThan(30000);
+    const noAge = storyboardPrompt({ plan, childName: 'Mark', gender: 'boy', panels: panels.map((x:any)=>({...x, age: undefined})) as any, world: 'hero world' });
+    expect(noAge).toContain('SAME AGE IDENTITY'); expect(noAge).toContain('never an adult');
+    const hd = ultraHdPanelPrompt({ panel: panels[1] as any, ultraIndex: 1, storyPages: 5, childName: 'Mark', gender: 'boy' });
+    expect(hd).toContain('FACE IDENTITY - HIGHEST PRIORITY');
+    expect(hd).toContain('NATURAL EXPRESSIONS');
+  });
+  it('occupation growth prompt still grows up', () => {
+    const plan = storyboardPlan(5);
+    const panels = Array.from({ length: plan.panels }, (_, i) => ({
+      kind: (i === 0 ? 'cover' : 'chapter') as 'cover' | 'chapter',
+      banner: '', title: 'T', paragraph: 'P.', scene: 'at a workplace', outfit: 'uniform', footer: '', age: 8 + i * 5, emotion: 'Wonder',
+    }));
+    const prompt = storyboardPrompt({ plan, childName: 'Ram', gender: 'boy', panels: panels as any, world: 'doctor world' });
+    expect(prompt).toContain('grows up VISIBLY');
+  });
+  it('jagged shout + thought bubbles and SFX render', () => {
+    const img = { bytes: new Uint8Array([1]), width: 1536, height: 1024 };
+    const shout = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'Showdown', chapterNumber: 4, paragraph: 'The hero helped everyone. All were safe.', emotion: 'Joy of Victory', seed: 'x-4' }, 5);
+    expect(shout).toContain('YES!');
+    const thought = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'Discovery', chapterNumber: 2, paragraph: 'A crystal sparkled. The hero wondered.', emotion: 'Curious Discovery', seed: 'x-2' }, 3);
+    expect(thought).toContain('WOW!');
+  });
+});

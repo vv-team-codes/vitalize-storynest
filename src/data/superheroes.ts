@@ -634,12 +634,12 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
     },
     {
       heading: 'The Trouble Returns', age: 13, power: 100, suitStatus: 'Suit on', outfit: 'suit', location: 'at the rainy road with puddles', placement: 'left',
-      scene: 'wearing the complete hero suit, helping neighbours cross shallow puddles on a wooden walkway, brave kind expression, everyone safe',
+      scene: 'in hero suit helping neighbours cross puddles on wooden walkway, Shadow Trickster watching, brave, safe',
       paragraphs: (_name, _heroName, gender) => {
         const p = pron(gender);
         return [
-          'The gentle rain came again, just like that first day, and shallow puddles covered the road once more. But this time, the neighbours waiting safely under the shelter saw a hero arriving with a wooden walkway, wearing a shining suit. This time, help had come, and help was me.',
-          'I remembered standing safe at home by the window at the very start, in my everyday clothes, thinking how to help. Now my suit hummed with power, and my heart was calm. I smiled at everyone and said: walk slowly on the wooden walkway, I am right here with you.',
+          'The gentle rain came again, and this time the Shadow Trickster had hidden the wooden walkway planks and switched off the street lamps, giggling from the shadows. The neighbours waiting safely under the shelter saw a hero arriving in a shining suit. This time, help had come, and help was me.',
+          'I remembered standing safe at home by the window at the very start, thinking how to help. Now my suit hummed with power. I outsmarted the Shadow Trickster with a kind trick of my own, found the hidden planks, lit the lamps again, and said: walk slowly on the wooden walkway, I am right here with you.',
           `One by one, I helped our neighbours cross the shallow puddles on the wooden walkway, children first, then the grandfather, then everyone else. ${p.subj === 'she' ? 'She' : 'He'} worked carefully, never rushing, holding every hand steady. In my mind I kept saying, this is why I learned, this is why I never gave up.`,
         ];
       },

@@ -137,9 +137,10 @@ describe('origin sentence, title, model order, credits', () => {
     }
   });
 
-  it('AGE in storyboard banners (age-progression sample approved 17 Dec 2026)', () => {
-    for (const f of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
-      expect(readFileSync(f, 'utf8')).toContain('AGE ${ages[i]}');
-    }
+  it('AGE banners + age growth hero and occupation (17:30 IST)', () => {
+    expect(readFileSync('src/pages/DreamJobStoryBookPage.tsx', 'utf8')).toContain('AGE ${ages[i]}');
+    const hero = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
+    expect(hero).toContain('AGE ${ages[i]}');
+    expect(hero).toContain('age: 30');
   });
 });
