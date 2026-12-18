@@ -49,7 +49,7 @@ import { SMALL_PHOTO_WARNING, faceCropDataUrl, isSmallPhotoSize, photoSize } fro
 import { DreamJobStoryBookPage } from './DreamJobStoryBookPage';
 import { buildSuperheroPdf } from '../engines/superheroPdf';
 import {
-  assignPanelEmotions, chapterAges, emotionForChapter, expressionForChapter, pdfButtonEnabled,
+  assignPanelEmotions, chapterAges, emotionForChapter, expressionForChapter, pdfButtonEnabled, pdfButtonHint, savedStoryboardPanelsUsable,
   storyboardButtonLabel, storyboardPlan, storyboardPrompt, ultraHdButtonLabel, ultraHdPanelCount, ultraHdPanels,
   type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
@@ -225,7 +225,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   useEffect(() => {
     if (externalPhotoRef.current === externalPhoto) return;
     externalPhotoRef.current = externalPhoto;
-    if (!externalPhoto && loadedProjectRef.current) return;
+    // Re-adding the reference photo to a reopened saved book must
+    // NOT reset it (18 Dec 2026 bug: Create PDF stayed disabled).
+    if (loadedProjectRef.current) { if (externalPhoto) setPhoto(externalPhoto); return; }
     loadedProjectRef.current = '';
     setPhoto(externalPhoto || '');
     resetBook();
@@ -314,17 +316,49 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     // 17 Dec 2026). Re-crop picture-only from the saved sheet:
     // free, no generation, preview + PDF both fixed.
     const savedSheet = saved.superhero.storyboardSheets?.length === 1
-      && (saved.superhero.engineVersion || '').includes('storyboard')
       ? saved.superhero.storyboardSheets[0] : null;
-    if (savedSheet && saved.superhero.storyboardPanels?.length) {
+    if (savedSheet) {
+      const plan = storyboardPlan(savedPages);
       setStoryboardImage(savedSheet);
-      setStoryboardPlanState(storyboardPlan(savedPages));
-      setStoryboardPanelsState(saved.superhero.storyboardPanels);
+      setStoryboardPlanState(plan);
+      if (savedStoryboardPanelsUsable(saved.superhero.storyboardPanels, plan)) {
+        setStoryboardPanelsState(saved.superhero.storyboardPanels!);
+      } else if (savedHero) {
+        // Panels were not saved with the sheet: rebuild contents
+        // from story data so Create PDF works from the saved sheet.
+        const sv = saved.superhero;
+        const child = sv.childName;
+        const name = heroDisplayName(savedHero, sv.gender);
+        const ages = chapterAges(savedPages);
+        const power = sv.powerPath === CUSTOM_POWER_ID
+          ? customPowerOrigin(sv.powerIdea || '')
+          : resolvePowerOrigin(savedHero, sv.powerPath).id;
+        const chs = heroChapters(savedHero, power, savedPages);
+        const title = heroBookTitle(child, name);
+        const raw: StoryboardPanel[] = [
+          { kind: 'cover', banner: 'A SUPERHERO ADVENTURE', age: 30, title: title.toUpperCase(),
+            paragraph: heroCoverSubtitle(savedHero, sv.gender),
+            scene: `the same person grown up as adult ${name} in a heroic pose, holding ${heroProp(savedHero, sv.gender)}`,
+            outfit: `hero suit: ${heroCostume(savedHero, sv.gender)}`, footer: `A storybook starring ${child}` },
+          ...chs.map((c, i) => ({ kind: 'chapter' as const, age: ages[i],
+            expression: expressionForChapter(i, savedPages), emotion: emotionForChapter(i, savedPages).label,
+            banner: `CHAPTER ${i + 1} - AGE ${ages[i]}`, title: c.heading,
+            paragraph: heroShortParagraph(c, child, name, sv.gender), scene: c.scene,
+            outfit: c.outfit === 'suit' ? `hero suit: ${heroCostume(savedHero, sv.gender)}` : 'age-appropriate everyday clothes, no suit yet',
+            footer: `${title} - Story page ${i + 1} of ${savedPages}` })),
+          ...(plan.hasBackPanel ? [{ kind: 'back' as const, banner: 'THE END', age: 30,
+            title: `${heroBackHeading(savedHero, sv.gender)} ${child}?`,
+            paragraph: `When trouble came, ${child} learned, practised and helped everyone. A real hero has a kind heart.`,
+            scene: `the same person grown up as adult ${name} waving kindly to the rescued people`,
+            outfit: `hero suit: ${heroCostume(savedHero, sv.gender)}`, footer: 'ekiddy.com' }] : []),
+        ];
+        setStoryboardPanelsState(assignPanelEmotions(raw, saved.id));
+      }
     }
     const savedUltra = saved.superhero.ultraHdImages || [];
     setUltraHdImages(savedUltra);
     setUltraProgress(savedUltra.filter(Boolean).length);
-    if (savedSheet && reusable) {
+    if (savedSheet) {
       const plan = storyboardPlan(savedPages);
       const kinds = Array.from({ length: plan.panels }, (_, i) =>
         i === 0 ? 'cover' as const
@@ -579,6 +613,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
 
   const downloadUltraHdPdf = async () => {
     if (!hero || !storyboardImage || !storyboardPlanState || !storyboardPanelsState || !storyboardMeta) return;
+    if (!photo && ultraHdImages.filter(Boolean).length !== storyPages + 2) {
+      setUltraError('Add the reference photo above to create the PDF from this saved storyboard.');
+      return;
+    }
     if (ultraMakingRef.current) return;
     ultraMakingRef.current = true;
     setUltraMaking(true);
@@ -842,7 +880,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             type="button"
             className="btn btn-accent"
             onClick={() => void (storyboardImage ? downloadUltraHdPdf() : downloadPdf())}
-            disabled={!pdfButtonEnabled(Boolean(storyboardImage), making) || downloading || ultraMaking}
+            disabled={!pdfButtonEnabled(Boolean(storyboardImage), making, Boolean(photo), ultraDoneCount === storyPages + 2) || downloading || ultraMaking}
           >
             <Download size={17} />
             {ultraHdButtonLabel({ storyPages, doneCount: ultraDoneCount, making: ultraMaking, progressDone: ultraProgress })}
@@ -854,6 +892,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           )}
         </div>
 
+        {pdfButtonHint(Boolean(storyboardImage), Boolean(photo), ultraDoneCount === storyPages + 2) && storyboardImage && (
+          <p className="field-hint" role="status" style={{ margin: 0 }}>{pdfButtonHint(true, Boolean(photo), ultraDoneCount === storyPages + 2)}</p>
+        )}
         {(making || doneCount > 0) && (
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }} aria-label="Storybook progress">
             <span className={`badge ${coverState === 'done' ? 'badge-success' : coverState === 'failed' ? 'badge-coral' : 'badge-neutral'}`}>
@@ -954,7 +995,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             <button
               type="button"
               className="btn btn-accent"
-              disabled={(!storyboardImage && !bookReady && !legacyReady) || downloading || ultraMaking}
+              disabled={(!storyboardImage && !bookReady && !legacyReady) || (Boolean(storyboardImage) && !photo && ultraDoneCount !== storyPages + 2) || downloading || ultraMaking}
               onClick={() => void (storyboardImage ? downloadUltraHdPdf() : downloadPdf())}
             >
               <Download size={17} />

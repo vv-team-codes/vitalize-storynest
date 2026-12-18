@@ -706,8 +706,28 @@ export const storyboardButtonLabel = (making: boolean, hasStoryboard: boolean): 
     ? 'Creating storyboard…'
     : `${hasStoryboard ? 'Regenerate storyboard' : 'Create storyboard'} (Credits: ~$${STORYBOARD_COST_USD_ESTIMATE.toFixed(2)} for 1 storyboard image)`;
 
-export const pdfButtonEnabled = (hasStoryboard: boolean, making: boolean): boolean =>
-  hasStoryboard && !making;
+export const pdfButtonEnabled = (
+  hasStoryboard: boolean, making: boolean, hasPhoto = true, hdComplete = false,
+): boolean => hasStoryboard && !making && (hasPhoto || hdComplete);
+
+/** Why Create PDF is waiting — never a silent disabled button
+ * (saved-storyboard bug, 18 Dec 2026). */
+export const pdfButtonHint = (
+  hasStoryboard: boolean, hasPhoto: boolean, hdComplete = false,
+): string => {
+  if (!hasStoryboard) return 'Create the storyboard first — then Create PDF.';
+  if (!hasPhoto && !hdComplete) return 'Add the reference photo above to create the PDF from this saved storyboard.';
+  return '';
+};
+
+/** Saved panels are usable only when they match the grid plan;
+ * otherwise the page rebuilds panel contents from story data so a
+ * reopened saved sheet can still make its PDF. */
+export const savedStoryboardPanelsUsable = (
+  panels: StoryboardPanel[] | undefined, plan: StoryboardPlan,
+): boolean => Boolean(panels && panels.length === plan.panels
+  && panels[0]?.kind === 'cover'
+  && panels.filter((x) => x.kind === 'chapter').length === plan.storyPages);
 
 /** Ultra HD per-panel generation (user approved cost 18 Dec 2026
  * 10:44 IST, Option C quality high): after the storyboard is

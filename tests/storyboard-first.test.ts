@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   PICTURE_FRACTIONS, STORYBOARD_COST_USD_ESTIMATE, cleanParagraph, panelCropRects,
-  pdfButtonEnabled, pictureCropRects, shortComplete, storyboardPdfPageCount,
+  pdfButtonEnabled, pdfButtonHint, pictureCropRects, savedStoryboardPanelsUsable, shortComplete, storyboardPdfPageCount,
   storyboardButtonLabel, storyboardPlan, storyboardPrompt, type StoryboardPanel,
 } from '../src/data/storyboardFlow';
 
@@ -70,6 +70,29 @@ describe('storyboard-first grid', () => {
     expect(pdfButtonEnabled(false, false)).toBe(false);
     expect(pdfButtonEnabled(true, false)).toBe(true);
     expect(pdfButtonEnabled(true, true)).toBe(false);
+    // Saved storyboard reopened (18 Dec 2026): photo present =>
+    // Create PDF enabled; photo missing => disabled + clear hint;
+    // HD already complete => free re-download without photo.
+    expect(pdfButtonEnabled(true, false, true)).toBe(true);
+    expect(pdfButtonEnabled(true, false, false)).toBe(false);
+    expect(pdfButtonEnabled(true, false, false, true)).toBe(true);
+    expect(pdfButtonHint(true, false)).toContain('Add the reference photo');
+    expect(pdfButtonHint(true, true)).toBe('');
+    const plan5 = storyboardPlan(5);
+    const panels5: StoryboardPanel[] = [
+      { kind: 'cover', banner: '', title: '', paragraph: '', scene: '', outfit: '', footer: '' },
+      ...Array.from({ length: 5 }, () => ({ kind: 'chapter' as const, banner: '', title: '', paragraph: '', scene: '', outfit: '', footer: '' })),
+    ];
+    expect(savedStoryboardPanelsUsable(panels5, plan5)).toBe(true);
+    expect(savedStoryboardPanelsUsable(undefined, plan5)).toBe(false);
+    expect(savedStoryboardPanelsUsable(panels5.slice(0, 3), plan5)).toBe(false);
+    // Photo re-add to a reopened saved book must not reset it.
+    for (const f of ['src/pages/SuperheroStoryBookPage.tsx', 'src/pages/DreamJobStoryBookPage.tsx']) {
+      const src = readFileSync(f, 'utf8');
+      expect(src).toContain('if (loadedProjectRef.current) { if (externalPhoto) setPhoto(externalPhoto); return; }');
+      expect(src).toContain('savedStoryboardPanelsUsable');
+      expect(src).toContain('pdfButtonHint');
+    }
     expect(storyboardButtonLabel(false, false)).toContain('Create storyboard (Credits: ~$0.07');
     expect(storyboardButtonLabel(false, true)).toContain('Regenerate storyboard');
     expect(STORYBOARD_COST_USD_ESTIMATE).toBe(0.07);
