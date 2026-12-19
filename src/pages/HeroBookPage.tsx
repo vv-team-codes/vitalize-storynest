@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Download, FolderKanban, Loader2, Sparkles, XCircle } from 'lucide-react';
 import { THEME_STORIES, type ThemeStory } from '../data/heroThemeStories';
 import { HERO_THEMES } from '../data/heroThemes';
+import { heroPromptSpecFor } from '../data/heroPromptSpecs';
 import { toJpeg } from '../engines/dreamJobPdf';
 import { useEkiddy } from '../context/EkiddyContext';
 import { buildHeroThemeProject, heroThemePdfBlob, type HeroThemeSave } from '../engines/heroThemeProject';
@@ -47,7 +48,7 @@ const StepRow: React.FC<{ state: 'wait' | 'work' | 'ok' | 'fail'; label: string;
 const CHOICES = HERO_THEMES.map((t) => ({ value: t.id, label: `${t.label} - ${t.heroTitle.replace(/^the /, 'The ')}` }));
 
 export const HeroBookPage: React.FC = () => {
-  const { projects, editingProjectId, saveProject, navigate } = useEkiddy();
+  const { projects, editingProjectId, saveProject, navigate, setReaderProject } = useEkiddy();
   const newId = () => `herobook-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const projectRef = useRef<{ id: string; createdAt: string }>({ id: newId(), createdAt: new Date().toISOString() });
   const [photo, setPhoto] = useState<string | null>(null);
@@ -62,6 +63,16 @@ export const HeroBookPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [thumbs, setThumbs] = useState<string[]>([]);
   const [error, setError] = useState('');
+  const [dedication, setDedication] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [photoNote, setPhotoNote] = useState('');
+  // Leaving mid-book loses the run (finished pictures stay in My Creations).
+  useEffect(() => {
+    if (!busy) return undefined;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [busy]);
   const [pdfUrl, setPdfUrl] = useState<{ url: string; name: string } | null>(null);
   const [stage, setStage] = useState<Stage>('idle');
   const [storyFresh, setStoryFresh] = useState(false);
@@ -90,7 +101,7 @@ export const HeroBookPage: React.FC = () => {
     const h = saved.heroTheme;
     projectRef.current = { id: saved.id, createdAt: saved.createdAt };
     setPhoto(saved.characterUploadDataUrl); setName(h.childName); setGender(h.gender); setAge(h.age);
-    setColours(h.suitColours || ''); setChoice(h.themeId);
+    setColours(h.suitColours || ''); setChoice(h.themeId); setDedication(h.dedication || ''); setConsent(true);
     cache.current = { key: keyOf(saved.characterUploadDataUrl, h.childName, h.gender, h.age, h.suitColours || '', h.themeId), story: h.story, images: { ...h.images } };
     setThumbs(Object.values(h.images));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -98,20 +109,29 @@ export const HeroBookPage: React.FC = () => {
 
   /** Save the book (story + finished pictures) to My Creations. */
   const saveToCreations = (theme: (typeof HERO_THEMES)[number], story: ThemeStory, photoUrl: string) => {
-    const save: HeroThemeSave = { themeId: theme.id, themeLabel: theme.label, childName: name, gender, age, suitColours: colours || undefined, story, images: { ...cache.current.images } };
+    const save: HeroThemeSave = { themeId: theme.id, themeLabel: theme.label, childName: name, gender, age, suitColours: colours || undefined, dedication: dedication.trim() || undefined, story, images: { ...cache.current.images } };
     saveProject(buildHeroThemeProject({ ...save, id: projectRef.current.id, photo: photoUrl, createdAt: projectRef.current.createdAt, updatedAt: new Date().toISOString() }));
     return save;
   };
 
   const onPhoto = async (file: File | undefined) => {
     if (!file) return;
-    const raw = await new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(file); });
-    const jpeg = await toJpeg(raw, 1024, 0.9);
-    setPhoto(bytesToDataUrl(jpeg.bytes));
+    setPhotoNote('');
+    if (file.size > 25 * 1024 * 1024) { setPhotoNote('That photo is too large (over 25 MB). Please choose a smaller one.'); return; }
+    try {
+      const raw = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(new Error('read')); r.readAsDataURL(file); });
+      const size = await new Promise<{ w: number; h: number }>((ok, bad) => { const i = new Image(); i.onload = () => ok({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => bad(new Error('decode')); i.src = raw; });
+      const jpeg = await toJpeg(raw, 1024, 0.9);
+      setPhoto(bytesToDataUrl(jpeg.bytes));
+      if (Math.min(size.w, size.h) < 400) setPhotoNote('This photo is quite small, so the face may not match well. A sharper photo works best.');
+    } catch {
+      setPhotoNote('We could not open that photo. Please use a JPG or PNG (iPhone HEIC photos: export or screenshot as JPG first).');
+    }
   };
 
   const run = async () => {
     if (!photo || !name.trim()) { setError('Add a clear photo of the child and the child\'s name.'); return; }
+    if (!consent) { setError('Please confirm you are the parent or guardian and have permission to use this photo.'); return; }
     setBusy(true); setError(''); setPdfUrl(null); setDone(0); setThumbs([]);
     const t0 = Date.now();
     setStartedAt(t0); setStageAt(t0); setNow(t0); setSlots({}); setSlotOrder([]); setPdfStep({ done: 0, total: 13 }); setStoryFresh(false);
@@ -156,7 +176,7 @@ export const HeroBookPage: React.FC = () => {
         cache.current.story = story;
       }
       saveToCreations(theme, story, photo);
-      const book = prepareThemeBook(story, { childName: name, gender, age, suitColours: colours || undefined });
+      const book = prepareThemeBook(story, { childName: name, gender, age, suitColours: colours || undefined, dedication });
       const order = themeImageJobs(book).map((j) => j.slot);
       setTotal(order.length);
       setSlotOrder(order);
@@ -176,7 +196,10 @@ export const HeroBookPage: React.FC = () => {
       setStage('done');
     } catch (e) {
       setStage('error');
-      setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+      const msg = e instanceof Error ? e.message : '';
+      setError(/429|limit/i.test(msg)
+        ? 'Today\'s picture limit has been reached. Your book is saved in My Creations; come back tomorrow and press the button to finish it.'
+        : msg || 'Something went wrong. Please try again.');
     } finally {
       setBusy(false);
       setPhase('');
@@ -218,7 +241,9 @@ export const HeroBookPage: React.FC = () => {
         <div className="field-group">
           <label className="field-label" htmlFor="hb-photo">Child's photo *</label>
           <input id="hb-photo" type="file" accept="image/*" disabled={busy} onChange={(e) => onPhoto(e.target.files?.[0])} />
+          <p className="field-hint" style={{ margin: 0 }}>Best results: one child, face clearly visible and looking at the camera, good daylight, no sunglasses, hat or face paint. A head-and-shoulders photo works best.</p>
           {photo ? <img src={photo} alt="Uploaded child" style={{ width: 140, height: 140, objectFit: 'cover', borderRadius: 12 }} /> : null}
+          {photoNote ? <p role="alert" style={{ color: 'var(--color-danger)', margin: 0 }}>{photoNote}</p> : null}
         </div>
         <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap' }}>
           <div className="field-group" style={{ flex: '2 1 220px' }}>
@@ -241,6 +266,15 @@ export const HeroBookPage: React.FC = () => {
           <select id="hb-theme" className="select" value={choice} disabled={busy} onChange={(e) => setChoice(e.target.value)}>
             {CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
+          {(() => {
+            const t = HERO_THEMES.find((x) => x.id === choice);
+            const sp = heroPromptSpecFor(choice);
+            return t ? (
+              <p className="field-hint" style={{ margin: 0 }}>
+                Power: {name.trim() || 'your child'} {t.powerLine}.{sp ? ` Big moments: ${sp.beats.map((b) => b.title).join(' > ')}.` : ''}
+              </p>
+            ) : null;
+          })()}
         </div>
         {(
           <div className="field-group">
@@ -248,6 +282,14 @@ export const HeroBookPage: React.FC = () => {
             <input id="hb-colours" className="input" value={colours} maxLength={60} disabled={busy} onChange={(e) => setColours(e.target.value)} />
           </div>
         )}
+        <div className="field-group">
+          <label className="field-label" htmlFor="hb-dedication">Dedication <span className="field-hint">(optional, printed on the Meet the Hero page)</span></label>
+          <input id="hb-dedication" className="input" value={dedication} maxLength={200} disabled={busy} placeholder="To our brave Varnika, love Mum and Dad" onChange={(e) => setDedication(e.target.value)} />
+        </div>
+        <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', fontSize: '0.88rem' }}>
+          <input type="checkbox" checked={consent} disabled={busy} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 3 }} />
+          <span>I am this child's parent or guardian (or have their permission) and agree to the photo being used to make this book. The photo is only used to make the pictures.</span>
+        </label>
         <button type="button" className="btn btn-primary" disabled={busy} onClick={run}>
           <Sparkles size={18} /> {busy ? `${phase || `Making pictures... ${done} of ${total}`} ${pct}%` : stage === 'error' ? 'Finish my storybook (keeps finished pictures)' : 'Make my hero storybook'}
         </button>
@@ -297,6 +339,7 @@ export const HeroBookPage: React.FC = () => {
             <h2 style={{ margin: 0 }}>{bookTitle}</h2>
             <p className="field-hint" style={{ margin: 0 }}>12 chapters, 2 pictures per page, HD print quality. It is also saved in My Creations, so you can download it again any time.</p>
             <a className="btn btn-accent" href={pdfUrl.url} download={pdfUrl.name}><Download size={18} /> Download HD storybook PDF</a>
+            <button type="button" className="btn btn-outline" onClick={() => { const pr = projects.find((x) => x.id === projectRef.current.id); if (pr) setReaderProject(pr); }}>Read it online</button>
             <button type="button" className="btn btn-outline" onClick={() => navigate('projects')}><FolderKanban size={16} /> Open My Creations</button>
           </div>
         </section>

@@ -35,6 +35,9 @@ export interface ThemeStory {
   defaultSuitColours: string;
   /** Original villain or force of trouble (optional). */
   villain?: string;
+  /** 1-based pages of the three cinematic key moments (crisis, climax,
+   *  resolution) from src/data/heroPromptSpecs; default 6, 10, 11. */
+  keyPages?: [number, number, number];
   /** Recurring supporting look, repeated in prompts for consistency. */
   cast: string[];
   cover: ThemePicture;
@@ -47,6 +50,8 @@ const MEERA = 'Meera, the hero\'s little sister, about 4 years old, in purple py
 
 export const BLACKOUT_STORY: ThemeStory = {
   themeId: 'blackout',
+  // Spec key moments: City Gone Dark, The Living Circuit, Power Restored.
+  keyPages: [4, 11, 12],
   title: '{name} and the Night the Lights Went Out',
   heroTitle: 'the Spark Guardian',
   subtitle: 'A Lumen City Adventure',

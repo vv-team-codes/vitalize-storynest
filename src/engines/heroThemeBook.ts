@@ -9,6 +9,8 @@ import type { HeroGender } from '../data/superheroes';
 import type { PictureOutfit, ThemePicture, ThemeStory, ThemeStoryPage } from '../data/heroThemeStories';
 import type { HeroTheme } from '../data/heroThemes';
 import { CINEMA, HERO_PROMPT_CAP, SAFETY, softenHeroPrompt, type HeroImageGenerator } from './heroStorybookPipeline';
+import { adaptPalette, adaptSpecText, keyMomentsFor, specForPicture, type SpecPicture } from './heroPromptSpec';
+import { heroPromptSpecFor } from '../data/heroPromptSpecs';
 
 /** Strongest softening for a picture the image service refused twice. */
 export function calmThemePrompt(prompt: string): string {
@@ -31,6 +33,8 @@ export interface ThemeBookOptions {
   age?: number;
   /** Parent's suit colours, e.g. "red and gold"; theme default otherwise. */
   suitColours?: string;
+  /** Optional dedication printed on the Meet the Hero page. */
+  dedication?: string;
 }
 
 export interface ThemeBook {
@@ -39,7 +43,10 @@ export interface ThemeBook {
   gender: HeroGender;
   age: number;
   suit: string;
+  /** Suit colours as chosen (or the theme default). */
+  colours: string;
   title: string;
+  dedication?: string;
 }
 
 export const originalSuit = (colours: string) =>
@@ -72,7 +79,8 @@ export function prepareThemeBook(story: ThemeStory, opts: ThemeBookOptions): The
     })),
   };
   return {
-    story: filled, childName, suit, title: filled.title,
+    story: filled, childName, suit, colours, title: filled.title,
+    dedication: (opts.dedication || '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[^\x20-\x7E]/g, '').trim().slice(0, 220) || undefined,
     gender: opts.gender === 'girl' ? 'girl' : 'boy',
     age: Math.min(15, Math.max(2, Math.round(opts.age || 7))),
   };
@@ -80,7 +88,11 @@ export function prepareThemeBook(story: ThemeStory, opts: ThemeBookOptions): The
 
 type Anchor = 'cover' | 'everyday';
 
-function wardrobe(book: ThemeBook, o: PictureOutfit): string {
+function wardrobe(book: ThemeBook, o: PictureOutfit, sp?: SpecPicture | null): string {
+  if (o === 'suit' && sp) {
+    const wear = sp.wear ? ` Theme wear on the suit: ${adaptSpecText(sp.spec.suitWear, book.colours, 'the hero')}.` : '';
+    return `Wardrobe: the hero suit, identical in every suit frame: ${book.suit}; material: matte tactical armour plates over a carbon-fibre underweave with realistic fabric creases, in ${book.colours}.${wear}`;
+  }
   if (o === 'everyday') return 'Wardrobe: the same everyday clothes the child wears in reference photo 1 (same colours and style); no costume.';
   if (o === 'transforming') return `Wardrobe: mid-transformation; ribbons of light are forming the hero suit over the everyday clothes from the photo. The finished suit: ${book.suit}.`;
   return `Wardrobe: the hero suit, identical in every suit frame: ${book.suit}.`;
@@ -107,18 +119,32 @@ function castNotes(book: ThemeBook, scene: string): string {
   return hits.length ? `Recurring characters (keep identical across the book): ${hits.join('; ')}.` : '';
 }
 
-export function themePicturePrompt(book: ThemeBook, p: ThemePicture, anchors: Anchor[], close: boolean): string {
+export interface PictureContext {
+  /** 0-based story page, or the covers. */
+  page: number | 'cover' | 'back';
+  wide: boolean;
+}
+
+export function themePicturePrompt(book: ThemeBook, p: ThemePicture, anchors: Anchor[], close: boolean, ctx?: PictureContext): string {
+  const sp = ctx ? specForPicture(book.story.themeId, book.story.pages.length, ctx.page, ctx.wide, book.story.keyPages) : null;
+  const hero = `${book.childName} in the ${book.colours} hero suit`;
+  const keyBeat = sp?.key ? sp.beat : null;
   const prompt = [
     CINEMA,
+    sp ? `CINEMATIC STYLE: ${sp.spec.style}.` : '',
     identity(book, anchors, close),
-    wardrobe(book, p.outfit),
+    sp ? `The hero is ${book.childName}, a real ${book.age}-year-old child with a child's natural face and body proportions, even in the most epic moment.` : '',
+    wardrobe(book, p.outfit, sp),
     `SCENE: ${p.scene}.`,
+    keyBeat && !p.scene.includes(keyBeat.scene.slice(20, 80)) ? `KEY MOMENT "${keyBeat.title}" (${keyBeat.stage}), stage it exactly like this: ${adaptSpecText(keyBeat.scene, book.colours, hero)}` : '',
     castNotes(book, p.scene),
     `PERFORMANCE (the emotional heart of this frame): ${p.acting}. Genuine, natural, clearly readable expression that fits this exact moment; never a blank stare or a frozen stock smile.`,
-    `CAMERA: ${p.camera}.`,
-    `LIGHT: ${p.light}.`,
+    `CAMERA: ${keyBeat ? adaptSpecText(keyBeat.camera, book.colours, hero) : p.camera}.`,
+    `LIGHT: ${keyBeat ? adaptSpecText(keyBeat.lighting, book.colours, hero) : p.light}.`,
+    sp && (p.outfit !== 'everyday' || sp.key) ? `PALETTE: ${adaptPalette(sp.beat.palette, book.colours)}.` : '',
     'Action may be dramatic and epic, like a family superhero film, but nobody is ever hurt and there is no blood.',
     SAFETY,
+    sp ? `AVOID: ${sp.spec.negative}.` : '',
   ].filter(Boolean).join(' ').replace(/\s+/g, ' ');
   return prompt.length <= HERO_PROMPT_CAP ? prompt : prompt.slice(0, HERO_PROMPT_CAP - 1).replace(/\s+\S*$/, '') + '.';
 }
@@ -131,15 +157,15 @@ const anchorsFor = (o: PictureOutfit): Anchor[] => (o === 'everyday' ? ['everyda
 export function themeImageJobs(book: ThemeBook): ThemeJob[] {
   const s = book.story;
   const jobs: ThemeJob[] = [
-    { slot: 'cover', anchors: [], aspectRatio: '16:9', prompt: themePicturePrompt(book, s.cover, [], false) },
-    { slot: 'p01-wide', anchors: [], aspectRatio: '16:9', prompt: themePicturePrompt(book, s.pages[0].wide, [], false) },
+    { slot: 'cover', anchors: [], aspectRatio: '16:9', prompt: themePicturePrompt(book, s.cover, [], false, { page: 'cover', wide: true }) },
+    { slot: 'p01-wide', anchors: [], aspectRatio: '16:9', prompt: themePicturePrompt(book, s.pages[0].wide, [], false, { page: 0, wide: true }) },
   ];
   s.pages.forEach((pg, i) => {
     const n = String(i + 1).padStart(2, '0');
-    if (i > 0) jobs.push({ slot: `p${n}-wide`, anchors: anchorsFor(pg.wide.outfit), aspectRatio: '16:9', prompt: themePicturePrompt(book, pg.wide, anchorsFor(pg.wide.outfit), false) });
-    jobs.push({ slot: `p${n}-close`, anchors: anchorsFor(pg.close.outfit), aspectRatio: '1:1', prompt: themePicturePrompt(book, pg.close, anchorsFor(pg.close.outfit), true) });
+    if (i > 0) jobs.push({ slot: `p${n}-wide`, anchors: anchorsFor(pg.wide.outfit), aspectRatio: '16:9', prompt: themePicturePrompt(book, pg.wide, anchorsFor(pg.wide.outfit), false, { page: i, wide: true }) });
+    jobs.push({ slot: `p${n}-close`, anchors: anchorsFor(pg.close.outfit), aspectRatio: '1:1', prompt: themePicturePrompt(book, pg.close, anchorsFor(pg.close.outfit), true, { page: i, wide: false }) });
   });
-  jobs.push({ slot: 'back', anchors: ['cover'], aspectRatio: '16:9', prompt: themePicturePrompt(book, s.back, ['cover'], false) });
+  jobs.push({ slot: 'back', anchors: ['cover'], aspectRatio: '16:9', prompt: themePicturePrompt(book, s.back, ['cover'], false, { page: 'back', wide: true }) });
   return jobs;
 }
 
@@ -199,6 +225,8 @@ export async function writeThemeStory(apiBase: string, theme: HeroTheme, opts: {
     body: JSON.stringify({
       theme: { label: theme.label, heroTitle: theme.heroTitle, powerLine: theme.powerLine, setting: theme.setting, beats: theme.beats },
       gender: opts.gender, age: opts.age, pages: Math.min(12, opts.pages || 12),
+      // The person's cinematic key moments (src/data/heroPromptSpecs).
+      keyMoments: keyMomentsFor(theme.id, Math.min(12, opts.pages || 12)),
     }),
   });
   const data = await res.json().catch(() => null) as { story?: Omit<ThemeStory, 'themeId' | 'heroTitle' | 'powerLine' | 'defaultSuitColours'> } | null;
@@ -257,6 +285,15 @@ export function outlineThemeStory(theme: HeroTheme): ThemeStory {
     return { ...p, heading, narration: `${beat.split(':').slice(1).join(':').trim().replace(/^./, (c) => c.toUpperCase())} It was the kind of moment {name} would remember forever. The air seemed to sparkle, the world seemed to slow down, and {name}'s heart beat fast with wonder. Something new was beginning, something nobody else could see yet. {name} did not know it, but the whole city would soon be very glad that this kind, curious kid had been in exactly the right place at exactly the right time.` };
   };
   const m = mission.map((b, i) => fromBeat(b, i, 'suit'));
+  // Key cinematic moments from the person's spec on pages 6, 10 and 11.
+  const spec = heroPromptSpecFor(theme.id);
+  if (spec) {
+    [0, 3, 4].forEach((mi, bi) => {
+      const beat = spec.beats[bi];
+      if (!m[mi]) return;
+      m[mi] = { ...m[mi], heading: beat.title, wide: { ...m[mi].wide, scene: adaptSpecText(beat.scene, 'their chosen colours', '{name} in the hero suit') } };
+    });
+  }
   const pages: ThemeStoryPage[] = [
     origin(o1, 'everyday', 'An Ordinary Day'),
     origin(o2, 'everyday', 'The Gift'),

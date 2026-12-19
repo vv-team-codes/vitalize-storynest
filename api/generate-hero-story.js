@@ -6,7 +6,7 @@
  * Original characters only: inspired by the kinds of rescues in
  * superhero films, never their names, characters, costumes or plots.
  *
- * POST { theme: {label, heroTitle, powerLine, setting, beats[]},
+ * POST { theme: {label, heroTitle, powerLine, setting, beats[]}, keyMoments?: [{page,title,stage,scene,camera,lighting}] (19 Dec 2026),
  *        gender, age, pages (<=12) }
  *   -> { story: {title, subtitle, villain, cast[], cover, back, pages[]}, model }
  * The child's name is NEVER sent: the story uses the {name} placeholder,
@@ -64,6 +64,11 @@ function userPrompt(b) {
     `Theme: ${b.label}. Hero title: ${b.heroTitle}. Power: {name} ${b.powerLine}. Setting: ${b.setting}.`,
     `The hero is a ${b.age}-year-old ${b.gender}; use ${b.gender === 'girl' ? 'she/her' : 'he/him'}.`,
     `Outline to expand (you may add scenes): ${b.beats.map((x, i) => `${i + 1}. ${x}`).join(' ')}`,
+    ...(b.keyMoments.length ? [
+      'KEY CINEMATIC MOMENTS (from the book designer; the story MUST build to them and stage them on these exact pages, with the page\'s "wide" picture showing that moment and its camera and light copied from here, and the narration telling what happens in it):',
+      ...b.keyMoments.map((k) => `Page ${k.page} - "${k.title}" (${k.stage}): ${k.scene} Camera: ${k.camera} Light: ${k.lighting}`),
+      'Use the moment titles (or close to them) as those pages\' headings. Keep the hero a real child of the stated age in these moments: brave and strong, but with a child\'s body and feelings.',
+    ] : []),
     `Write exactly ${b.pages} pages.`,
     'JSON shape: {"title": string with {name}, "subtitle": string, "villain": string or "" (one-line visual description of an original villain or runaway machine, repeated for consistency), "cast": [one-line visual descriptions of recurring characters, including the villain], "cover": picture, "back": picture plus "blurb" (2-3 sentences), "pages": [{"heading": string, "narration": string, "dialogue": string in double quotes, "wide": picture, "close": picture}]}',
     'picture = {"scene": string, "acting": string, "camera": string, "light": string, "outfit": "everyday"|"transforming"|"suit"}.',
@@ -183,6 +188,11 @@ module.exports = async function handler(req, res) {
     gender: raw.gender === 'girl' ? 'girl' : 'boy',
     age: Math.min(15, Math.max(2, parseInt(raw.age, 10) || 7)),
     pages: Math.min(12, Math.max(6, parseInt(raw.pages, 10) || 12)),
+    keyMoments: Array.isArray(raw.keyMoments) ? raw.keyMoments.slice(0, 3).map((k) => ({
+      page: Math.min(12, Math.max(1, parseInt(k && k.page, 10) || 1)),
+      title: str(k && k.title, 80), stage: str(k && k.stage, 60), scene: str(k && k.scene, 900),
+      camera: str(k && k.camera, 400), lighting: str(k && k.lighting, 400),
+    })).filter((k) => k.title && k.scene) : [],
   };
   if (!body.label || !body.beats.length) return send(res, 400, { error: 'bad-request' });
 

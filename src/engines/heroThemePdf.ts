@@ -86,12 +86,16 @@ function meetPage(p: PageBuilder, photoIdx: number, photo: JpegImage, heroIdx: n
   const facts = [
     `Hero name: ${heroName}`,
     `Power: ${book.childName} ${book.story.powerLine}.`,
-    `Suit: ${book.suit.replace(/^an original /, 'An original ')}.`,
+    `Suit: an original hero suit in ${book.colours}, with a glowing chest light, gloves, boots and a short cape.`,
   ];
   let y = top - 60;
   for (const f of facts) {
     for (const l of wrapText(f, 11, W - 2 * M - 20)) { p.text(l, M + 10, y, 'F1', 11, BODY); y -= 15.5; }
     y -= 6;
+  }
+  if (book.dedication) {
+    y -= 10;
+    for (const l of wrapText(book.dedication, 13, W - 2 * M - 60)) { ctr(p, l, y, 'F3', 13, GOLD); y -= 18; }
   }
 }
 

@@ -16,13 +16,15 @@ export interface HeroThemeSave {
   gender: 'boy' | 'girl';
   age: number;
   suitColours?: string;
+  /** Optional dedication on the Meet the Hero page. */
+  dedication?: string;
   story: ThemeStory;
   /** Finished pictures by slot (cover, pNN-wide, pNN-close, back). */
   images: Record<string, string>;
 }
 
 export const heroThemeBookFor = (s: HeroThemeSave): ThemeBook =>
-  prepareThemeBook(s.story, { childName: s.childName, gender: s.gender, age: s.age, suitColours: s.suitColours });
+  prepareThemeBook(s.story, { childName: s.childName, gender: s.gender, age: s.age, suitColours: s.suitColours, dedication: s.dedication });
 
 export function buildHeroThemeProject(args: HeroThemeSave & {
   id: string;

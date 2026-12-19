@@ -124,3 +124,30 @@ describe('Superhero Storybook in My Creations', () => {
     expect(done.title).toContain('Aarav');
   });
 });
+
+describe('cinematic prompt specs (the person, 19 Dec 2026)', () => {
+  it('every theme has a spec, and pictures follow it in the chosen suit colours', async () => {
+    const { HERO_THEMES } = await import('../src/data/heroThemes');
+    const { HERO_PROMPT_SPECS } = await import('../src/data/heroPromptSpecs');
+    const { outlineThemeStory, prepareThemeBook, themeImageJobs } = await import('../src/engines/heroThemeBook');
+    const { keyMomentsFor } = await import('../src/engines/heroPromptSpec');
+    const { HERO_PROMPT_CAP } = await import('../src/engines/heroStorybookPipeline');
+    for (const theme of HERO_THEMES) {
+      const spec = HERO_PROMPT_SPECS[theme.id];
+      expect(spec?.beats.length).toBe(3);
+      const book = prepareThemeBook(outlineThemeStory(theme), { childName: 'Varnika', gender: 'girl', age: 7, suitColours: 'teal and silver' });
+      const jobs = themeImageJobs(book);
+      for (const j of jobs) {
+        expect(j.prompt.length).toBeLessThanOrEqual(HERO_PROMPT_CAP);
+        expect(j.prompt).toContain('AVOID:');
+        expect(j.prompt).toContain(spec.style.slice(0, 40));
+        expect(j.prompt).not.toMatch(/red-and-gold|gold-and-red|gold (chestplate|armor|gauntlets?)\b/i);
+      }
+      // Crisis, climax and resolution land on pages 6, 10 and 11.
+      expect(jobs.find((j) => j.slot === 'p06-wide')!.prompt).toContain(spec.beats[0].camera.slice(0, 30));
+      expect(jobs.find((j) => j.slot === 'p10-wide')!.prompt).toContain(spec.beats[1].camera.slice(0, 30));
+      expect(jobs.find((j) => j.slot === 'p11-wide')!.prompt).toContain(spec.beats[2].camera.slice(0, 30));
+      expect(keyMomentsFor(theme.id).map((k) => k.page)).toEqual([6, 10, 11]);
+    }
+  });
+});
