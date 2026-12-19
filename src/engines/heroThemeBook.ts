@@ -7,7 +7,7 @@
 
 import type { HeroGender } from '../data/superheroes';
 import type { PictureOutfit, ThemePicture, ThemeStory, ThemeStoryPage } from '../data/heroThemeStories';
-import type { HeroTheme } from '../data/heroThemes';
+import { HERO_THEMES, type HeroTheme } from '../data/heroThemes';
 import { CINEMA, HERO_PROMPT_CAP, SAFETY, softenHeroPrompt, type HeroImageGenerator } from './heroStorybookPipeline';
 import { adaptPalette, adaptSpecText, keyMomentsFor, specForPicture, type SpecPicture } from './heroPromptSpec';
 import { heroPromptSpecFor } from '../data/heroPromptSpecs';
@@ -21,10 +21,26 @@ export function calmThemePrompt(prompt: string): string {
     [/\b(hurt|injur\w*|wound\w*|blood\w*|victims?)\b/gi, 'tired'],
     [/\b(tense|tensed|fear\w*|afraid|worried|anxious)\b/gi, 'thoughtful'],
     [/\b(sirens?|alarms?|evacuat\w*|emergency)\b/gi, 'busy'],
+    [/\b(plung\w*|plummet\w*|crash\w*|falling|sinking|tumbl\w*|nose-down|nosedive\w*)\b/gi, 'gliding'],
+    [/\b(mayday|distress)\b/gi, 'call for help'],
+    [/\b(disabled|damaged|failing|broken|shattered|snapp\w*|torn|jagged)\b/gi, 'quiet'],
+    [/\b(terrified|terrifying|stunned|desperate|panicked|frightened|scared|ominous|apocalyptic|violent\w*|brutal|ferocious|fierce|agony)\b/gi, 'hopeful'],
+    [/\b(dangerously|perilously|steep)\b/gi, 'gently'],
+    [/\b(tornado|vortex|supercell|funnel)\b/gi, 'big swirling wind'],
+    [/\b(tsunami|floodwater|torrent)\b/gi, 'big wave'],
+    [/\b(lava|magma|molten|eruption|erupting)\b/gi, 'glowing rock'],
+    [/\b(rubble|debris|fissure)\b/gi, 'stones'],
   ];
   let out = softenHeroPrompt(prompt);
   for (const [re, to] of swaps) out = out.replace(re, to);
-  return out + ' Peaceful storybook illustration: no fire, no smoke, nothing frightening in view; the problem is only suggested by a distant warm glow or the sky.';
+  return out + CALM_SUFFIX;
+}
+
+const CALM_SUFFIX = ' Peaceful storybook illustration: no fire, no smoke, nothing frightening in view; the problem is only suggested by a distant warm glow or the sky.';
+
+/** Calm wording for one picture field (scene, acting, camera, light). */
+export function calmWords(text: string): string {
+  return calmThemePrompt(text).replace(CALM_SUFFIX, '').replace(/ Gentle, wholesome family-film moment;.*$/, '');
 }
 
 export interface ThemeBookOptions {
@@ -125,10 +141,29 @@ export interface PictureContext {
   wide: boolean;
 }
 
-export function themePicturePrompt(book: ThemeBook, p: ThemePicture, anchors: Anchor[], close: boolean, ctx?: PictureContext): string {
+const themeSetting = (book: ThemeBook) => HERO_THEMES.find((t) => t.id === book.story.themeId)?.setting || 'a bright, safe city';
+
+export function themePicturePrompt(book: ThemeBook, p0: ThemePicture, anchors: Anchor[], close: boolean, ctx?: PictureContext, calmLevel: 0 | 1 | 2 = 0): string {
+  // Last tries for a refused picture: 1 = calm wording, 2 = a simple
+  // hopeful moment from the same chapter (no disaster in view).
+  const calm = calmLevel > 0;
+  const p: ThemePicture = calmLevel === 2
+    ? {
+        outfit: p0.outfit,
+        scene: close
+          ? `${book.childName} close-up, a hopeful brave moment in ${themeSetting(book)}`
+          : `${book.childName}${p0.outfit === 'everyday' ? '' : ' in the hero suit'} in a calm, hopeful moment in ${themeSetting(book)}, everyone nearby safe and smiling`,
+        acting: 'brave, kind and hopeful: a warm determined smile, bright eyes',
+        camera: close ? 'emotional close-up' : 'wide cinematic shot',
+        light: 'warm golden light',
+      }
+    : calmLevel === 1
+      ? { ...p0, scene: calmWords(p0.scene), acting: calmWords(p0.acting), camera: calmWords(p0.camera), light: calmWords(p0.light) }
+      : p0;
   const sp = ctx ? specForPicture(book.story.themeId, book.story.pages.length, ctx.page, ctx.wide, book.story.keyPages) : null;
   const hero = `${book.childName} in the ${book.colours} hero suit`;
-  const keyBeat = sp?.key ? sp.beat : null;
+  // calm: last-try version for a refused picture (no disaster key moment).
+  const keyBeat = sp?.key && !calm ? sp.beat : null;
   const prompt = [
     CINEMA,
     sp ? `CINEMATIC STYLE: ${sp.spec.style}.` : '',
@@ -141,31 +176,43 @@ export function themePicturePrompt(book: ThemeBook, p: ThemePicture, anchors: An
     `PERFORMANCE (the emotional heart of this frame): ${p.acting}. Genuine, natural, clearly readable expression that fits this exact moment; never a blank stare or a frozen stock smile.`,
     `CAMERA: ${keyBeat ? adaptSpecText(keyBeat.camera, book.colours, hero) : p.camera}.`,
     `LIGHT: ${keyBeat ? adaptSpecText(keyBeat.lighting, book.colours, hero) : p.light}.`,
-    sp && (p.outfit !== 'everyday' || sp.key) ? `PALETTE: ${adaptPalette(sp.beat.palette, book.colours)}.` : '',
+    sp && !calm && (p.outfit !== 'everyday' || sp.key) ? `PALETTE: ${adaptPalette(sp.beat.palette, book.colours)}.` : '',
     'Action may be dramatic and epic, like a family superhero film, but nobody is ever hurt and there is no blood.',
     SAFETY,
     sp ? `AVOID: ${sp.spec.negative}.` : '',
+    calm ? CALM_SUFFIX : '',
   ].filter(Boolean).join(' ').replace(/\s+/g, ' ');
   return prompt.length <= HERO_PROMPT_CAP ? prompt : prompt.slice(0, HERO_PROMPT_CAP - 1).replace(/\s+\S*$/, '') + '.';
 }
 
-export interface ThemeJob { slot: string; prompt: string; anchors: Anchor[]; aspectRatio: '16:9' | '1:1' }
+export interface ThemeJob {
+  slot: string; prompt: string; anchors: Anchor[]; aspectRatio: '16:9' | '1:1';
+  /** Last-try prompts if the image service refuses twice. */
+  calm?: string;
+  calm2?: string;
+}
 
 const anchorsFor = (o: PictureOutfit): Anchor[] => (o === 'everyday' ? ['everyday'] : o === 'transforming' ? ['everyday', 'cover'] : ['cover']);
 
 /** Every picture of the book in generation order (anchors first). */
 export function themeImageJobs(book: ThemeBook): ThemeJob[] {
   const s = book.story;
+  const job = (slot: string, pic: ThemePicture, anchors: Anchor[], close: boolean, ctx: PictureContext): ThemeJob => ({
+    slot, anchors, aspectRatio: close ? '1:1' : '16:9',
+    prompt: themePicturePrompt(book, pic, anchors, close, ctx),
+    calm: themePicturePrompt(book, pic, anchors, close, ctx, 1),
+    calm2: themePicturePrompt(book, pic, anchors, close, ctx, 2),
+  });
   const jobs: ThemeJob[] = [
-    { slot: 'cover', anchors: [], aspectRatio: '16:9', prompt: themePicturePrompt(book, s.cover, [], false, { page: 'cover', wide: true }) },
-    { slot: 'p01-wide', anchors: [], aspectRatio: '16:9', prompt: themePicturePrompt(book, s.pages[0].wide, [], false, { page: 0, wide: true }) },
+    job('cover', s.cover, [], false, { page: 'cover', wide: true }),
+    job('p01-wide', s.pages[0].wide, [], false, { page: 0, wide: true }),
   ];
   s.pages.forEach((pg, i) => {
     const n = String(i + 1).padStart(2, '0');
-    if (i > 0) jobs.push({ slot: `p${n}-wide`, anchors: anchorsFor(pg.wide.outfit), aspectRatio: '16:9', prompt: themePicturePrompt(book, pg.wide, anchorsFor(pg.wide.outfit), false, { page: i, wide: true }) });
-    jobs.push({ slot: `p${n}-close`, anchors: anchorsFor(pg.close.outfit), aspectRatio: '1:1', prompt: themePicturePrompt(book, pg.close, anchorsFor(pg.close.outfit), true, { page: i, wide: false }) });
+    if (i > 0) jobs.push(job(`p${n}-wide`, pg.wide, anchorsFor(pg.wide.outfit), false, { page: i, wide: true }));
+    jobs.push(job(`p${n}-close`, pg.close, anchorsFor(pg.close.outfit), true, { page: i, wide: false }));
   });
-  jobs.push({ slot: 'back', anchors: ['cover'], aspectRatio: '16:9', prompt: themePicturePrompt(book, s.back, ['cover'], false, { page: 'back', wide: true }) });
+  jobs.push(job('back', s.back, ['cover'], false, { page: 'back', wide: true }));
   return jobs;
 }
 
@@ -189,7 +236,10 @@ export async function generateThemeBookImages(args: {
         try { images[job.slot] = await args.generate({ ...req, prompt: softenHeroPrompt(job.prompt) }); } catch (e2) {
           if (!/refus|safety/i.test(e2 instanceof Error ? e2.message : String(e2))) throw e2;
           // Last try: same people and place, with the hazard only hinted at.
-          images[job.slot] = await args.generate({ ...req, prompt: calmThemePrompt(job.prompt) });
+          try { images[job.slot] = await args.generate({ ...req, prompt: job.calm || calmThemePrompt(job.prompt) }); } catch (e3) {
+            if (!job.calm2 || !/refus|safety/i.test(e3 instanceof Error ? e3.message : String(e3))) throw e3;
+            images[job.slot] = await args.generate({ ...req, prompt: job.calm2 });
+          }
         }
       }
       args.onProgress?.(job.slot, true);
