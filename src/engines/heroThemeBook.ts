@@ -9,7 +9,7 @@ import type { HeroGender } from '../data/superheroes';
 import type { PictureOutfit, ThemePicture, ThemeStory, ThemeStoryPage } from '../data/heroThemeStories';
 import { HERO_THEMES, type HeroTheme } from '../data/heroThemes';
 import { CINEMA, HERO_PROMPT_CAP, SAFETY, softenHeroPrompt, type HeroImageGenerator } from './heroStorybookPipeline';
-import { adaptPalette, adaptSpecText, keyMomentsFor, specForPicture, type SpecPicture } from './heroPromptSpec';
+import { adaptPalette, adaptSpecText, effectiveBeat, keyMomentsFor, specForPicture, type SpecPicture } from './heroPromptSpec';
 import { heroPromptSpecFor } from '../data/heroPromptSpecs';
 
 /** Strongest softening for a picture the image service refused twice. */
@@ -238,7 +238,8 @@ export async function generateThemeBookImages(args: {
           // Last try: same people and place, with the hazard only hinted at.
           try { images[job.slot] = await args.generate({ ...req, prompt: job.calm || calmThemePrompt(job.prompt) }); } catch (e3) {
             if (!job.calm2 || !/refus|safety/i.test(e3 instanceof Error ? e3.message : String(e3))) throw e3;
-            images[job.slot] = await args.generate({ ...req, prompt: job.calm2 });
+            // Last try: only the child's photo as reference (an anchor frame can carry what the filter refused).
+            images[job.slot] = await args.generate({ ...req, prompt: job.calm2, extraReferences: [] });
           }
         }
       }
@@ -277,6 +278,7 @@ export async function writeThemeStory(apiBase: string, theme: HeroTheme, opts: {
       gender: opts.gender, age: opts.age, pages: Math.min(12, opts.pages || 12),
       // The person's cinematic key moments (src/data/heroPromptSpecs).
       keyMoments: keyMomentsFor(theme.id, Math.min(12, opts.pages || 12)),
+      writerNote: heroPromptSpecFor(theme.id)?.writerNote,
     }),
   });
   const data = await res.json().catch(() => null) as { story?: Omit<ThemeStory, 'themeId' | 'heroTitle' | 'powerLine' | 'defaultSuitColours'> } | null;
@@ -339,7 +341,7 @@ export function outlineThemeStory(theme: HeroTheme): ThemeStory {
   const spec = heroPromptSpecFor(theme.id);
   if (spec) {
     [0, 3, 4].forEach((mi, bi) => {
-      const beat = spec.beats[bi];
+      const beat = effectiveBeat(spec.beats[bi]);
       if (!m[mi]) return;
       m[mi] = { ...m[mi], heading: beat.title, wide: { ...m[mi].wide, scene: adaptSpecText(beat.scene, 'their chosen colours', '{name} in the hero suit') } };
     });

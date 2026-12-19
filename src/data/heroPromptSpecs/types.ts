@@ -6,6 +6,9 @@ export interface HeroPromptBeat {
   camera: string;
   lighting: string;
   palette: string;
+  /** Filter-friendly version used instead of scene/camera/lighting when
+   *  the image service refuses the original (approved 19 Dec 2026). */
+  safe?: { scene: string; camera?: string; lighting?: string };
 }
 
 export interface HeroPromptSpec {
@@ -17,4 +20,6 @@ export interface HeroPromptSpec {
   suitWear: string;
   negative: string;
   beats: [HeroPromptBeat, HeroPromptBeat, HeroPromptBeat];
+  /** Extra guidance for the story writer so pages stay drawable. */
+  writerNote?: string;
 }

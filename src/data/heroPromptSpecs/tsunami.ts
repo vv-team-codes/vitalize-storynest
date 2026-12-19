@@ -18,6 +18,8 @@ export const TSUNAMI_SPEC: HeroPromptSpec = {
       camera: "epic ultra-wide beach establishing shot, 24mm anamorphic, low boardwalk perspective exaggerating overwhelming sheer height of incoming wave, razor-sharp foreground wet sand ripples extending clear across horizon tsunami crest",
       lighting: "unsettling abrupt transition from bright sunny coastal glare behind camera to towering freezing slate-blue shadow cast forward off advancing wall",
       palette: "ominous deep emerald, dark slate shadow, wet golden beach sand, bright sky cyan, crisp crimson and gold",
+      // Filter-friendly version (approved 19 Dec 2026); the original above is kept.
+      safe: { scene: "On a sunny beach where the sea has drawn far back over wet shells and kelp, a tall dark-green wave rises far out on the horizon. Families walk calmly uphill with lifeguards guiding them. {hero} rises into the air above the empty sand, facing the distant wave with calm courage, cape lifting in the sea breeze.", camera: "wide beach establishing shot, 24mm anamorphic, low angle from the boardwalk, hero in the foreground, the wave small and distant on the horizon", lighting: "bright coastal sun behind the camera with a cool shadow far out at sea" },
     },
     {
       title: "Splitting the Crest",
@@ -26,6 +28,8 @@ export const TSUNAMI_SPEC: HeroPromptSpec = {
       camera: "sweeping aerial action close-wide shot, 28mm cinema lens, dramatic tilting barrel perspective tucked inside towering glowing green water curtain, hyper-detailed crisp suspended sea droplets, sharp water refraction curves, slight velocity blur along outer edges",
       lighting: "magnificent sunlit emerald translucency glowing intensely through towering liquid wave crest overhead, blazing airborne rainbow mist bursting off shockwave deflection",
       palette: "translucent jade emerald, bright sunlit crest white, refraction gold, crimson armor, cool sunlit sky blue",
+      // Filter-friendly version (approved 19 Dec 2026); the original above is kept.
+      safe: { scene: "Far out at sea, {hero} skims across the face of a tall glassy blue-green wave, arms forward, a shimmering golden ripple turning the crest into a gentle curl that rolls back out to sea, sparkling spray and a small rainbow in the air, the town and pier far away and safe.", camera: "sweeping aerial action shot, 28mm, hero sharp in the foreground against the translucent wave", lighting: "sunlight glowing through the green water, rainbow mist" },
     },
     {
       title: "Gentle Foam on Shore",
@@ -36,4 +40,5 @@ export const TSUNAMI_SPEC: HeroPromptSpec = {
       palette: "warm sandy gold, serene coastal turquoise, frothy foam white, soft glowing sunset amber, crimson and gold",
     },
   ],
+  writerNote: "The giant wave is seen from a distance and never reaches anyone; people are already walking safely uphill. The hero does not run toward the wave on foot; the hero flies or skims, shaping the water into a gentle curl that rolls back out to sea.",
 };

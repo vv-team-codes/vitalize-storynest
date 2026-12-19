@@ -130,7 +130,7 @@ describe('cinematic prompt specs (the person, 19 Dec 2026)', () => {
     const { HERO_THEMES } = await import('../src/data/heroThemes');
     const { HERO_PROMPT_SPECS } = await import('../src/data/heroPromptSpecs');
     const { outlineThemeStory, prepareThemeBook, themeImageJobs } = await import('../src/engines/heroThemeBook');
-    const { keyMomentsFor } = await import('../src/engines/heroPromptSpec');
+    const { keyMomentsFor, effectiveBeat } = await import('../src/engines/heroPromptSpec');
     const { HERO_PROMPT_CAP } = await import('../src/engines/heroStorybookPipeline');
     for (const theme of HERO_THEMES) {
       const spec = HERO_PROMPT_SPECS[theme.id];
@@ -144,10 +144,14 @@ describe('cinematic prompt specs (the person, 19 Dec 2026)', () => {
         expect(j.prompt).not.toMatch(/red-and-gold|gold-and-red|gold (chestplate|armor|gauntlets?)\b/i);
       }
       // Crisis, climax and resolution land on pages 6, 10 and 11.
-      expect(jobs.find((j) => j.slot === 'p06-wide')!.prompt).toContain(spec.beats[0].camera.slice(0, 30));
-      expect(jobs.find((j) => j.slot === 'p10-wide')!.prompt).toContain(spec.beats[1].camera.slice(0, 30));
-      expect(jobs.find((j) => j.slot === 'p11-wide')!.prompt).toContain(spec.beats[2].camera.slice(0, 30));
+      expect(jobs.find((j) => j.slot === 'p06-wide')!.prompt).toContain(effectiveBeat(spec.beats[0]).camera.slice(0, 30));
+      expect(jobs.find((j) => j.slot === 'p10-wide')!.prompt).toContain(effectiveBeat(spec.beats[1]).camera.slice(0, 30));
+      expect(jobs.find((j) => j.slot === 'p11-wide')!.prompt).toContain(effectiveBeat(spec.beats[2]).camera.slice(0, 30));
       expect(keyMomentsFor(theme.id).map((k) => k.page)).toEqual([6, 10, 11]);
+      if (['plane', 'tsunami', 'storm'].includes(theme.id)) {
+        expect(spec.writerNote).toBeTruthy();
+        expect(jobs.find((j) => j.slot === 'p06-wide')!.prompt).not.toMatch(/plunges|tear diagonally|sprints powerfully down/i);
+      }
     }
   });
 });

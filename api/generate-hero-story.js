@@ -69,6 +69,7 @@ function userPrompt(b) {
       ...b.keyMoments.map((k) => `Page ${k.page} - "${k.title}" (${k.stage}): ${k.scene} Camera: ${k.camera} Light: ${k.lighting}`),
       'Use the moment titles (or close to them) as those pages\' headings. Keep the hero a real child of the stated age in these moments: brave and strong, but with a child\'s body and feelings.',
     ] : []),
+    ...(b.writerNote ? [`PICTURE RULES FOR THIS THEME (every page, every picture): ${b.writerNote}`] : []),
     `Write exactly ${b.pages} pages.`,
     'JSON shape: {"title": string with {name}, "subtitle": string, "villain": string or "" (one-line visual description of an original villain or runaway machine, repeated for consistency), "cast": [one-line visual descriptions of recurring characters, including the villain], "cover": picture, "back": picture plus "blurb" (2-3 sentences), "pages": [{"heading": string, "narration": string, "dialogue": string in double quotes, "wide": picture, "close": picture}]}',
     'picture = {"scene": string, "acting": string, "camera": string, "light": string, "outfit": "everyday"|"transforming"|"suit"}.',
@@ -193,6 +194,7 @@ module.exports = async function handler(req, res) {
       title: str(k && k.title, 80), stage: str(k && k.stage, 60), scene: str(k && k.scene, 900),
       camera: str(k && k.camera, 400), lighting: str(k && k.lighting, 400),
     })).filter((k) => k.title && k.scene) : [],
+    writerNote: str(raw.writerNote, 600),
   };
   if (!body.label || !body.beats.length) return send(res, 400, { error: 'bad-request' });
 

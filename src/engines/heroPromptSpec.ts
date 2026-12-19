@@ -22,6 +22,7 @@ const SUIT_PART = /\b(?:brushed |metallic |scuffed |scorched |scratched |polishe
 /** Replace the spec's hard-coded red-and-gold suit with the chosen colours. */
 export function adaptSpecText(text: string, colours: string, hero: string): string {
   return text
+    .replace(/\{hero\}/g, hero)
     .replace(HERO_PHRASE, hero)
     .replace(/\b(?:red-and-gold|gold-and-red)\b/gi, colours)
     .replace(SUIT_PART, (_m, part: string) => (part === 'visor/chestplate' ? 'suit chestplate' : `suit ${part}`))
@@ -34,6 +35,10 @@ export function adaptPalette(palette: string, colours: string): string {
   const p = adaptSpecText(palette.replace(/\b(?:crimson red, brushed gold|crimson and gold|red and gold|sharp red and gold|metallic crimson and gold|rich crimson and gold|weathered crimson and gold|muted red and gold|crisp crimson and gold|dusted crimson and gold)\b/gi, `${colours} (suit)`), colours, 'the hero');
   return `${p}. The suit is ${colours} exactly; any other red or gold here belongs to the light and the setting, never to the suit`;
 }
+
+/** The beat as drawn: the filter-friendly version when there is one. */
+export const effectiveBeat = (b: HeroPromptBeat): HeroPromptBeat =>
+  b.safe ? { ...b, scene: b.safe.scene, camera: b.safe.camera || b.camera, lighting: b.safe.lighting || b.lighting } : b;
 
 export interface SpecPicture {
   spec: HeroPromptSpec;
@@ -51,13 +56,14 @@ export interface SpecPicture {
 export function specForPicture(themeId: string, pageCount: number, page: number | 'cover' | 'back', wide: boolean, keyPages?: [number, number, number]): SpecPicture | null {
   const spec = heroPromptSpecFor(themeId);
   if (!spec) return null;
-  if (page === 'cover') return { spec, beat: spec.beats[1], key: false, wear: false };
-  if (page === 'back') return { spec, beat: spec.beats[2], key: false, wear: true };
+  const beats = spec.beats.map(effectiveBeat) as [HeroPromptBeat, HeroPromptBeat, HeroPromptBeat];
+  if (page === 'cover') return { spec, beat: beats[1], key: false, wear: false };
+  if (page === 'back') return { spec, beat: beats[2], key: false, wear: true };
   const [k1, k2, k3] = keyPagesFor(pageCount, keyPages);
   const n = page + 1;
   const idx = n === k1 ? 0 : n === k2 ? 1 : n === k3 ? 2 : -1;
-  if (idx >= 0) return { spec, beat: spec.beats[idx as 0 | 1 | 2], key: wide, wear: true };
-  const beat = n < k1 ? spec.beats[0] : n < k3 ? spec.beats[1] : spec.beats[2];
+  if (idx >= 0) return { spec, beat: beats[idx as 0 | 1 | 2], key: wide, wear: true };
+  const beat = n < k1 ? beats[0] : n < k3 ? beats[1] : beats[2];
   return { spec, beat, key: false, wear: n > k1 };
 }
 
@@ -66,7 +72,7 @@ export function keyMomentsFor(themeId: string, pageCount = 12, keyPages?: [numbe
   const spec = heroPromptSpecFor(themeId);
   if (!spec) return [];
   const pages = keyPagesFor(pageCount, keyPages);
-  return spec.beats.map((b, i) => ({
+  return spec.beats.map(effectiveBeat).map((b, i) => ({
     page: pages[i],
     title: b.title,
     stage: b.stage,

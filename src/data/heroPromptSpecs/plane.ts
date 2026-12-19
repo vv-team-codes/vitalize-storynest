@@ -18,6 +18,8 @@ export const PLANE_SPEC: HeroPromptSpec = {
       camera: "wide aerial chase shot, 35mm anamorphic, slightly tilted tracking angle alongside cockpit fuselage, crisp focus on falling aircraft nose and diving hero against smeared golden cloud banks",
       lighting: "intense blazing horizontal golden-hour sun flaring off brushed aluminum fuselage, heavy dark engine smoke trail cutting sunlit clouds",
       palette: "burnished sunset amber, charcoal smoke, crisp aluminum white, deep crimson, radiant gold",
+      // Filter-friendly version (approved 19 Dec 2026); the original above is kept.
+      safe: { scene: "At golden hour above glowing amber clouds, a big twin-engine passenger jet glides steadily and level, one engine quiet. {hero} flies alongside a short distance from the cockpit window, waving reassuringly to the pilots, cape streaming in the wind, sunset light reflecting off the suit.", camera: "wide aerial shot, 35mm anamorphic, hero in the foreground with the plane gliding behind, crisp focus on the hero's face", lighting: "warm horizontal golden-hour sun flaring softly off the plane and the suit" },
     },
     {
       title: "Holding the Belly",
@@ -26,6 +28,8 @@ export const PLANE_SPEC: HeroPromptSpec = {
       camera: "dynamic medium-wide underbelly shot, 24mm cinema wide, low upward aerial tilt emphasizing colossal aircraft scale versus human hero, hero and rivets razor-sharp, city skyline sweeping past with realistic velocity blur",
       lighting: "dramatic underside bounce light from bright hazy horizon mixed with glowing amber energy ripples across wet metallic belly skin and thick wingtip contrails",
       palette: "twilight steel blue, golden amber refraction, brushed aircraft silver, vibrant red, warm metallic gold",
+      // Filter-friendly version (approved 19 Dec 2026); the original above is kept.
+      safe: { scene: "Above sunlit clouds over a sparkling harbor, {hero} flies in the foreground, arms spread wide, guiding the way with a soft ribbon of golden light; far behind, a big passenger plane flies calmly and level toward a distant airport runway.", camera: "dynamic medium-wide aerial shot, 24mm, slightly low angle, the hero large and sharp in the foreground with the plane flying calmly far behind", lighting: "warm sunset light with a gentle golden shimmer from the ribbon of light and soft wingtip contrails" },
     },
     {
       title: "Safe Touchdown",
@@ -36,4 +40,5 @@ export const PLANE_SPEC: HeroPromptSpec = {
       palette: "wet asphalt charcoal, emergency crimson and cyan, cool twilight mist, muted red and gold",
     },
   ],
+  writerNote: "Tell the danger in words (a storm, a quiet engine, the pilots' calm voices); never show the plane falling, smoking or tilting steeply, and the hero never touches or holds the plane in flight. The hero flies a short distance beside or ahead of the plane and guides it with a soft glowing cushion of air, while the plane glides steadily and level.",
 };

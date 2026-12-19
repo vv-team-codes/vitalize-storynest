@@ -18,6 +18,8 @@ export const STORM_SPEC: HeroPromptSpec = {
       camera: "ultra-wide urban disaster shot, 24mm anamorphic, low central street canyon view drawing vertical lines straight into swirling monster funnel, deep stormy focus across flying debris particles, gleaming wet asphalt, and hovering hero",
       lighting: "unnatural brooding tornado-green daytime gloom interrupted by dim flickering car headlights and distant yellow streetlamp flashes across pouring slanted sheets of rain",
       palette: "supercell bruise green, dark asphalt charcoal, dusty swirling grey, muted skyscraper glass, sharp red and gold",
+      // Filter-friendly version (approved 19 Dec 2026); the original above is kept.
+      safe: { scene: "Under huge swirling green-grey storm clouds at the edge of a modern city, a tall spinning wind column moves across empty fields toward the outskirts. {hero} hovers steadily in front of it, cape snapping in the rain, shoulders squared, the city lights calm behind.", camera: "ultra-wide shot, 24mm anamorphic, low angle, hero centred between the city and the distant storm", lighting: "moody storm light with soft streetlamp glows and slanting rain" },
     },
     {
       title: "Inside the Vortex",
@@ -26,6 +28,8 @@ export const STORM_SPEC: HeroPromptSpec = {
       camera: "dramatic low-tilted medium action shot, 35mm cinema wide, steep Dutch upward tilt emphasizing vertical violent storm funnel spiraling around hero, razor-sharp windblown droplets on brow, deflected debris swirling dynamically around soft foreground rim",
       lighting: "blinding split-second jagged white lightning flash backlighting swirling debris wall in intense crisp high contrast against shimmering golden pressure ripples",
       palette: "storm cloud obsidian, blinding lightning white, refracted amber shimmer, drenched crimson, wet gleaming gold",
+      // Filter-friendly version (approved 19 Dec 2026); the original above is kept.
+      safe: { scene: "High above the city rooftops, {hero} holds both arms up, creating a calm shimmering dome of still air over the towers; rain bends gently around it and the swirling storm clouds slide away; a distant flash of lightning lights the clouds.", camera: "dramatic low-angle medium shot, 35mm, hero sharp against the swirling sky", lighting: "bright lightning flash in the distance and golden shimmer from the dome" },
     },
     {
       title: "Breaking the Clouds",
@@ -36,4 +40,5 @@ export const STORM_SPEC: HeroPromptSpec = {
       palette: "slate receding storm blue, brilliant crepuscular sun gold, sparkling clear puddles, rich crimson and gold",
     },
   ],
+  writerNote: "Show the storm as huge swirling clouds and wind over the edge of the city; no flying debris, broken glass or people in danger in view. The hero shields the city with a calm shimmering bubble of still air.",
 };
