@@ -103,3 +103,24 @@ describe('outline backup story', () => {
     }
   });
 });
+
+describe('Superhero Storybook in My Creations', () => {
+  it('saves story + pictures, draft until every picture is there', async () => {
+    const { findHeroTheme } = await import('../src/data/heroThemes');
+    const { outlineThemeStory, prepareThemeBook, themeImageJobs } = await import('../src/engines/heroThemeBook');
+    const { buildHeroThemeProject } = await import('../src/engines/heroThemeProject');
+    const theme = findHeroTheme('wildfire')!;
+    const story = outlineThemeStory(theme);
+    const base = { themeId: theme.id, themeLabel: theme.label, childName: 'Aarav', gender: 'boy' as const, age: 8, story, id: 'x', photo: 'data:image/jpeg;base64,AA', createdAt: 'a', updatedAt: 'b' };
+    const draft = buildHeroThemeProject({ ...base, images: { cover: 'c', 'p01-wide': 'w' } });
+    expect(draft.status).toBe('draft');
+    expect(draft.type).toBe('book');
+    expect(draft.heroTheme?.story.pages.length).toBe(12);
+    expect(draft.pages?.length).toBe(1);
+    const all = Object.fromEntries(themeImageJobs(prepareThemeBook(story, { childName: 'Aarav' })).map((j) => [j.slot, 'img']));
+    const done = buildHeroThemeProject({ ...base, images: all });
+    expect(done.status).toBe('completed');
+    expect(done.pages?.length).toBe(12);
+    expect(done.title).toContain('Aarav');
+  });
+});

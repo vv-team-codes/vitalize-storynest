@@ -21,6 +21,7 @@ import { downloadTextFile } from '../engines/mediaEngine';
 import { DREAM_JOBS, dreamBookFileName } from '../data/dreamJobs';
 import { buildDreamJobPdf } from '../engines/dreamJobPdf';
 import { HdImageDownloads } from '../components/common/HdImageDownloads';
+import { heroThemePdfBlob } from '../engines/heroThemeProject';
 import type { EkiddyProject, ProjectStatus, ProjectType } from '../types/ekiddy';
 
 type SectionTab = 'all' | 'recent' | 'draft' | 'completed';
@@ -60,6 +61,26 @@ export const ProjectsPage: React.FC = () => {
   }, [projects, query, typeFilter, sectionTab]);
 
   const countByStatus = (status: ProjectStatus) => projects.filter((p) => p.status === status).length;
+
+  const [pdfBusyId, setPdfBusyId] = useState<string | null>(null);
+  const saveBlob = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
+  const handleDownloadHeroThemePdf = async (p: EkiddyProject) => {
+    if (!p.heroTheme || !p.characterUploadDataUrl) return;
+    setPdfBusyId(p.id);
+    try {
+      const { blob, name } = await heroThemePdfBlob(p.heroTheme, p.characterUploadDataUrl);
+      saveBlob(blob, name);
+    } finally {
+      setPdfBusyId(null);
+    }
+  };
+  const filmName = (p: EkiddyProject) => `${p.title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ekiddy-film'}.${p.film?.extension || 'webm'}`;
 
   const handleDownloadDreamPdf = async (p: EkiddyProject) => {
     if (!p.dreamJob) return;
@@ -210,7 +231,7 @@ export const ProjectsPage: React.FC = () => {
       ) : (
         <div className="grid-auto-cards">
           {filtered.map((proj) => {
-            const thumb = proj.superhero?.coverImageDataUrl || proj.dreamJob?.coverImageDataUrl || proj.pages?.[0]?.illustrationSvgDataUrl;
+            const thumb = proj.heroTheme?.images.cover || proj.superhero?.coverImageDataUrl || proj.dreamJob?.coverImageDataUrl || proj.pages?.[0]?.illustrationSvgDataUrl;
 
             const TypeIcon =
               proj.type === 'book'
@@ -350,6 +371,25 @@ export const ProjectsPage: React.FC = () => {
                       onClick={() => setReaderProject(proj)}
                     >
                       Read
+                    </button>
+                  )}
+                  {proj.heroTheme && proj.status === 'completed' && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      disabled={pdfBusyId === proj.id}
+                      onClick={() => void handleDownloadHeroThemePdf(proj)}
+                    >
+                      {pdfBusyId === proj.id ? 'Making PDF...' : 'HD PDF'}
+                    </button>
+                  )}
+                  {proj.film?.video && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => saveBlob(proj.film!.video, filmName(proj))}
+                    >
+                      Film
                     </button>
                   )}
                   {proj.dreamJob && proj.status === 'completed' && (

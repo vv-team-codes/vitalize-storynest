@@ -340,7 +340,12 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     setEditingProjectId(project.id);
     setTemplateSeed(null);
-    setActiveRoute(project.type);
+    if (project.heroTheme) {
+      setActiveRoute('herobook');
+      window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/hero-book');
+    } else {
+      setActiveRoute(project.type);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

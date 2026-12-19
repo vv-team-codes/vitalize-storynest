@@ -3,13 +3,14 @@
 // print PDF, all with the backend engines:
 // One theme per book, max 12 pages, 2 pictures per page:
 // src/engines/heroThemeBook.ts + src/engines/heroThemePdf.ts
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Sparkles } from 'lucide-react';
 import { THEME_STORIES, type ThemeStory } from '../data/heroThemeStories';
 import { HERO_THEMES } from '../data/heroThemes';
-import { toJpeg, type JpegImage } from '../engines/dreamJobPdf';
+import { toJpeg } from '../engines/dreamJobPdf';
+import { useEkiddy } from '../context/EkiddyContext';
+import { buildHeroThemeProject, heroThemePdfBlob, type HeroThemeSave } from '../engines/heroThemeProject';
 import { generateThemeBookImages, outlineThemeStory, prepareThemeBook, themeImageJobs, writeThemeStory } from '../engines/heroThemeBook';
-import { buildThemeBookPdf } from '../engines/heroThemePdf';
 import { imageServiceGenerator } from '../engines/heroStorybookPipeline';
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
@@ -20,29 +21,12 @@ function bytesToDataUrl(bytes: Uint8Array): string {
   return 'data:image/jpeg;base64,' + btoa(bin);
 }
 
-/** Print master: 2x high-quality canvas upscale, JPEG q0.95. */
-async function hdJpeg(dataUrl: string, scale = 2): Promise<JpegImage> {
-  const img = new Image();
-  await new Promise<void>((ok, bad) => { img.onload = () => ok(); img.onerror = () => bad(new Error('image load failed')); img.src = dataUrl; });
-  const w = Math.round(img.naturalWidth * scale);
-  const h = Math.round(img.naturalHeight * scale);
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const ctx = c.getContext('2d');
-  if (!ctx) throw new Error('no canvas');
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, 0, 0, w, h);
-  const b64 = c.toDataURL('image/jpeg', 0.95).split(',')[1];
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return { bytes, width: w, height: h };
-}
-
 const CHOICES = HERO_THEMES.map((t) => ({ value: t.id, label: `${t.label} - ${t.heroTitle.replace(/^the /, 'The ')}` }));
 
 export const HeroBookPage: React.FC = () => {
+  const { projects, editingProjectId, saveProject } = useEkiddy();
+  const newId = () => `herobook-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const projectRef = useRef<{ id: string; createdAt: string }>({ id: newId(), createdAt: new Date().toISOString() });
   const [photo, setPhoto] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [gender, setGender] = useState<'boy' | 'girl'>('boy');
@@ -58,6 +42,27 @@ export const HeroBookPage: React.FC = () => {
   const [pdfUrl, setPdfUrl] = useState<{ url: string; name: string } | null>(null);
   // "Try again" keeps the story and finished pictures, and only fills the gaps.
   const cache = useRef<{ key: string; story?: ThemeStory; images: Record<string, string> }>({ key: '', images: {} });
+  const keyOf = (p: string, n: string, g: string, a: number, c: string, t: string) => [p.length, p.slice(-64), n.trim(), g, a, c, t].join('|');
+
+  // Reopened from My Creations: restore the book, keep its story and pictures.
+  useEffect(() => {
+    const saved = projects.find((p) => p.id === editingProjectId && p.heroTheme);
+    if (!saved?.heroTheme || !saved.characterUploadDataUrl) return;
+    const h = saved.heroTheme;
+    projectRef.current = { id: saved.id, createdAt: saved.createdAt };
+    setPhoto(saved.characterUploadDataUrl); setName(h.childName); setGender(h.gender); setAge(h.age);
+    setColours(h.suitColours || ''); setChoice(h.themeId);
+    cache.current = { key: keyOf(saved.characterUploadDataUrl, h.childName, h.gender, h.age, h.suitColours || '', h.themeId), story: h.story, images: { ...h.images } };
+    setThumbs(Object.values(h.images));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingProjectId]);
+
+  /** Save the book (story + finished pictures) to My Creations. */
+  const saveToCreations = (theme: (typeof HERO_THEMES)[number], story: ThemeStory, photoUrl: string) => {
+    const save: HeroThemeSave = { themeId: theme.id, themeLabel: theme.label, childName: name, gender, age, suitColours: colours || undefined, story, images: { ...cache.current.images } };
+    saveProject(buildHeroThemeProject({ ...save, id: projectRef.current.id, photo: photoUrl, createdAt: projectRef.current.createdAt, updatedAt: new Date().toISOString() }));
+    return save;
+  };
 
   const onPhoto = async (file: File | undefined) => {
     if (!file) return;
@@ -70,8 +75,12 @@ export const HeroBookPage: React.FC = () => {
     if (!photo || !name.trim()) { setError('Add a clear photo of the child and the child\'s name.'); return; }
     setBusy(true); setError(''); setPdfUrl(null); setDone(0); setThumbs([]);
     const theme = HERO_THEMES.find((t) => t.id === choice)!;
-    const key = [photo.length, photo.slice(-64), name.trim(), gender, age, colours, choice].join('|');
-    if (cache.current.key !== key) cache.current = { key, images: {} };
+    const key = keyOf(photo, name, gender, age, colours, choice);
+    if (cache.current.key !== key) {
+      // Different child or theme: a new book in My Creations.
+      if (cache.current.key) projectRef.current = { id: newId(), createdAt: new Date().toISOString() };
+      cache.current = { key, images: {} };
+    }
     const service = imageServiceGenerator(API_BASE);
     const generate: typeof service = async (req) => {
       const hit = cache.current.images[req.slot];
@@ -80,12 +89,18 @@ export const HeroBookPage: React.FC = () => {
       cache.current.images[req.slot] = img;
       return img;
     };
-    const onProgress = (_slot: string, ok: boolean) => { if (ok) setDone((d) => d + 1); };
+    let story: ThemeStory | undefined;
+    let made = 0;
+    const onProgress = (_slot: string, ok: boolean) => {
+      if (!ok) return;
+      setDone((d) => d + 1);
+      // Keep My Creations up to date while pictures arrive.
+      if (story && ++made % 4 === 0) saveToCreations(theme, story, photo);
+    };
     try {
-      const photoJpeg = await toJpeg(photo, 1024, 0.9);
       // Story: hand-written when the theme has one, else freshly written
       // by the story writer (one retry), else the outline backup.
-      let story: ThemeStory | undefined = THEME_STORIES[theme.id] || cache.current.story;
+      story = THEME_STORIES[theme.id] || cache.current.story;
       if (!story) {
         setPhase('Writing your story... (about 2 to 3 minutes)');
         for (let attempt = 0; attempt < 2 && !story; attempt++) {
@@ -94,21 +109,17 @@ export const HeroBookPage: React.FC = () => {
         story = story || outlineThemeStory(theme);
         cache.current.story = story;
       }
+      saveToCreations(theme, story, photo);
       const book = prepareThemeBook(story, { childName: name, gender, age, suitColours: colours || undefined });
       setTotal(themeImageJobs(book).length);
       setPhase('');
       const { images, failures } = await generateThemeBookImages({ book, photo, generate, onProgress });
+      const save = saveToCreations(theme, story, photo);
       setThumbs(Object.values(images));
-      if (failures.length) throw new Error(`${failures.length} picture(s) could not be made. Please try again in a minute.`);
+      if (failures.length) throw new Error(`${failures.length} picture(s) could not be made. Your book is saved in My Creations; press the button again in a minute to finish it.`);
       setPhase('Making your HD PDF...');
-      const pages = [];
-      for (let i = 0; i < book.story.pages.length; i++) {
-        const n = String(i + 1).padStart(2, '0');
-        pages.push({ wide: await hdJpeg(images[`p${n}-wide`]), close: await hdJpeg(images[`p${n}-close`]) });
-      }
-      const blob = buildThemeBookPdf(book, { photo: photoJpeg, cover: await hdJpeg(images.cover), back: await hdJpeg(images.back), pages });
-      const title = book.title;
-      setPdfUrl({ url: URL.createObjectURL(blob), name: `${title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}.pdf` });
+      const pdf = await heroThemePdfBlob(save, photo);
+      setPdfUrl({ url: URL.createObjectURL(pdf.blob), name: pdf.name });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
@@ -123,7 +134,7 @@ export const HeroBookPage: React.FC = () => {
         <h1 style={{ margin: 0 }}>Superhero Storybook</h1>
         <p className="field-hint" style={{ margin: 0 }}>
           Upload a clear, front-facing photo of the child. We turn the child into an original superhero and make a
-          realistic, cinematic 12-page storybook (two pictures on every page) with an HD print PDF. Takes about 10 to 15 minutes; keep this page open.
+          realistic, cinematic 12-page storybook (two pictures on every page) with an HD print PDF. Takes about 10 to 15 minutes; keep this page open. Every book is saved in My Creations, where you can download it again.
         </p>
         <div className="field-group">
           <label className="field-label" htmlFor="hb-photo">Child's photo *</label>

@@ -416,7 +416,7 @@ export const AnimationStudioPage: React.FC = () => {
     });
   };
 
-  const saveAnimProject = (overrideScenes = scenes) => {
+  const saveAnimProject = (overrideScenes = scenes, film?: EkiddyProject['film']) => {
     const now = new Date().toISOString();
     const existing = projects.find((p) => p.id === projectId);
     const proj: EkiddyProject = {
@@ -438,6 +438,7 @@ export const AnimationStudioPage: React.FC = () => {
       sampleCharacterId: selectedSampleId,
       characterUploadDataUrl: charUploadUrl,
       scenes: overrideScenes,
+      film: film || existing?.film,
     };
     saveProject(proj);
   };
@@ -622,6 +623,8 @@ export const AnimationStudioPage: React.FC = () => {
     if (rvJoinedUrl) URL.revokeObjectURL(rvJoinedUrl);
     setRvJoinedUrl(URL.createObjectURL(result.blob));
     setRvJoinedExt(result.extension);
+    // Keep the finished film in My Creations (user, 19 Dec 2026).
+    saveAnimProject(scenes, { video: result.blob, extension: result.extension, srt: result.srt, madeAt: new Date().toISOString() });
     setFilmPlans(result.plans);
     setFilmCues(result.cues);
     if (srtUrl) URL.revokeObjectURL(srtUrl);

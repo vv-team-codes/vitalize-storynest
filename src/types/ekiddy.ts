@@ -193,6 +193,10 @@ export interface EkiddyProject {
     /** Ultra HD per-panel pictures, cover + chapters + back. */
     ultraHdImages?: (string | null)[];
   };
+  /** Superhero Storybook (themed, 12 pages): story + finished pictures. */
+  heroTheme?: import('../engines/heroThemeProject').HeroThemeSave;
+  /** Finished animated film (kept in My Creations to watch/download again). */
+  film?: { video: Blob; extension: string; srt?: string; madeAt: string };
   type: ProjectType;
   title: string;
   idea: string;
