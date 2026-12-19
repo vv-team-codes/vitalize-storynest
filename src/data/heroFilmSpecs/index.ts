@@ -16,6 +16,7 @@ import { VOLCANO_FILM } from './volcano';
 import { EARTHQUAKE_FILM } from './earthquake';
 
 export * from './types';
+export * from './shots';
 export { HERO_FILM_CONFIG } from './config';
 
 export const HERO_FILM_SPECS: Record<string, HeroFilmSpec> = {

@@ -4,6 +4,8 @@ export interface HeroFilmSpec {
   music: string;
   /** Background sound for the clips (used when the video model makes sound). */
   ambience: string;
+  /** Small background movement for every clip of this theme. */
+  ambientMotion: string;
   /** Movement for the three big moments (crisis, climax, resolution). */
   keyMotions: [string, string, string];
 }

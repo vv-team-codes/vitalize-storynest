@@ -7,6 +7,7 @@ export const EARTHQUAKE_FILM: HeroFilmSpec = {
   themeId: "earthquake",
   music: "tense low strings and heartbeat drums, resolving into a gentle warm piano theme",
   ambience: "rumbling ground, falling stones, a subway echo, then quiet morning birds",
+  ambientMotion: "dust drifting slowly through shafts of light",
   keyMotions: [
     "the street shakes and dust rises as {hero} moves through the crowd toward the subway entrance",
     "inside the subway: {hero} holds the heavy ceiling beam steady above the commuters, dust floating in shafts of sunlight",

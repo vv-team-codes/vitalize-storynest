@@ -7,6 +7,7 @@ export const TSUNAMI_FILM: HeroFilmSpec = {
   themeId: "tsunami",
   music: "deep ocean drums and rising strings, bursting into a bright joyful theme with the rainbow",
   ambience: "sea drawing back, gulls, the roar of a wave far away, gentle surf at the end",
+  ambientMotion: "sea spray drifting and gulls gliding over the water",
   keyMotions: [
     "sunny beach: families walk uphill as {hero} rises into the air above the empty sand, facing the far-off wave",
     "camera skims beside {hero} along the glassy green wave, a golden ripple curling the crest back out to sea in a rainbow spray",

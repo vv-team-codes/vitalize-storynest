@@ -7,6 +7,7 @@ export const DAM_FILM: HeroFilmSpec = {
   themeId: "dam",
   music: "thunderous drums and strings like rushing water, settling into a peaceful valley theme",
   ambience: "heavy rain, roaring water, cracking concrete in the distance, birds after the storm",
+  ambientMotion: "rain falling and mist rising from the river",
   keyMotions: [
     "wide valley shot in the rain: {hero} streaks low toward the cracking dam while the little town glows far below",
     "low camera on the river rocks: {hero} pushes the boulders together and a golden wave of energy turns the water into a side channel",

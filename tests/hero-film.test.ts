@@ -28,6 +28,35 @@ describe('superhero animated movie', () => {
     }
   });
 
+  it('prompts follow the template order and give every chapter its own shot', () => {
+    const plan = planThemeFilm(bookFor('storm'));
+    for (const s of plan.shots) {
+      expect(s.motionPrompt).toMatch(/^(Camera: .+ Action: |Shot: )/);
+      expect(s.motionPrompt).toMatch(/Atmosphere: clouds swirling/);
+      expect(s.motionPrompt).toMatch(/Sound: .*no speech/);
+    }
+    expect(new Set(plan.shots.map((s) => s.role)).size).toBe(14);
+    expect(plan.negativePrompt).toMatch(/morphing/);
+    expect(planThemeFilm(bookFor('storm'), { withSound: false }).shots[0].motionPrompt).not.toMatch(/Sound:/);
+  });
+
+  it('fal.ai video service: inputs match each model, and it waits for a key', async () => {
+    const svc = (await import('../api/generate-video-fal.js')).default as any;
+    const { MODELS, buildInput } = svc;
+    const base = { prompt: 'p', image: 'data:image/jpeg;base64,AA', duration: 6, aspect_ratio: '16:9', with_audio: true, seed: 42 };
+    expect(buildInput(MODELS['veo31-fast'], base)).toMatchObject({ prompt: 'p', image_url: base.image, duration: '6s', generate_audio: true, aspect_ratio: '16:9', seed: 42 });
+    expect(buildInput(MODELS['veo31-fast'], { ...base, duration: 5 }).duration).toMatch(/^(4|6)s$/);
+    const k = buildInput(MODELS['kling-v3-turbo-std'], base);
+    expect(k).toEqual({ prompt: 'p', image_url: base.image, duration: '6' });
+    let out: any = null;
+    const res = { setHeader() {}, status(c: number) { out = { c }; return this; }, json(b: any) { out.b = b; } };
+    delete process.env.FAL_KEY;
+    await svc({ method: 'POST', url: '/api/generate-video-fal', headers: {}, body: base }, res);
+    expect(out).toEqual({ c: 503, b: { error: 'not-configured' } });
+    await svc({ method: 'GET', url: '/api/generate-video-fal?action=capabilities', headers: {} }, res);
+    expect(out.b).toMatchObject({ ready: false, model: 'kling-v3-turbo-std' });
+  });
+
   it('plane movie keeps the filter-friendly big moments', () => {
     const plan = planThemeFilm(bookFor('plane'));
     const climax = plan.shots.find((s) => s.chapter === 10)!;

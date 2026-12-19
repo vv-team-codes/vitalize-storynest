@@ -8,7 +8,7 @@
 // Each clip gets a short movement prompt (the theme's film spec for the
 // three big moments, a gentle camera move elsewhere) and a narrator line
 // cut from the chapter text. Clips + narration are joined into one movie.
-import { heroFilmSpecFor, HERO_FILM_CONFIG } from '../data/heroFilmSpecs';
+import { CHAPTER_ROLES, FILM_NEGATIVE, heroFilmSpecFor, HERO_FILM_CONFIG, SHOT_TEMPLATES, type ShotRole } from '../data/heroFilmSpecs';
 import { heroPromptSpecFor } from '../data/heroPromptSpecs';
 import { adaptSpecText, keyPagesFor } from './heroPromptSpec';
 import type { ThemeBook } from './heroThemeBook';
@@ -17,7 +17,7 @@ import { MIN_RATE } from './film/timeline';
 import type { VideoClipRequest, VideoServiceError } from './videoService';
 
 /** The video service accepts at most 1200 characters (it adds its own locks). */
-export const FILM_PROMPT_CAP = 950;
+export const FILM_PROMPT_CAP = 1100;
 
 export interface ThemeFilmShot {
   id: string;
@@ -26,6 +26,7 @@ export interface ThemeFilmShot {
   /** 1-based chapter, or null for the title and ending clips. */
   chapter: number | null;
   heading: string;
+  role: ShotRole;
   durationSec: number;
   motionPrompt: string;
   narration: string;
@@ -39,52 +40,65 @@ export interface ThemeFilmPlan {
   ambience: string;
   /** Character lock sent with every clip (same child, same suit). */
   characterLock: string;
+  negativePrompt: string;
   shots: ThemeFilmShot[];
   totalSec: number;
 }
 
-const CAMERA_MOVES = [
-  'slow cinematic push-in',
-  'gentle sideways tracking move',
-  'slow orbit around the hero',
-  'rising crane move',
-  'smooth handheld follow',
-  'slow pull-back revealing the scene',
-];
+interface ShotParts { camera: string; action: string; mood: string; keyMotion?: string }
 
-const firstSentences = (text: string, max = 160) => {
-  const s = text.replace(/\s+/g, ' ').trim();
-  const cut = s.slice(0, max);
-  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '), cut.lastIndexOf(', '));
-  return (end > 40 ? cut.slice(0, end) : cut).replace(/[.;,]$/, '');
-};
-
-function clipPrompt(book: ThemeBook, motion: string, style: string): string {
-  const p = [
-    `Animate this exact picture as a shot from a live-action family superhero film: ${motion}.`,
-    `Keep ${book.childName} exactly as in the picture: the same ${book.age}-year-old ${book.gender}, same face and hair, the ${book.colours} hero suit unchanged, face uncovered.`,
-    style ? `Look: ${style}.` : '',
-    'Smooth natural motion, realistic physics, steady faces, no morphing. Kid-safe: nobody is hurt. No text or logos.',
-  ].filter(Boolean).join(' ').replace(/\s+/g, ' ');
+/**
+ * One clip prompt, always in the same order (camera, action, atmosphere,
+ * sound, then the locks). The first frame already shows who and where, so
+ * this says only what moves (see src/data/heroFilmSpecs/shots.ts).
+ */
+function clipPrompt(book: ThemeBook, parts: ShotParts, extras: { ambient: string; sound: string; style: string }): string {
+  const lines = [
+    parts.keyMotion
+      ? `Shot: ${parts.keyMotion}.`
+      : `Camera: ${parts.camera}. Action: ${parts.action}.`,
+    `Expression: ${parts.mood}, natural and readable.`,
+    extras.ambient ? `Atmosphere: ${extras.ambient}.` : '',
+    extras.sound ? `Sound: ${extras.sound}; no speech, no singing.` : '',
+    `Keep ${book.childName} exactly as in the first frame: the same ${book.age}-year-old ${book.gender}, same face and hair, the ${book.colours} hero suit unchanged, face uncovered.`,
+    extras.style ? `Look: live-action family film, ${extras.style}.` : '',
+    'Smooth, natural motion; steady face; no morphing or sudden cuts. Kid-safe: nobody is hurt. No text or logos.',
+  ];
+  const p = lines.filter(Boolean).join(' ').replace(/\s+/g, ' ');
   return p.length <= FILM_PROMPT_CAP ? p : p.slice(0, FILM_PROMPT_CAP - 1).replace(/\s+\S*$/, '') + '.';
 }
 
+const firstSentences = (text: string, max = 160) => {
+  const s = (text || '').replace(/\s+/g, ' ').trim();
+  const cut = s.slice(0, max);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '), cut.lastIndexOf(', '));
+  return (end > 30 ? cut.slice(0, end) : cut).replace(/[.;,]$/, '');
+};
+
+const fill = (t: string, who: string) => t.replace(/\{who\}/g, who);
+
 /** Plan the movie for a finished (or planned) Superhero Storybook. */
-export function planThemeFilm(book: ThemeBook, opts: { clipSec?: number; cardSec?: number } = {}): ThemeFilmPlan {
+export function planThemeFilm(book: ThemeBook, opts: { clipSec?: number; cardSec?: number; withSound?: boolean } = {}): ThemeFilmPlan {
   const clipSec = opts.clipSec ?? HERO_FILM_CONFIG.clipSec;
   const cardSec = opts.cardSec ?? HERO_FILM_CONFIG.cardSec;
   const s = book.story;
   const film = heroFilmSpecFor(s.themeId);
   const spec = heroPromptSpecFor(s.themeId);
-  const style = spec ? spec.style.split(',').slice(0, 3).join(',') : 'photorealistic cinematic film still, natural film grain';
+  const style = spec ? spec.style.split(',').slice(0, 3).join(',').replace(/\b(8K|IMAX|film still|still|photography)\b/gi, '').replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim() : 'photorealistic, natural film grain';
+  const withSound = opts.withSound ?? HERO_FILM_CONFIG.withSound;
+  const extras = {
+    ambient: film?.ambientMotion || '',
+    sound: withSound && film ? `${film.ambience}, with ${film.music}` : '',
+    style,
+  };
   const hero = `${book.childName} in the ${book.colours} hero suit`;
   const [k1, k2, k3] = keyPagesFor(s.pages.length, s.keyPages);
   const heroTitle = s.heroTitle.replace(/^the /, 'The ');
   const lineSec = (sec: number) => sec / MIN_RATE;
 
   const shots: ThemeFilmShot[] = [{
-    id: 'title', frameSlot: 'cover', chapter: null, heading: book.title, durationSec: cardSec, keyMoment: false,
-    motionPrompt: clipPrompt(book, `slow heroic push-in on ${hero}, cape and hair moving in the wind, light flaring softly behind`, style),
+    id: 'title', frameSlot: 'cover', chapter: null, heading: book.title, role: 'title', durationSec: cardSec, keyMoment: false,
+    motionPrompt: clipPrompt(book, { ...SHOT_TEMPLATES.title, action: fill(SHOT_TEMPLATES.title.action, hero) }, extras),
     narration: fitLine(`This is the story of ${book.childName}, ${heroTitle}.`, lineSec(cardSec)),
   }];
 
@@ -93,22 +107,26 @@ export function planThemeFilm(book: ThemeBook, opts: { clipSec?: number; cardSec
     const idx = n === k1 ? 0 : n === k2 ? 1 : n === k3 ? 2 : -1;
     const keyMotion = idx >= 0 && film ? adaptSpecText(film.keyMotions[idx as 0 | 1 | 2], book.colours || 'red and gold', hero) : '';
     const who = pg.wide.outfit === 'everyday' ? book.childName : hero;
-    const motion = keyMotion || `${CAMERA_MOVES[i % CAMERA_MOVES.length]} on ${who} (${firstSentences(pg.wide.acting, 140)}) in this scene: ${firstSentences(pg.wide.scene, 220)}`;
+    const role = CHAPTER_ROLES[Math.min(i, CHAPTER_ROLES.length - 1)];
+    const t = SHOT_TEMPLATES[idx === 0 ? 'crisis' : idx === 1 ? 'climax' : idx === 2 ? 'resolution' : role];
+    // The page's own acting note is the best guide to the face.
+    const mood = firstSentences(pg.wide.acting, 90) || t.mood;
     shots.push({
       id: `ch${String(n).padStart(2, '0')}`,
       frameSlot: `p${String(n).padStart(2, '0')}-wide`,
       chapter: n,
       heading: pg.heading,
+      role: t.role,
       durationSec: clipSec,
       keyMoment: idx >= 0,
-      motionPrompt: clipPrompt(book, motion, style),
+      motionPrompt: clipPrompt(book, { camera: t.camera, action: fill(t.action, who), mood, keyMotion: keyMotion || undefined }, extras),
       narration: fitLine(pg.narration, lineSec(clipSec)),
     });
   });
 
   shots.push({
-    id: 'ending', frameSlot: 'back', chapter: null, heading: 'The End', durationSec: cardSec, keyMoment: false,
-    motionPrompt: clipPrompt(book, `slow peaceful pull-back from ${hero}, warm light, everyone safe`, style),
+    id: 'ending', frameSlot: 'back', chapter: null, heading: 'The End', role: 'ending', durationSec: cardSec, keyMoment: false,
+    motionPrompt: clipPrompt(book, { ...SHOT_TEMPLATES.ending, action: fill(SHOT_TEMPLATES.ending.action, hero) }, extras),
     narration: fitLine(s.back.blurb, lineSec(cardSec)),
   });
 
@@ -117,6 +135,7 @@ export function planThemeFilm(book: ThemeBook, opts: { clipSec?: number; cardSec
     subtitle: s.subtitle,
     music: film?.music || 'warm heroic orchestral score',
     ambience: film?.ambience || '',
+    negativePrompt: FILM_NEGATIVE,
     characterLock: `${book.childName}: ${book.age}-year-old ${book.gender}, face exactly as in the first frame; ${book.colours} hero suit with a plain round chest light, short cape, face uncovered.`,
     shots,
     totalSec: shots.reduce((t, x) => t + x.durationSec, 0),
@@ -127,7 +146,7 @@ export function planThemeFilm(book: ThemeBook, opts: { clipSec?: number; cardSec
 
 export interface ThemeFilmDeps {
   capabilities(): Promise<{ durations: number[]; hasAudio: boolean }>;
-  submitClip(req: VideoClipRequest): Promise<{ jobId: string } | { error: VideoServiceError }>;
+  submitClip(req: VideoClipRequest & { negativePrompt?: string }): Promise<{ jobId: string } | { error: VideoServiceError }>;
   waitClip(jobId: string, onProgress: (pct: number) => void, isCancelled: () => boolean): Promise<{ videoUrl: string } | { error: VideoServiceError | 'failed' }>;
   /** Narrator audio for one line (null = no voice for this clip). */
   voice(text: string): Promise<Blob | null>;
@@ -143,19 +162,71 @@ export interface ThemeFilmCache {
 
 export type FilmShotState = 'wait' | 'voice' | 'clip' | 'ok' | 'fail';
 
+const API_BASE = (import.meta.env?.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
+const serviceUrl = () => `${API_BASE}${HERO_FILM_CONFIG.servicePath}`;
+
+/** Client for api/generate-video-fal.js (same contract as the older video service). */
+export const falVideoClient = {
+  async capabilities(): Promise<{ durations: number[]; hasAudio: boolean }> {
+    try {
+      const r = await fetch(`${serviceUrl()}?action=capabilities`);
+      const d = r.ok ? await r.json() : null;
+      if (d && Array.isArray(d.durations)) return { durations: d.durations, hasAudio: d.has_audio === true };
+    } catch { /* fall through */ }
+    return { durations: [5], hasAudio: false };
+  },
+  async submit(req: VideoClipRequest & { negativePrompt?: string }): Promise<{ jobId: string } | { error: VideoServiceError }> {
+    try {
+      const r = await fetch(serviceUrl(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: req.prompt, image: req.firstFrameImage, duration: req.duration, aspect_ratio: req.aspectRatio,
+          with_audio: req.withAudio, seed: req.seed, negative_prompt: req.negativePrompt,
+        }),
+      });
+      if (r.status === 503) return { error: 'not-configured' };
+      if (r.status === 402) return { error: 'paid-plan' };
+      if (r.status === 429) return { error: 'limit' };
+      const d = await r.json().catch(() => null);
+      return r.ok && d && typeof d.job_id === 'string' ? { jobId: d.job_id } : { error: 'unavailable' };
+    } catch { return { error: 'unavailable' }; }
+  },
+  async wait(jobId: string, onProgress: (pct: number) => void, isCancelled: () => boolean, timeoutMs = 600000): Promise<{ videoUrl: string } | { error: VideoServiceError | 'failed' }> {
+    const started = Date.now();
+    let misses = 0;
+    while (Date.now() - started < timeoutMs) {
+      if (isCancelled()) return { error: 'cancelled' };
+      try {
+        const r = await fetch(`${serviceUrl()}?action=status&id=${encodeURIComponent(jobId)}`);
+        const d = await r.json().catch(() => null);
+        if (r.ok && d) {
+          misses = 0;
+          if (d.status === 'completed' && typeof d.video_url === 'string') return { videoUrl: d.video_url };
+          if (d.status === 'failed') return { error: 'failed' };
+          onProgress(d.status === 'generating' ? 50 : 10);
+        } else if (++misses > 5) return { error: 'unavailable' };
+      } catch { if (++misses > 5) return { error: 'unavailable' }; }
+      await new Promise((res) => setTimeout(res, 6000));
+    }
+    return { error: 'unavailable' };
+  },
+};
+
 export async function defaultThemeFilmDeps(): Promise<ThemeFilmDeps> {
-  const vs = await import('./videoService');
   const { fetchVoiceLine } = await import('./film/speechService');
   const { joinVideoClips } = await import('./videoJoin');
+  let clipAudio = false;
   return {
-    capabilities: async () => { const c = await vs.getVideoCapabilities(); return { durations: c.durations, hasAudio: c.hasAudio }; },
-    submitClip: vs.submitVideoClip,
-    waitClip: vs.waitForVideoClip,
+    capabilities: async () => { const c = await falVideoClient.capabilities(); clipAudio = c.hasAudio; return c; },
+    submitClip: falVideoClient.submit,
+    waitClip: falVideoClient.wait,
     voice: async (text) => { const r = await fetchVoiceLine({ text, voice: HERO_FILM_CONFIG.voice, language: 'en' }); return 'error' in r ? null : r.blob; },
     fetchBlob: async (url) => (await fetch(url)).blob(),
     join: (clipUrls, narrationUrls, plan, onProgress, isCancelled) => joinVideoClips(clipUrls, {
       ratio: HERO_FILM_CONFIG.aspectRatio, quality: HERO_FILM_CONFIG.quality, preferredFormat: 'mp4',
-      narrationUrls, maxClipSec: Math.max(...plan.shots.map((s) => s.durationSec)),
+      narrationUrls, clipVolume: clipAudio ? HERO_FILM_CONFIG.clipVolume : 0,
+      maxClipSec: Math.max(...plan.shots.map((s) => s.durationSec)),
       endTitle: { title: plan.title, subtitle: plan.subtitle, tagline: 'Made with love at ekiddy.com' },
       onProgress, isCancelled,
     }),
@@ -217,6 +288,7 @@ export async function generateThemeFilm(args: {
           identityLock: true,
           seed: 42,
           characterLock: plan.characterLock,
+          negativePrompt: plan.negativePrompt,
         });
         if ('error' in sub) { if (['not-configured', 'paid-plan', 'limit'].includes(sub.error)) { failed.push(shot.id); args.onShot?.(shot.id, 'fail'); tick(); return; } continue; }
         const res = await deps.waitClip(sub.jobId, () => undefined, cancelled);

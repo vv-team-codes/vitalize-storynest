@@ -7,6 +7,7 @@ export const SHIP_FILM: HeroFilmSpec = {
   themeId: "ship",
   music: "rolling ocean strings with a brave horn melody, calming into soft piano at dawn",
   ambience: "storm waves, rain on the deck, a distant ship horn, bubbling water",
+  ambientMotion: "waves rolling and rain sweeping across the water",
   keyMotions: [
     "stormy night: camera rides the waves as {hero} dives from the sky beside the tilted, brightly lit ship",
     "underwater shot: bubbles swirl as {hero} presses the hull plates back together with steady glowing hands, light rays shimmering from above",
