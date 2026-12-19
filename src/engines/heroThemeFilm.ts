@@ -343,3 +343,9 @@ export async function generateThemeFilm(args: {
     [...urls, ...voices].forEach((u) => u && URL.revokeObjectURL(u));
   }
 }
+
+// ---- standalone movie: photo + theme -> movie (no storybook needed) ----
+
+/** Pictures the movie needs: the cover, each chapter's big scene and the back cover. */
+export const movieSlotsFor = (book: ThemeBook): string[] =>
+  ['cover', ...book.story.pages.map((_, i) => `p${String(i + 1).padStart(2, '0')}-wide`), 'back'];

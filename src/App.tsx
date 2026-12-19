@@ -18,6 +18,7 @@ import { PricingPage } from './pages/PricingPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { StoryPage } from './pages/StoryPage';
+import { HeroMoviePage } from './pages/HeroMoviePage';
 
 const ActiveRouteView: React.FC = () => {
   const { activeRoute, navigate, user } = useEkiddy();
@@ -25,6 +26,7 @@ const ActiveRouteView: React.FC = () => {
   // (after sign-in when login is required).
   React.useEffect(() => {
     if (window.location.hash === '#/hero-book' && activeRoute !== 'herobook' && user.signedIn) navigate('herobook');
+    if (window.location.hash === '#/hero-movie' && activeRoute !== 'heromovie' && user.signedIn) navigate('heromovie');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.signedIn]);
 
@@ -33,6 +35,8 @@ const ActiveRouteView: React.FC = () => {
       return <HomePage />;
     case 'herobook':
       return <HeroBookPage />;
+    case 'heromovie':
+      return <HeroMoviePage />;
     case 'story':
       return <StoryPage />;
     case 'book':

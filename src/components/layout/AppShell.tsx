@@ -22,6 +22,7 @@ import {
   Sun,
   Tag,
   X,
+  Clapperboard,
   type LucideIcon,
 } from 'lucide-react';
 import { useEkiddy } from '../../context/EkiddyContext';
@@ -47,6 +48,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'home', label: 'Home', shortLabel: 'Home', icon: Home },
       { id: 'story', label: 'Story Generator', shortLabel: 'Story', icon: BookText },
       { id: 'herobook', label: 'Superhero Book', shortLabel: 'Hero', icon: Shield, badge: 'New' },
+      { id: 'heromovie', label: 'Superhero Movie', shortLabel: 'Movie', icon: Clapperboard, badge: 'New' },
       { id: 'book', label: 'Storybook', shortLabel: 'Story', icon: BookOpen },
       { id: 'animation', label: 'Animation', shortLabel: 'Animate', icon: Film },
       { id: 'music', label: 'Music Video', shortLabel: 'Music', icon: Music },
@@ -74,6 +76,7 @@ const NAV_GROUPS: NavGroup[] = [
 const ROUTE_META: Record<RouteId, { title: string; subtitle: string }> = {
   home: { title: 'Home', subtitle: 'One photo — a storybook or an animated film starring your child' },
   herobook: { title: 'Superhero Storybook', subtitle: 'Your child as a real-looking superhero in a 12-page cinematic book' },
+  heromovie: { title: 'Superhero Movie', subtitle: 'Your child as a superhero in a cinematic animated movie with narration' },
   story: { title: 'Story Generator', subtitle: 'Chaptered read-aloud tales' },
   book: { title: 'Picture Book Studio', subtitle: 'Write, lock character consistency, illustrate & export PDF' },
   animation: { title: 'Animation Studio', subtitle: 'Quick video & multi-scene storyboard with browser renderer' },

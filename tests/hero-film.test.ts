@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { HERO_THEMES } from '../src/data/heroThemes';
 import { FILM_PROMPTS, HERO_FILM_CONFIG } from '../src/data/heroFilmSpecs';
 import { outlineThemeStory, prepareThemeBook } from '../src/engines/heroThemeBook';
-import { FILM_PROMPT_CAP, generateThemeFilm, planThemeFilm, type ThemeFilmDeps } from '../src/engines/heroThemeFilm';
+import { FILM_PROMPT_CAP, generateThemeFilm, movieSlotsFor, planThemeFilm, type ThemeFilmDeps } from '../src/engines/heroThemeFilm';
+import { generateThemeBookImages } from '../src/engines/heroThemeBook';
 
 const bookFor = (id: string) => prepareThemeBook(outlineThemeStory(HERO_THEMES.find((t) => t.id === id)!), { childName: 'Aarav', gender: 'boy', age: 8, suitColours: 'teal and silver' });
 
@@ -124,4 +125,27 @@ describe('superhero animated movie', () => {
     expect('blob' in second).toBe(true);
     expect(submits - before).toBe(1);
   });
+
+  it('standalone movie: photo + theme draws only the 14 scene pictures, then makes the movie', async () => {
+    const book = bookFor('volcano');
+    const slots = movieSlotsFor(book);
+    expect(slots).toHaveLength(14);
+    const asked: string[] = [];
+    const { images, failures } = await generateThemeBookImages({ book, photo: 'data:image/jpeg;base64,AA', slots, concurrency: 4,
+      generate: async (req) => { asked.push(req.slot); return 'data:image/jpeg;base64,' + req.slot; } });
+    expect(failures).toEqual([]);
+    expect(asked.sort()).toEqual([...slots].sort());
+    expect(asked.some((x) => x.endsWith('-close'))).toBe(false);
+    const plan = planThemeFilm(book);
+    const deps: ThemeFilmDeps = {
+      capabilities: async () => ({ durations: [5, 10], hasAudio: false }),
+      submitClip: async (req) => { expect(req.duration).toBe(5); return { jobId: 'j' }; },
+      waitClip: async () => ({ videoUrl: 'u' }),
+      voice: async (_t, v) => { expect(v).toBe('luna'); return new Blob(['v']); },
+      fetchBlob: async () => new Blob(['clip']),
+      join: async (urls) => ({ blob: new Blob(urls), extension: 'mp4' }),
+    };
+    const out = await generateThemeFilm({ plan, images, cache: { clips: {}, voices: {} }, deps, voice: 'luna' });
+    expect('blob' in out).toBe(true);
+  }, 30000);
 });

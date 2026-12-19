@@ -223,8 +223,10 @@ export async function generateThemeBookImages(args: {
   generate: HeroImageGenerator;
   concurrency?: number;
   onProgress?: (slot: string, ok: boolean, error?: string) => void;
+  /** Only these pictures (the animated movie needs the cover, the 12 big scenes and the back). */
+  slots?: string[];
 }): Promise<{ images: Record<string, string>; failures: Array<{ slot: string; error: string }> }> {
-  const jobs = themeImageJobs(args.book);
+  const jobs = themeImageJobs(args.book).filter((j) => !args.slots || args.slots.includes(j.slot));
   const images: Record<string, string> = {};
   const failures: Array<{ slot: string; error: string }> = [];
   const run = async (job: ThemeJob) => {

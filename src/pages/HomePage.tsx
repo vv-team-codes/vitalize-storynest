@@ -5,6 +5,7 @@ import {
   FolderKanban,
   Library,
   Shield,
+  Clapperboard,
 } from 'lucide-react';
 import { EmptyState } from '../components/common/EmptyState';
 import { StartBox } from '../components/home/StartBox';
@@ -49,6 +50,19 @@ export const HomePage: React.FC = () => {
         </div>
         <button type="button" className="btn btn-accent btn-full-mobile" onClick={() => navigate('herobook')}>
           Make a Superhero Book <ArrowRight size={16} />
+        </button>
+      </section>
+
+      {/* New (19 Dec 2026): Superhero Movie */}
+      <section className="card" aria-label="Superhero Movie" style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', background: 'linear-gradient(135deg, #0f2a3b 0%, #1c3f6b 60%, #2b6b8f 100%)', color: '#fff', border: 'none' }}>
+        <Clapperboard size={40} style={{ color: '#ffd13f', flexShrink: 0 }} />
+        <div style={{ flex: '1 1 260px' }}>
+          <div style={{ fontSize: '0.75rem', fontWeight: 800, letterSpacing: '0.08em', color: '#ffd13f' }}>NEW</div>
+          <h2 style={{ margin: '0.15rem 0', color: '#fff' }}>Superhero Movie</h2>
+          <p style={{ margin: 0, opacity: 0.9 }}>Upload your child's photo and pick an adventure: get a cinematic animated movie with your child as the hero and a narrator telling the story.</p>
+        </div>
+        <button type="button" className="btn btn-accent btn-full-mobile" onClick={() => navigate('heromovie')}>
+          Make a Superhero Movie <ArrowRight size={16} />
         </button>
       </section>
 

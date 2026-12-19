@@ -3,6 +3,7 @@ import type { StoryboardPanel } from '../data/storyboardFlow';
 export type RouteId =
   | 'home'
   | 'herobook'
+  | 'heromovie'
   | 'story'
   | 'book'
   | 'animation'
@@ -195,6 +196,8 @@ export interface EkiddyProject {
   };
   /** Superhero Storybook (themed, 12 pages): story + finished pictures. */
   heroTheme?: import('../engines/heroThemeProject').HeroThemeSave;
+  /** Superhero animated movie (story + scene pictures, so a stopped movie can be finished). */
+  heroMovie?: import('../engines/heroThemeProject').HeroThemeSave & { voice?: string; sound?: boolean };
   /** Finished animated film (kept in My Creations to watch/download again). */
   film?: { video: Blob; extension: string; srt?: string; madeAt: string };
   type: ProjectType;

@@ -324,7 +324,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActiveRoute(route);
     // Superhero Storybook has a shareable link: ekiddy.com/#/hero-book
     if (typeof window !== 'undefined') {
-      const wantHash = route === 'herobook' ? '#/hero-book' : '';
+      const wantHash = route === 'herobook' ? '#/hero-book' : route === 'heromovie' ? '#/hero-movie' : '';
       if (window.location.hash !== wantHash) window.history.replaceState(null, '', window.location.pathname + window.location.search + wantHash);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -340,7 +340,10 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     setEditingProjectId(project.id);
     setTemplateSeed(null);
-    if (project.heroTheme) {
+    if (project.heroMovie) {
+      setActiveRoute('heromovie');
+      window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/hero-movie');
+    } else if (project.heroTheme) {
       setActiveRoute('herobook');
       window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/hero-book');
     } else {
