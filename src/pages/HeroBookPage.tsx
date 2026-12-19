@@ -13,6 +13,7 @@ import { useEkiddy } from '../context/EkiddyContext';
 import { buildHeroThemeProject, heroThemePdfBlob, type HeroThemeSave } from '../engines/heroThemeProject';
 import { generateThemeBookImages, outlineThemeStory, prepareThemeBook, themeImageJobs, writeThemeStory } from '../engines/heroThemeBook';
 import { imageServiceGenerator } from '../engines/heroStorybookPipeline';
+import { HeroFilmPanel } from '../components/HeroFilmPanel';
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
 
@@ -73,6 +74,7 @@ export const HeroBookPage: React.FC = () => {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [busy]);
+  const [doneSave, setDoneSave] = useState<HeroThemeSave | null>(null);
   const [pdfUrl, setPdfUrl] = useState<{ url: string; name: string } | null>(null);
   const [stage, setStage] = useState<Stage>('idle');
   const [storyFresh, setStoryFresh] = useState(false);
@@ -187,6 +189,7 @@ export const HeroBookPage: React.FC = () => {
       setPhase('');
       const { images, failures } = await generateThemeBookImages({ book, photo, generate, onProgress });
       const save = saveToCreations(theme, story, photo);
+      setDoneSave(save);
       setThumbs(Object.values(images));
       if (failures.length) throw new Error(`${failures.length} picture(s) could not be made. Your book is saved in My Creations; press the button again in a minute to finish it.`);
       setPhase('Making your HD PDF...');
@@ -343,6 +346,15 @@ export const HeroBookPage: React.FC = () => {
             <button type="button" className="btn btn-outline" onClick={() => navigate('projects')}><FolderKanban size={16} /> Open My Creations</button>
           </div>
         </section>
+      ) : null}
+      {stage === 'done' && doneSave ? (
+        <HeroFilmPanel
+          save={doneSave}
+          onFilm={(film) => {
+            const pr = projects.find((x) => x.id === projectRef.current.id);
+            if (pr) saveProject({ ...pr, film: { ...film, madeAt: new Date().toISOString() }, updatedAt: new Date().toISOString() });
+          }}
+        />
       ) : null}
       {stage === 'idle' && thumbs.length ? (
         <section className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.5rem' }}>
