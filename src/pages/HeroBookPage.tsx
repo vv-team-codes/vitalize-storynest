@@ -4,7 +4,7 @@
 // One theme per book, max 12 pages, 2 pictures per page:
 // src/engines/heroThemeBook.ts + src/engines/heroThemePdf.ts
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Sparkles } from 'lucide-react';
+import { CheckCircle2, Circle, Download, FolderKanban, Loader2, Sparkles, XCircle } from 'lucide-react';
 import { THEME_STORIES, type ThemeStory } from '../data/heroThemeStories';
 import { HERO_THEMES } from '../data/heroThemes';
 import { toJpeg } from '../engines/dreamJobPdf';
@@ -21,10 +21,33 @@ function bytesToDataUrl(bytes: Uint8Array): string {
   return 'data:image/jpeg;base64,' + btoa(bin);
 }
 
+type Stage = 'idle' | 'story' | 'pictures' | 'pdf' | 'done' | 'error';
+type SlotState = 'wait' | 'work' | 'ok' | 'fail';
+
+const slotLabel = (slot: string) => {
+  if (slot === 'cover') return 'Front cover';
+  if (slot === 'back') return 'Back cover';
+  const m = /^p(\d+)-(wide|close)$/.exec(slot);
+  return m ? `Page ${Number(m[1])} - ${m[2] === 'wide' ? 'big scene' : 'close-up'}` : slot;
+};
+const clock = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const STORY_SECONDS = 160;
+
+const StepRow: React.FC<{ state: 'wait' | 'work' | 'ok' | 'fail'; label: string; detail?: string }> = ({ state, label, detail }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontSize: '0.92rem' }}>
+    {state === 'ok' ? <CheckCircle2 size={18} style={{ color: 'var(--color-success, #2bb673)' }} />
+      : state === 'work' ? <Loader2 size={18} className="spin" style={{ color: 'var(--color-primary, #7c6cff)', animation: 'spin 1s linear infinite' }} />
+      : state === 'fail' ? <XCircle size={18} style={{ color: 'var(--color-danger)' }} />
+      : <Circle size={18} style={{ opacity: 0.4 }} />}
+    <span style={{ fontWeight: state === 'work' ? 700 : 500, opacity: state === 'wait' ? 0.6 : 1 }}>{label}</span>
+    {detail ? <span className="field-hint" style={{ marginLeft: 'auto' }}>{detail}</span> : null}
+  </div>
+);
+
 const CHOICES = HERO_THEMES.map((t) => ({ value: t.id, label: `${t.label} - ${t.heroTitle.replace(/^the /, 'The ')}` }));
 
 export const HeroBookPage: React.FC = () => {
-  const { projects, editingProjectId, saveProject } = useEkiddy();
+  const { projects, editingProjectId, saveProject, navigate } = useEkiddy();
   const newId = () => `herobook-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const projectRef = useRef<{ id: string; createdAt: string }>({ id: newId(), createdAt: new Date().toISOString() });
   const [photo, setPhoto] = useState<string | null>(null);
@@ -40,6 +63,22 @@ export const HeroBookPage: React.FC = () => {
   const [thumbs, setThumbs] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [pdfUrl, setPdfUrl] = useState<{ url: string; name: string } | null>(null);
+  const [stage, setStage] = useState<Stage>('idle');
+  const [storyFresh, setStoryFresh] = useState(false);
+  const [slots, setSlots] = useState<Record<string, SlotState>>({});
+  const [slotOrder, setSlotOrder] = useState<string[]>([]);
+  const [live, setLive] = useState<Record<string, string>>({});
+  const [pdfStep, setPdfStep] = useState({ done: 0, total: 13 });
+  const [bookTitle, setBookTitle] = useState('');
+  const [startedAt, setStartedAt] = useState(0);
+  const [stageAt, setStageAt] = useState(0);
+  const [picsAt, setPicsAt] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!busy) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [busy]);
   // "Try again" keeps the story and finished pictures, and only fills the gaps.
   const cache = useRef<{ key: string; story?: ThemeStory; images: Record<string, string> }>({ key: '', images: {} });
   const keyOf = (p: string, n: string, g: string, a: number, c: string, t: string) => [p.length, p.slice(-64), n.trim(), g, a, c, t].join('|');
@@ -74,6 +113,8 @@ export const HeroBookPage: React.FC = () => {
   const run = async () => {
     if (!photo || !name.trim()) { setError('Add a clear photo of the child and the child\'s name.'); return; }
     setBusy(true); setError(''); setPdfUrl(null); setDone(0); setThumbs([]);
+    const t0 = Date.now();
+    setStartedAt(t0); setStageAt(t0); setNow(t0); setSlots({}); setSlotOrder([]); setPdfStep({ done: 0, total: 13 }); setStoryFresh(false);
     const theme = HERO_THEMES.find((t) => t.id === choice)!;
     const key = keyOf(photo, name, gender, age, colours, choice);
     if (cache.current.key !== key) {
@@ -85,13 +126,16 @@ export const HeroBookPage: React.FC = () => {
     const generate: typeof service = async (req) => {
       const hit = cache.current.images[req.slot];
       if (hit) return hit;
+      setSlots((m) => ({ ...m, [req.slot]: 'work' }));
       const img = await service(req);
       cache.current.images[req.slot] = img;
+      setLive((m) => ({ ...m, [req.slot]: img }));
       return img;
     };
     let story: ThemeStory | undefined;
     let made = 0;
-    const onProgress = (_slot: string, ok: boolean) => {
+    const onProgress = (slot: string, ok: boolean) => {
+      setSlots((m) => ({ ...m, [slot]: ok ? 'ok' : 'fail' }));
       if (!ok) return;
       setDone((d) => d + 1);
       // Keep My Creations up to date while pictures arrive.
@@ -101,7 +145,9 @@ export const HeroBookPage: React.FC = () => {
       // Story: hand-written when the theme has one, else freshly written
       // by the story writer (one retry), else the outline backup.
       story = THEME_STORIES[theme.id] || cache.current.story;
+      setStage('story');
       if (!story) {
+        setStoryFresh(true);
         setPhase('Writing your story... (about 2 to 3 minutes)');
         for (let attempt = 0; attempt < 2 && !story; attempt++) {
           try { story = await writeThemeStory(API_BASE, theme, { gender, age }); } catch { /* retry, then backup */ }
@@ -111,22 +157,55 @@ export const HeroBookPage: React.FC = () => {
       }
       saveToCreations(theme, story, photo);
       const book = prepareThemeBook(story, { childName: name, gender, age, suitColours: colours || undefined });
-      setTotal(themeImageJobs(book).length);
+      const order = themeImageJobs(book).map((j) => j.slot);
+      setTotal(order.length);
+      setSlotOrder(order);
+      setSlots(Object.fromEntries(order.map((sl) => [sl, cache.current.images[sl] ? 'ok' : 'wait'])));
+      setLive({ ...cache.current.images });
+      setBookTitle(book.title);
+      setStage('pictures'); setPicsAt(Date.now());
       setPhase('');
       const { images, failures } = await generateThemeBookImages({ book, photo, generate, onProgress });
       const save = saveToCreations(theme, story, photo);
       setThumbs(Object.values(images));
       if (failures.length) throw new Error(`${failures.length} picture(s) could not be made. Your book is saved in My Creations; press the button again in a minute to finish it.`);
       setPhase('Making your HD PDF...');
-      const pdf = await heroThemePdfBlob(save, photo);
+      setStage('pdf'); setStageAt(Date.now());
+      const pdf = await heroThemePdfBlob(save, photo, (d, t) => setPdfStep({ done: d, total: t }));
       setPdfUrl({ url: URL.createObjectURL(pdf.blob), name: pdf.name });
+      setStage('done');
     } catch (e) {
+      setStage('error');
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
       setBusy(false);
       setPhase('');
     }
   };
+
+  const okCount = slotOrder.filter((sl) => slots[sl] === 'ok').length;
+  const storyPct = stage === 'story' ? (storyFresh ? 15 * Math.min(0.95, (now - stageAt) / 1000 / STORY_SECONDS) : 15) : 15;
+  const pct = Math.round(
+    stage === 'story' ? storyPct
+      : stage === 'pictures' || stage === 'error' ? 15 + (slotOrder.length ? (77 * okCount) / slotOrder.length : 0)
+      : stage === 'pdf' ? 92 + (8 * pdfStep.done) / pdfStep.total
+      : stage === 'done' ? 100 : 0,
+  );
+  const working = slotOrder.filter((sl) => slots[sl] === 'work');
+  const freshDone = Math.max(0, done);
+  const picsLeftMs = stage === 'pictures' && freshDone >= 3 ? ((now - picsAt) / freshDone) * (slotOrder.length - okCount) : null;
+  const leftText = stage === 'story' && storyFresh ? `about ${Math.max(1, Math.ceil((STORY_SECONDS - (now - stageAt) / 1000) / 60) + 8)} min left`
+    : picsLeftMs !== null ? `about ${Math.max(1, Math.ceil(picsLeftMs / 60000))} min left`
+    : stage === 'pdf' ? 'almost done' : '';
+  const stepState = (s0: Stage): SlotState => {
+    const orderS: Stage[] = ['story', 'pictures', 'pdf', 'done'];
+    const cur = stage === 'error' ? 'pictures' : stage;
+    const a = orderS.indexOf(s0), b = orderS.indexOf(cur);
+    if (b > a) return 'ok';
+    if (b === a) return stage === 'error' ? 'fail' : 'work';
+    return 'wait';
+  };
+  const showProgress = stage !== 'idle';
 
   return (
     <div style={{ maxWidth: 860, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -170,14 +249,59 @@ export const HeroBookPage: React.FC = () => {
           </div>
         )}
         <button type="button" className="btn btn-primary" disabled={busy} onClick={run}>
-          <Sparkles size={18} /> {busy ? (phase || `Making pictures... ${done} of ${total}`) : 'Make my hero storybook'}
+          <Sparkles size={18} /> {busy ? `${phase || `Making pictures... ${done} of ${total}`} ${pct}%` : stage === 'error' ? 'Finish my storybook (keeps finished pictures)' : 'Make my hero storybook'}
         </button>
         {error ? <p role="alert" style={{ color: 'var(--color-danger)', margin: 0 }}>{error}</p> : null}
-        {pdfUrl ? (
-          <a className="btn btn-accent" href={pdfUrl.url} download={pdfUrl.name}><Download size={18} /> Download HD storybook PDF</a>
-        ) : null}
       </section>
-      {thumbs.length ? (
+      <style>{'@keyframes spin { to { transform: rotate(360deg); } }'}</style>
+      {showProgress ? (
+        <section className="card" aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <h2 style={{ margin: 0, fontSize: '1.15rem' }}>{stage === 'done' ? 'Your storybook is ready!' : stage === 'error' ? 'Paused' : 'Making your storybook'}{bookTitle ? `: ${bookTitle}` : ''}</h2>
+            <span style={{ fontSize: '1.6rem', fontWeight: 800 }}>{pct}%</span>
+          </div>
+          <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} style={{ height: 14, borderRadius: 99, background: 'var(--color-surface-2, rgba(255,255,255,0.08))', overflow: 'hidden' }}>
+            <div style={{ width: `${pct}%`, height: '100%', borderRadius: 99, background: stage === 'error' ? 'var(--color-danger)' : 'linear-gradient(90deg, #7c6cff, #ffb347)', transition: 'width 0.6s ease' }} />
+          </div>
+          <div className="field-hint" style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span>Time so far {clock((busy ? now : Date.now()) - startedAt)}</span>
+            {busy && leftText ? <span>{leftText}</span> : null}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            <StepRow state={stepState('story')} label={storyFresh ? 'Writing a brand-new 12-chapter story' : 'Story ready'} detail={stage === 'story' && storyFresh ? `${clock(now - stageAt)} of about 2-3 min` : undefined} />
+            <StepRow state={stepState('pictures')} label="Painting the pictures (2 per page, face matched to the photo)" detail={slotOrder.length ? `${okCount} of ${slotOrder.length}` : undefined} />
+            <StepRow state={stepState('pdf')} label="Building the HD print PDF" detail={stage === 'pdf' ? `${pdfStep.done} of ${pdfStep.total}` : undefined} />
+            <StepRow state={stage === 'done' ? 'ok' : 'wait'} label="Saved to My Creations and ready to download" />
+          </div>
+          {stage === 'pictures' && working.length ? (
+            <p className="field-hint" style={{ margin: 0 }}>Now painting: {working.map(slotLabel).join(', ')}</p>
+          ) : null}
+          {slotOrder.length ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: '0.4rem' }}>
+              {slotOrder.map((sl) => (
+                <div key={sl} title={slotLabel(sl)} style={{ position: 'relative', aspectRatio: sl.endsWith('close') ? '1 / 1' : '3 / 2', borderRadius: 8, overflow: 'hidden', background: 'var(--color-surface-2, rgba(255,255,255,0.06))', border: slots[sl] === 'work' ? '2px solid #7c6cff' : slots[sl] === 'fail' ? '2px solid var(--color-danger)' : '1px solid rgba(255,255,255,0.08)' }}>
+                  {live[sl] ? <img src={live[sl]} alt={slotLabel(sl)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
+                  <span style={{ position: 'absolute', left: 4, bottom: 3, fontSize: '0.62rem', padding: '1px 5px', borderRadius: 6, background: 'rgba(0,0,0,0.6)', color: '#fff' }}>
+                    {slotLabel(sl).replace('Page ', 'P').replace(' - big scene', ' scene').replace(' - close-up', ' close')}{slots[sl] === 'work' ? ' ...' : slots[sl] === 'fail' ? ' !' : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+      {stage === 'done' && pdfUrl ? (
+        <section className="card" style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          {live.cover ? <img src={live.cover} alt="Book cover" style={{ width: 180, borderRadius: 10 }} /> : null}
+          <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <h2 style={{ margin: 0 }}>{bookTitle}</h2>
+            <p className="field-hint" style={{ margin: 0 }}>12 chapters, 2 pictures per page, HD print quality. It is also saved in My Creations, so you can download it again any time.</p>
+            <a className="btn btn-accent" href={pdfUrl.url} download={pdfUrl.name}><Download size={18} /> Download HD storybook PDF</a>
+            <button type="button" className="btn btn-outline" onClick={() => navigate('projects')}><FolderKanban size={16} /> Open My Creations</button>
+          </div>
+        </section>
+      ) : null}
+      {stage === 'idle' && thumbs.length ? (
         <section className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.5rem' }}>
           {thumbs.map((t, i) => <img key={i} src={t} alt={`Picture ${i + 1}`} style={{ width: '100%', borderRadius: 8 }} />)}
         </section>

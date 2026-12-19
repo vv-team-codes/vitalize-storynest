@@ -80,12 +80,15 @@ export async function hdJpeg(dataUrl: string, scale = 2): Promise<JpegImage> {
 export const heroThemePdfName = (book: ThemeBook) => `${book.title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}.pdf`;
 
 /** HD PDF from the saved story + pictures (browser only). */
-export async function heroThemePdfBlob(save: HeroThemeSave, photo: string): Promise<{ blob: Blob; name: string }> {
+export async function heroThemePdfBlob(save: HeroThemeSave, photo: string, onStep?: (done: number, total: number) => void): Promise<{ blob: Blob; name: string }> {
   const book = heroThemeBookFor(save);
   const pages = [];
+  const total = book.story.pages.length + 1;
   for (let i = 0; i < book.story.pages.length; i++) {
     const n = String(i + 1).padStart(2, '0');
     pages.push({ wide: await hdJpeg(save.images[`p${n}-wide`]), close: await hdJpeg(save.images[`p${n}-close`]) });
+    onStep?.(i + 1, total);
+    await new Promise((r) => setTimeout(r, 0)); // let the progress bar paint
   }
   const blob = buildThemeBookPdf(book, {
     photo: await toJpeg(photo, 1024, 0.9),
@@ -93,5 +96,6 @@ export async function heroThemePdfBlob(save: HeroThemeSave, photo: string): Prom
     back: await hdJpeg(save.images.back),
     pages,
   });
+  onStep?.(total, total);
   return { blob, name: heroThemePdfName(book) };
 }
