@@ -5,10 +5,8 @@ export const HERO_FILM_CONFIG = {
   enabled: false,
   /** Video service on our server: api/generate-video-fal.js (fal.ai, model picked by FAL_VIDEO_MODEL). */
   servicePath: '/api/generate-video-fal',
-  /** Seconds per chapter clip (the nearest length the model offers is used). */
-  clipSec: 6,
-  /** Seconds for the title (cover) and ending (back cover) clips. */
-  cardSec: 4,
+  // Scene lengths are in json/video-prompts.json (chapters 6 s, title and ending 4 s);
+  // the nearest length the video model offers is used.
   /** Ask models that make sound for music and background sound (never speech). */
   withSound: true,
   /** Clip sound under the narrator (0 to 1). */

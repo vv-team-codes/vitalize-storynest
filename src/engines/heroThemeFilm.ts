@@ -8,7 +8,7 @@
 // Each clip gets a short movement prompt (the theme's film spec for the
 // three big moments, a gentle camera move elsewhere) and a narrator line
 // cut from the chapter text. Clips + narration are joined into one movie.
-import { CHAPTER_ROLES, FILM_NEGATIVE, heroFilmSpecFor, HERO_FILM_CONFIG, SHOT_TEMPLATES, type ShotRole } from '../data/heroFilmSpecs';
+import { FILM_NEGATIVE, FILM_PROMPTS, heroFilmSpecFor, HERO_FILM_CONFIG, type FilmCamera, type FilmEntityBeat, type FilmSceneSpec, type FilmShotBlock, type ShotRole } from '../data/heroFilmSpecs';
 import { heroPromptSpecFor } from '../data/heroPromptSpecs';
 import { adaptSpecText, keyPagesFor } from './heroPromptSpec';
 import type { ThemeBook } from './heroThemeBook';
@@ -17,7 +17,7 @@ import { MIN_RATE } from './film/timeline';
 import type { VideoClipRequest, VideoServiceError } from './videoService';
 
 /** The video service accepts at most 1200 characters (it adds its own locks). */
-export const FILM_PROMPT_CAP = 1100;
+export const FILM_PROMPT_CAP = 1450;
 
 export interface ThemeFilmShot {
   id: string;
@@ -45,26 +45,44 @@ export interface ThemeFilmPlan {
   totalSec: number;
 }
 
-interface ShotParts { camera: string; action: string; mood: string; keyMotion?: string }
+const angleText = (d: number) => (d === 0 ? 'eye level' : d > 0 ? `${d}° low angle looking up` : `${-d}° high angle looking down`);
+const cameraText = (c: FilmCamera) =>
+  `${c.size}, ${c.lens}, ${angleText(c.angle_deg)}, about ${c.distance_m} m from ${c.target}${c.orbit_deg ? `, orbiting ${c.orbit_deg}°` : ''}, ${c.movement}`;
+const entityText = (e: FilmEntityBeat | undefined) =>
+  e ? [e.Action, e.Body && `body: ${e.Body}`, e.Micro && `face: ${e.Micro}`, e.VFX && `effects: ${e.VFX}`].filter(Boolean).join('; ') : '';
 
 /**
- * One clip prompt, always in the same order (camera, action, atmosphere,
- * sound, then the locks). The first frame already shows who and where, so
- * this says only what moves (see src/data/heroFilmSpecs/shots.ts).
+ * One clip prompt from the JSON specs (Corefall layout), always in the same
+ * order: camera, setup, timed beats, light, atmosphere, sound, then the locks.
+ * The first frame already shows who and where, so the beats say what moves.
  */
-function clipPrompt(book: ThemeBook, parts: ShotParts, extras: { ambient: string; sound: string; style: string }): string {
+function clipPrompt(
+  book: ThemeBook,
+  block: FilmShotBlock,
+  extras: { ambient: string; style: string; grade: string; withSound: boolean; music: string; sfx: string },
+  map: (t: string) => string,
+  mood: string | null,
+): string {
+  const g = FILM_PROMPTS;
+  const beats = block.Beats.map((bt, i) => {
+    const hero = { ...bt.HERO, Micro: i === 0 && mood ? mood : bt.HERO.Micro };
+    const around = bt.THREAT ? ` Around: ${map(entityText(bt.THREAT))}.` : '';
+    const end = bt.End && !hero.Action.endsWith(bt.End) ? ` Ends on: ${map(bt.End)}.` : '';
+    return `Beat ${i + 1} (${bt.t}): ${map(entityText(hero))}.${around}${end}`;
+  });
+  const sound = [block.Sound.sfx && block.Sound.sfx !== 'theme sfx' ? block.Sound.sfx : extras.sfx, block.Sound.music || extras.music].filter(Boolean).join('; music: ');
   const lines = [
-    parts.keyMotion
-      ? `Shot: ${parts.keyMotion}.`
-      : `Camera: ${parts.camera}. Action: ${parts.action}.`,
-    `Expression: ${parts.mood}, natural and readable.`,
+    `Camera: ${cameraText(block.Camera)}.`,
+    `Setup: start exactly on the first frame; same place, light and people.`,
+    ...beats,
+    `Light: ${block.Light}.`,
+    g.identity_lock.replace('{name}', book.childName).replace('{age}', String(book.age)).replace('{gender}', book.gender).replace('{colours}', book.colours),
+    `Smooth, natural motion; steady face; no morphing or sudden cuts. ${g.safety}`,
     extras.ambient ? `Atmosphere: ${extras.ambient}.` : '',
-    extras.sound ? `Sound: ${extras.sound}; no speech, no singing.` : '',
-    `Keep ${book.childName} exactly as in the first frame: the same ${book.age}-year-old ${book.gender}, same face and hair, the ${book.colours} hero suit unchanged, face uncovered.`,
-    extras.style ? `Look: live-action family film, ${extras.style}.` : '',
-    'Smooth, natural motion; steady face; no morphing or sudden cuts. Kid-safe: nobody is hurt. No text or logos.',
+    extras.withSound && sound ? `Sound: ${sound}; no speech, no singing.` : '',
+    `Look: ${g.Ref.style}${extras.grade ? `, ${extras.grade}` : ''}${extras.style ? `, ${extras.style}` : ''}.`,
   ];
-  const p = lines.filter(Boolean).join(' ').replace(/\s+/g, ' ');
+  const p = lines.filter(Boolean).join(' ').replace(/\s+/g, ' ').replace(/; ;/g, ';').replace(/\.\./g, '.');
   return p.length <= FILM_PROMPT_CAP ? p : p.slice(0, FILM_PROMPT_CAP - 1).replace(/\s+\S*$/, '') + '.';
 }
 
@@ -75,66 +93,74 @@ const firstSentences = (text: string, max = 160) => {
   return (end > 30 ? cut.slice(0, end) : cut).replace(/[.;,]$/, '');
 };
 
-const fill = (t: string, who: string) => t.replace(/\{who\}/g, who);
+const fill = (t: string, who: string, hero: string) => t.replace(/\{who\}/g, who).replace(/\{hero\}/g, hero);
+const sceneById = (id: string) => FILM_PROMPTS.scenes.find((x) => x.id === id) as FilmSceneSpec;
 
 /** Plan the movie for a finished (or planned) Superhero Storybook. */
 export function planThemeFilm(book: ThemeBook, opts: { clipSec?: number; cardSec?: number; withSound?: boolean } = {}): ThemeFilmPlan {
-  const clipSec = opts.clipSec ?? HERO_FILM_CONFIG.clipSec;
-  const cardSec = opts.cardSec ?? HERO_FILM_CONFIG.cardSec;
   const s = book.story;
   const film = heroFilmSpecFor(s.themeId);
   const spec = heroPromptSpecFor(s.themeId);
-  const style = spec ? spec.style.split(',').slice(0, 3).join(',').replace(/\b(8K|IMAX|film still|still|photography)\b/gi, '').replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim() : 'photorealistic, natural film grain';
+  const style = spec ? spec.style.split(',').slice(1, 3).join(',').replace(/\b(8K|IMAX|film still|still|photography|blockbuster|live-action)\b/gi, '').replace(/\s+/g, ' ').replace(/\s+,/g, ',').replace(/^[\s,]+|[\s,]+$/g, '') : '';
   const withSound = opts.withSound ?? HERO_FILM_CONFIG.withSound;
-  const extras = {
-    ambient: film?.ambientMotion || '',
-    sound: withSound && film ? `${film.ambience}, with ${film.music}` : '',
-    style,
-  };
+  const extras = { ambient: film?.ambient_motion || '', style, grade: film?.Ref.color_grade || '', withSound, music: film?.music || '', sfx: film?.sfx || '' };
   const hero = `${book.childName} in the ${book.colours} hero suit`;
   const [k1, k2, k3] = keyPagesFor(s.pages.length, s.keyPages);
   const heroTitle = s.heroTitle.replace(/^the /, 'The ');
   const lineSec = (sec: number) => sec / MIN_RATE;
 
+  const make = (sc: FilmSceneSpec, who: string, mood: string | null, keyIdx: number) => {
+    const map = (t: string) => adaptSpecText(fill(t, who, hero), book.colours || 'red and gold', hero);
+    const km = keyIdx >= 0 && film ? film.key_moments[keyIdx] : null;
+    const block: FilmShotBlock = km
+      ? { ...km, Sound: { sfx: km.Sound.sfx, music: sc.Sound.music } }
+      : { Scene_Setup: sc.Scene_Setup || '', Beats: sc.Beats || [], Camera: sc.Camera!, Light: sc.Light || '', Sound: sc.Sound };
+    return clipPrompt(book, block, extras, map, mood);
+  };
+
+  const title = sceneById('title');
   const shots: ThemeFilmShot[] = [{
-    id: 'title', frameSlot: 'cover', chapter: null, heading: book.title, role: 'title', durationSec: cardSec, keyMoment: false,
-    motionPrompt: clipPrompt(book, { ...SHOT_TEMPLATES.title, action: fill(SHOT_TEMPLATES.title.action, hero) }, extras),
-    narration: fitLine(`This is the story of ${book.childName}, ${heroTitle}.`, lineSec(cardSec)),
+    id: 'title', frameSlot: title.frame, chapter: null, heading: book.title, role: 'title', durationSec: opts.cardSec ?? title.durationSec, keyMoment: false,
+    motionPrompt: make(title, hero, null, -1),
+    narration: fitLine(`This is the story of ${book.childName}, ${heroTitle}.`, lineSec(opts.cardSec ?? title.durationSec)),
   }];
 
   s.pages.forEach((pg, i) => {
     const n = i + 1;
     const idx = n === k1 ? 0 : n === k2 ? 1 : n === k3 ? 2 : -1;
-    const keyMotion = idx >= 0 && film ? adaptSpecText(film.keyMotions[idx as 0 | 1 | 2], book.colours || 'red and gold', hero) : '';
     const who = pg.wide.outfit === 'everyday' ? book.childName : hero;
-    const role = CHAPTER_ROLES[Math.min(i, CHAPTER_ROLES.length - 1)];
-    const t = SHOT_TEMPLATES[idx === 0 ? 'crisis' : idx === 1 ? 'climax' : idx === 2 ? 'resolution' : role];
+    // Key pages take the key scene; a plain page whose usual scene is a key scene (a book
+    // with other key pages) takes the struggle scene instead.
+    let sc = idx >= 0 ? FILM_PROMPTS.scenes.find((x) => x.key === idx)! : sceneById(`ch${String(Math.min(n, 12)).padStart(2, '0')}`);
+    if (idx < 0 && sc.key !== null) sc = sceneById('ch07');
     // The page's own acting note is the best guide to the face.
-    const mood = firstSentences(pg.wide.acting, 90) || t.mood;
+    const mood = firstSentences(pg.wide.acting, 90) || null;
+    const sec = opts.clipSec ?? sc.durationSec;
     shots.push({
       id: `ch${String(n).padStart(2, '0')}`,
       frameSlot: `p${String(n).padStart(2, '0')}-wide`,
       chapter: n,
       heading: pg.heading,
-      role: t.role,
-      durationSec: clipSec,
+      role: sc.role as ShotRole,
+      durationSec: sec,
       keyMoment: idx >= 0,
-      motionPrompt: clipPrompt(book, { camera: t.camera, action: fill(t.action, who), mood, keyMotion: keyMotion || undefined }, extras),
-      narration: fitLine(pg.narration, lineSec(clipSec)),
+      motionPrompt: make(sc, who, mood, idx),
+      narration: fitLine(pg.narration, lineSec(sec)),
     });
   });
 
+  const ending = sceneById('ending');
   shots.push({
-    id: 'ending', frameSlot: 'back', chapter: null, heading: 'The End', role: 'ending', durationSec: cardSec, keyMoment: false,
-    motionPrompt: clipPrompt(book, { ...SHOT_TEMPLATES.ending, action: fill(SHOT_TEMPLATES.ending.action, hero) }, extras),
-    narration: fitLine(s.back.blurb, lineSec(cardSec)),
+    id: 'ending', frameSlot: ending.frame, chapter: null, heading: 'The End', role: 'ending', durationSec: opts.cardSec ?? ending.durationSec, keyMoment: false,
+    motionPrompt: make(ending, hero, null, -1),
+    narration: fitLine(s.back.blurb, lineSec(opts.cardSec ?? ending.durationSec)),
   });
 
   return {
     title: book.title,
     subtitle: s.subtitle,
     music: film?.music || 'warm heroic orchestral score',
-    ambience: film?.ambience || '',
+    ambience: film?.sfx || '',
     negativePrompt: FILM_NEGATIVE,
     characterLock: `${book.childName}: ${book.age}-year-old ${book.gender}, face exactly as in the first frame; ${book.colours} hero suit with a plain round chest light, short cape, face uncovered.`,
     shots,

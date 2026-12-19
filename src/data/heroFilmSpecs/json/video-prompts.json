@@ -1,0 +1,2118 @@
+{
+  "_about": "Superhero animated movie: JSON video prompt specs (19 Dec 2026), laid out like the person's Corefall sample: Ref, Scene_Setup, timed Beats (From/End), per-character Action/Body/Micro/VFX, Camera (degrees, orbit, distance, lens, target, movement), Sound, Negative. 14 scenes; each animates its book picture as the first frame. {who} = the child; {hero} = the child in the chosen suit. Clip lengths 4 s and 6 s work on both Kling 3 Turbo (3-10 s) and Veo 3.1 (4, 6, 8 s).",
+  "Ref": {
+    "style": "live-action family superhero film, photorealistic, natural film grain, shallow depth of field",
+    "HERO": "{name}, the {age}-year-old {gender} from the uploaded photo, in an original {colours} hero suit with a plain round chest light, gloves, boots and a short cape; face always uncovered",
+    "THREAT": "set per theme (a force of nature or an accident; never a person hurt)",
+    "LOCATION": "set per theme",
+    "frame_rate": "24fps",
+    "aspect_ratio": "16:9",
+    "resolution": "720p"
+  },
+  "total_length_sec": 80,
+  "identity_lock": "Keep {name} exactly as in the first frame: the same {age}-year-old {gender}, same face and hair, the {colours} hero suit unchanged, face uncovered.",
+  "motion_rules": [
+    "describe only what moves; the first frame already shows who and where",
+    "one main movement plus at most one small background movement",
+    "a strong camera move or strong action, never both",
+    "steady face, no morphing, no sudden cuts"
+  ],
+  "safety": "Kid-safe: nobody is hurt, no blood, no weapons. No text, subtitles or logos.",
+  "audio": "music and background sound only, no speech or singing (the narrator is added afterwards)",
+  "Camera_notes": "angle_deg: positive = camera below the subject looking up, negative = above looking down, 0 = eye level. orbit_deg: how far the camera circles the subject during the shot. distance_m: camera to subject.",
+  "Negative": "morphing or changing face, different child, extra fingers, distorted hands, flicker, warping, sudden cuts, text, subtitles, watermark, logo, blood, injury, weapons, scary, horror",
+  "scenes": [
+    {
+      "id": "title",
+      "role": "title",
+      "frame": "cover",
+      "durationSec": 4,
+      "key": null,
+      "transition_in": "fade from black",
+      "Scene_Setup": "Start exactly on the first frame (the book picture); same place, light and people.",
+      "Beats": [
+        {
+          "t": "0-2s",
+          "From": "the first frame",
+          "HERO": {
+            "Action": "{who} lifts the chin a little and looks into the distance",
+            "Body": "shoulders back, chest out",
+            "Micro": "proud, brave half smile",
+            "VFX": "cape and hair ripple in the wind"
+          }
+        },
+        {
+          "t": "2-4s",
+          "End": "holds a proud pose, cape settling",
+          "HERO": {
+            "Action": "{who} holds a proud pose, cape settling",
+            "Body": "shoulders back, chest out",
+            "Micro": "a small confident smile, eyes bright",
+            "VFX": ""
+          }
+        }
+      ],
+      "Camera": {
+        "angle_deg": 10,
+        "angle_note": "slightly low, eye level with the chest",
+        "orbit_deg": 0,
+        "distance_m": 1.2,
+        "size": "medium close-up",
+        "lens": "50mm",
+        "target": "the hero's face",
+        "movement": "slow dolly push-in"
+      },
+      "Light": "keep the cover's light; a soft lens flare drifts behind the hero",
+      "Sound": {
+        "music": "opening theme swells",
+        "sfx": "theme sfx"
+      }
+    },
+    {
+      "id": "ch01",
+      "role": "everyday",
+      "frame": "p01-wide",
+      "durationSec": 6,
+      "key": null,
+      "transition_in": "soft dissolve",
+      "Scene_Setup": "Start exactly on the first frame (the book picture); same place, light and people.",
+      "Beats": [
+        {
+          "t": "0-3s",
+          "From": "the first frame",
+          "HERO": {
+            "Action": "{who} walks a few steps and looks around",
+            "Body": "relaxed walk, arms swinging lightly",
+            "Micro": "relaxed, curious smile",
+            "VFX": "people and leaves move gently in the background"
+          }
+        },
+        {
+          "t": "3-6s",
+          "End": "stops and looks toward something interesting off screen",
+          "HERO": {
+            "Action": "{who} stops and looks toward something interesting off screen",
+            "Body": "relaxed walk, arms swinging lightly",
+            "Micro": "curious raised eyebrows, small smile",
+            "VFX": ""
+          }
+        }
+      ],
+      "Camera": {
+        "angle_deg": 0,
+        "angle_note": "eye level",
+        "orbit_deg": 0,
+        "distance_m": 8.0,
+        "size": "wide",
+        "lens": "35mm",
+        "target": "the hero",
+        "movement": "slow lateral tracking, left to right"
+      },
+      "Light": "natural daylight as in the picture",
+      "Sound": {
+        "music": "light, playful theme",
+        "sfx": "theme sfx"
+      }
+    },
+    {
+      "id": "ch02",
+      "role": "discovery",
+      "frame": "p02-wide",
+      "durationSec": 6,
+      "key": null,
+      "transition_in": "soft dissolve",
+      "Scene_Setup": "Start exactly on the first frame (the book picture); same place, light and people.",
+      "Beats": [
+        {
+          "t": "0-3s",
+          "From": "the first frame",
+          "HERO": {
+            "Action": "{who} raises both hands and looks at them as they begin to glow",
+            "Body": "hands held up at chest height, fingers spread",
+            "Micro": "amazed, eyes widening, a little unsure",
+            "VFX": "tiny sparkles float up from the palms"
+          }
+        },
+        {
+          "t": "3-6s",
+          "End": "the glow steadies; looks up in wonder",
+          "HERO": {
+            "Action": "the glow steadies; looks up in wonder",
+            "Body": "hands held up at chest height, fingers spread",
+            "Micro": "eyes widen, mouth opens slightly in surprise",
+            "VFX": ""
+          }
+        }
+      ],
+      "Camera": {
+        "angle_deg": 0,
+        "angle_note": "eye level",
+        "orbit_deg": 0,
+        "distance_m": 2.0,
+        "size": "medium shot",
+        "lens": "50mm",
+        "target": "the hero's face",
+        "movement": "slow slow dolly push-in toward the face"
+      },
+      "Light": "a warm glow from the hands lights the face from below",
+      "Sound": {
+        "music": "soft magical shimmer",
+        "sfx": "theme sfx"
+      }
+    },
+    {
+      "id": "ch03",
+      "role": "powers",
+      "frame": "p03-wide",
+      "durationSec": 6,
+      "key": null,
+      "transition_in": "soft dissolve",
+      "Scene_Setup": "Start exactly on the first frame (the book picture); same place, light and people.",
+      "Beats": [
+        {
+          "t": "0-3s",
+          "From": "the first frame",
+          "HERO": {
+            "Action": "{who} tries the power and a soft ring of light pulses outward",
+            "Body": "feet planted, arms pushing outward",
+            "Micro": "excited and delighted",
+            "VFX": "dust and leaves lift in the pulse"
+          }
+        },
+        {
+          "t": "3-6s",
+          "End": "lowers the hands and laughs with delight",
+          "HERO": {
+            "Action": "{who} lowers the hands and laughs with delight",
+            "Body": "feet planted, arms pushing outward",
+            "Micro": "bright grin, eyes sparkling",
+            "VFX": ""
+          }
+        }
+      ],
+      "Camera": {
+        "angle_deg": 20,
+        "angle_note": "low angle",
+        "orbit_deg": 0,
+        "distance_m": 3.5,
+        "size": "medium wide",
+        "lens": "24mm",
+        "target": "the hero",
+        "movement": "slow static, locked-off"
+      },
+      "Light": "a bright pulse of light, then back to the scene's light",
+      "Sound": {
+        "music": "rising, playful strings",
+        "sfx": "theme sfx"
+      }
+    },
+    {
+      "id": "ch04",
+      "role": "trouble",
+      "frame": "p04-wide",
+      "durationSec": 6,
+      "key": null,
+      "transition_in": "soft dissolve",
+      "Scene_Setup": "Start exactly on the first frame (the book picture); same place, light and people.",
+      "Beats": [
+        {
+          "t": "0-3s",
+          "From": "the first frame",
+          "HERO": {
+            "Action": "{who} turns toward the danger",
+            "Body": "weight shifts forward, fists close",
+            "Micro": "worried but focused",
+            "VFX": "wind lifts the hair"
+          }
+        },
+        {
+          "t": "3-6s",
+          "End": "settles into a ready stance facing the danger",
+          "HERO": {
+            "Action": "{who} settles into a ready stance facing the danger",
+            "Body": "weight shifts forward, fists close",
+            "Micro": "brows draw together, jaw set",
+            "VFX": ""
+          }
+        }
+      ],
+      "Camera": {
+        "angle_deg": 0,
+        "angle_note": "eye level behind the hero's shoulder",
+        "orbit_deg": 0,
+        "distance_m": 8.0,
+        "size": "wide",
+        "lens": "35mm",
+        "target": "the hero",
+        "movement": "slow slow dolly pull-back revealing the danger far away"
+      },
+      "Light": "the light cools a little toward the danger",
+      "Sound": {
+        "music": "low tension pulse",
+        "sfx": "theme sfx"
+      }
+    },
+    {
+      "id": "ch05",
+      "role": "suitUp",
+      "frame": "p05-wide",
+      "durationSec": 6,
+      "key": null,
+      "transition_in": "soft dissolve",
+      "Scene_Setup": "Start exactly on the first frame (the book picture); same place, light and people.",
+      "Beats": [
+        {
+          "t": "0-3s",
+          "From": "the first frame",
+          "HERO": {
+            "Action": "light ripples over the suit as {who} stands tall",
+            "Body": "straight back, chin up",
+            "Micro": "determined",
+            "VFX": "cape settles behind the shoulders"
+          }
+        },
+        {
+          "t": "3-6s",
+          "End": "stands tall and still, the suit fully lit",
+          "HERO": {
+            "Action": "{who} stands tall and still, the suit fully lit",
+            "Body": "straight back, chin up",
+            "Micro": "calm, determined eyes",
+            "VFX": ""
+          }
+        }
+      ],
+      "Camera": {
+        "angle_deg": 20,
+        "angle_note": "low angle",
+        "orbit_deg": 0,
+        "distance_m": 3.0,
+        "size": "full shot",
+        "lens": "35mm",
+        "target": "the hero",
+        "movement": "slow crane up from boots to face"
+      },
+      "Light": "rim light traces the suit's edges",
+      "Sound": {
+        "music": "heroic theme starts",
+        "sfx": "theme sfx"
+      }
+    },
+    {
+      "id": "ch06",
+      "role": "crisis",
+      "frame": "p06-wide",
+      "durationSec": 6,
+      "key": 0,
+      "transition_in": "soft dissolve",
+      "Uses": "theme key_moments[0]",
+      "Sound": {
+        "music": "tension builds"
+      }
+    },
+    {
+      "id": "ch07",
+      "role": "struggle",
+      "frame": "p07-wide",
+      "durationSec": 6,
+      "key": null,
+      "transition_in": "quick dissolve",
+      "Scene_Setup": "Start exactly on the first frame (the book picture); same place, light and people.",
+      "Beats": [
+        {
+          "t": "0-3s",
+          "From": "the first frame",
+          "HERO": {
+            "Action": "{who} pushes forward against the wind",
+            "Body": "body angled into the wind, one arm shielding the face",
+            "Micro": "straining, refusing to give up",
+            "VFX": "cape snaps and debris blows past"
+          }
+        },
+        {
+          "t": "3-6s",
+          "End": "finds footing and leans in harder",
+          "HERO": {
+            "Action": "{who} finds footing and leans in harder",
+            "Body": "body angled into the wind, one arm shielding the face",
+            "Micro": "squinting eyes, gritted determination",
+            "VFX": ""
+          }
+        }
+      ],
+      "Camera": {
+        "angle_deg": 0,
+        "angle_note": "eye level",
+        "orbit_deg": 0,
+        "distance_m": 2.0,
+        "size": "medium shot",
+        "lens": "35mm",
+        "target": "the hero's face",
+        "movement": "medium steady handheld follow"
+      },
+      "Light": "as in the picture, a little darker",
+      "Sound": {
+        "music": "driving drums",
+        "sfx": "theme sfx"
+      }
+    },
+    {
+      "id": "ch08",
+      "role": "lowPoint",
+      "frame": "p08-wide",
+      "durationSec": 6,
+      "key": null,
+      "transition_in": "slow dissolve",
+      "Scene_Setup": "Start exactly on the first frame (the book picture); same place, light and people.",
+      "Beats": [
+        {
+          "t": "0-3s",
+          "From": "the first frame",
+          "HERO": {
+            "Action": "{who} takes one slow deep breath and looks up",
+            "Body": "shoulders lower then lift with the breath",
+            "Micro": "tired, then finding courage",
+            "VFX": "a strand of hair moves in a soft breeze"
+          }
+        },
+        {
+          "t": "3-6s",
+          "End": "lifts the eyes upward with new courage",
+          "HERO": {
+            "Action": "{who} lifts the eyes upward with new courage",
+            "Body": "shoulders lower then lift with the breath",
+            "Micro": "tired eyes slowly brighten",
+            "VFX": ""
+          }
+        }
+      ],
+      "Camera": {
+        "angle_deg": 0,
+        "angle_note": "eye level",
+        "orbit_deg": 0,
+        "distance_m": 0.8,
+        "size": "close-up",
+        "lens": "85mm",
+        "target": "the hero's face",
+        "movement": "almost still, a very slow push-in"
+      },
+      "Light": "soft, low light on the face",
+      "Sound": {
+        "music": "quiet piano",
+        "sfx": "theme sfx"
+      }
+    },
+    {
+      "id": "ch09",
+      "role": "rise",
+      "frame": "p09-wide",
+      "durationSec": 6,
+      "key": null,
+      "transition_in": "soft dissolve",
+      "Scene_Setup": "Start exactly on the first frame (the book picture); same place, light and people.",
+      "Beats": [
+        {
+          "t": "0-3s",
+          "From": "the first frame",
+          "HERO": {
+            "Action": "{who} rises a little off the ground as the chest light glows brighter",
+            "Body": "arms open slightly, toes pointed",
+            "Micro": "hopeful and strong",
+            "VFX": "light particles swirl upward"
+          }
+        },
+        {
+          "t": "3-6s",
+          "End": "hovers at the top, glowing strongly",
+          "HERO": {
+            "Action": "{who} hovers at the top, glowing strongly",
+            "Body": "arms open slightly, toes pointed",
+            "Micro": "hopeful smile spreading",
+            "VFX": ""
+          }
+        }
+      ],
+      "Camera": {
+        "angle_deg": 20,
+        "angle_note": "low angle",
+        "orbit_deg": 180,
+        "distance_m": 3.5,
+        "size": "medium wide",
+        "lens": "35mm",
+        "target": "the hero",
+        "movement": "slow slow orbit, half circle around the hero"
+      },
+      "Light": "the chest light brightens and warms the scene",
+      "Sound": {
+        "music": "heroic theme returns",
+        "sfx": "theme sfx"
+      }
+    },
+    {
+      "id": "ch10",
+      "role": "climax",
+      "frame": "p10-wide",
+      "durationSec": 6,
+      "key": 1,
+      "transition_in": "quick dissolve",
+      "Uses": "theme key_moments[1]",
+      "Sound": {
+        "music": "full orchestra peak"
+      }
+    },
+    {
+      "id": "ch11",
+      "role": "resolution",
+      "frame": "p11-wide",
+      "durationSec": 6,
+      "key": 2,
+      "transition_in": "slow dissolve",
+      "Uses": "theme key_moments[2]",
+      "Sound": {
+        "music": "music resolves, warm"
+      }
+    },
+    {
+      "id": "ch12",
+      "role": "home",
+      "frame": "p12-wide",
+      "durationSec": 6,
+      "key": null,
+      "transition_in": "soft dissolve",
+      "Scene_Setup": "Start exactly on the first frame (the book picture); same place, light and people.",
+      "Beats": [
+        {
+          "t": "0-3s",
+          "From": "the first frame",
+          "HERO": {
+            "Action": "family and friends hug and cheer {who}",
+            "Body": "arms wrapping in a hug",
+            "Micro": "warm, happy, safe",
+            "VFX": "soft background movement, people smiling"
+          }
+        },
+        {
+          "t": "3-6s",
+          "End": "everyone holds the happy moment together",
+          "HERO": {
+            "Action": "everyone holds the happy moment together",
+            "Body": "arms wrapping in a hug",
+            "Micro": "beaming smile, cheeks lifted",
+            "VFX": ""
+          }
+        }
+      ],
+      "Camera": {
+        "angle_deg": 0,
+        "angle_note": "eye level",
+        "orbit_deg": 0,
+        "distance_m": 2.0,
+        "size": "medium shot",
+        "lens": "50mm",
+        "target": "the hero's face",
+        "movement": "slow gentle dolly push-in"
+      },
+      "Light": "warm golden light",
+      "Sound": {
+        "music": "warm, gentle theme",
+        "sfx": "theme sfx"
+      }
+    },
+    {
+      "id": "ending",
+      "role": "ending",
+      "frame": "back",
+      "durationSec": 4,
+      "key": null,
+      "transition_in": "soft dissolve; fade to the end title",
+      "Scene_Setup": "Start exactly on the first frame (the book picture); same place, light and people.",
+      "Beats": [
+        {
+          "t": "0-2s",
+          "From": "the first frame",
+          "HERO": {
+            "Action": "{who} waves goodbye",
+            "Body": "relaxed wave, then arm lowers",
+            "Micro": "content and happy",
+            "VFX": "light turns golden, clouds drift"
+          }
+        },
+        {
+          "t": "2-4s",
+          "End": "hand lowers; the hero turns toward the golden sky",
+          "HERO": {
+            "Action": "{who} hand lowers; the hero turns toward the golden sky",
+            "Body": "relaxed wave, then arm lowers",
+            "Micro": "peaceful smile",
+            "VFX": ""
+          }
+        }
+      ],
+      "Camera": {
+        "angle_deg": 0,
+        "angle_note": "eye level",
+        "orbit_deg": 0,
+        "distance_m": 8.0,
+        "size": "wide",
+        "lens": "24mm",
+        "target": "the hero",
+        "movement": "slow slow pull-back and tilt up to the sky"
+      },
+      "Light": "golden sunset",
+      "Sound": {
+        "music": "final chord",
+        "sfx": "theme sfx"
+      }
+    }
+  ],
+  "themes": {
+    "meteor": {
+      "Ref": {
+        "THREAT": "a huge glowing meteor high in the sky",
+        "LOCATION": "a rooftop and the sky above a big city at night, then space",
+        "color_grade": "deep blue night with warm meteor glow"
+      },
+      "ambient_motion": "stars twinkling and thin meteor trails sliding slowly across the sky",
+      "music": "soaring orchestral strings with a twinkling celesta, building to a triumphant brass swell",
+      "sfx": "distant rumble, wind on the rooftop, crowd gasping then cheering",
+      "key_moments": [
+        {
+          "Scene_Setup": "a rooftop and the sky above a big city at night, then space; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} launches into the sky from the rooftop",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "gravel kicks up and a ring of air bursts outward, meteors streak overhead"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero shoots upward and becomes a bright streak among the meteors",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 20,
+            "angle_note": "low angle from the rooftop",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium tilt up following the hero"
+          },
+          "Light": "cool night with warm streaks",
+          "Sound": {
+            "sfx": "whoosh of take-off, crowd gasp"
+          }
+        },
+        {
+          "Scene_Setup": "a rooftop and the sky above a big city at night, then space; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} pushes forward with both hands",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "a golden ripple turns the glowing meteor into harmless sparkles"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the last sparkles drift away; the hero lowers the hands, breathing hard",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": -25,
+            "angle_note": "side-on, high above the Earth",
+            "orbit_deg": 0,
+            "distance_m": 3.5,
+            "size": "medium wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium tracking beside the hero"
+          },
+          "Light": "bright meteor glow lighting the face",
+          "Sound": {
+            "sfx": "deep hum, sparkling chime"
+          }
+        },
+        {
+          "Scene_Setup": "a rooftop and the sky above a big city at night, then space; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} hovers calmly, cape moving softly",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "gentle stardust falls like warm snow over the cheering city"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero smiles down at the city as the stardust settles",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": -45,
+            "angle_note": "aerial, slightly above",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow aerial drift"
+          },
+          "Light": "soft dawn light",
+          "Sound": {
+            "sfx": "distant cheering, soft wind"
+          }
+        }
+      ]
+    },
+    "train": {
+      "Ref": {
+        "THREAT": "a runaway silver train",
+        "LOCATION": "a canyon railway bridge at dusk",
+        "color_grade": "orange dusk with blue shadows"
+      },
+      "ambient_motion": "steam drifting and dust swirling along the tracks",
+      "music": "driving percussion and rising strings that race with the train, easing into a warm hopeful theme",
+      "sfx": "clatter of steel wheels, canyon wind, a long brake hiss",
+      "key_moments": [
+        {
+          "Scene_Setup": "a canyon railway bridge at dusk; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} dives from the sky toward the front of the train",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "the silver train races across the canyon bridge"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero lands on the track ahead of the train, facing it",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "side-on, level with the train",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium tracking alongside the train"
+          },
+          "Light": "warm dusk light flaring off the metal",
+          "Sound": {
+            "sfx": "rushing wind, wheel clatter"
+          }
+        },
+        {
+          "Scene_Setup": "a canyon railway bridge at dusk; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} stands in front of the train with a glowing hand raised",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "sparks fade as the train eases to a gentle stop"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the train rests gently a step from the hero's raised hand",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 25,
+            "angle_note": "low, on the tracks",
+            "orbit_deg": 0,
+            "distance_m": 3.5,
+            "size": "medium wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium static, locked-off"
+          },
+          "Light": "the hand's glow lights the train's nose",
+          "Sound": {
+            "sfx": "long brake hiss, then quiet"
+          }
+        },
+        {
+          "Scene_Setup": "a canyon railway bridge at dusk; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} helps a smiling mother and child step down onto the gravel",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "steam curls from the stopped train"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the child steps down safely and waves up at the hero",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level",
+            "orbit_deg": 0,
+            "distance_m": 2.0,
+            "size": "medium shot",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow push-in"
+          },
+          "Light": "calm blue hour",
+          "Sound": {
+            "sfx": "soft steam hiss, quiet voices"
+          }
+        }
+      ]
+    },
+    "plane": {
+      "Ref": {
+        "THREAT": "a big passenger plane gliding with quiet engines",
+        "LOCATION": "the sky above clouds over a coastal city and its airport",
+        "color_grade": "golden hour above the clouds"
+      },
+      "ambient_motion": "clouds drifting past and soft contrails streaming",
+      "music": "wide airy strings and a gentle choir, warm and hopeful with a soaring final chord",
+      "sfx": "steady jet hum, wind past the hero, soft radio chatter",
+      "key_moments": [
+        {
+          "Scene_Setup": "the sky above clouds over a coastal city and its airport; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} waves to the smiling pilots through the cockpit window",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "the plane glides steadily and level, cape streaming"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "a pilot waves back with a thumbs-up; the hero smiles",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "side-on, level with the cockpit",
+            "orbit_deg": 0,
+            "distance_m": 3.5,
+            "size": "medium wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "medium tracking alongside the plane"
+          },
+          "Light": "warm golden-hour light on the plane",
+          "Sound": {
+            "sfx": "steady jet hum, wind"
+          }
+        },
+        {
+          "Scene_Setup": "the sky above clouds over a coastal city and its airport; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} flies with arms spread wide, a ribbon of golden light trailing toward the runway",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "the plane flies calmly and level far behind over the sparkling harbor"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the plane lines up with the runway lights, steady and calm",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 10,
+            "angle_note": "slightly low, hero in front",
+            "orbit_deg": 0,
+            "distance_m": 3.5,
+            "size": "medium wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium tracking with the hero"
+          },
+          "Light": "warm sunset with a golden shimmer",
+          "Sound": {
+            "sfx": "soft whoosh, gentle jet hum"
+          }
+        },
+        {
+          "Scene_Setup": "the sky above clouds over a coastal city and its airport; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} takes a slow, proud breath",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "passengers walk to the buses beside the safely parked plane"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero looks up at the evening sky, smiling",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level on the runway",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow dolly pull-back"
+          },
+          "Light": "evening runway lights reflecting on wet tarmac",
+          "Sound": {
+            "sfx": "distant chatter, soft engine wind-down"
+          }
+        }
+      ]
+    },
+    "bridge": {
+      "Ref": {
+        "THREAT": "a giant bridge tilting in the fog",
+        "LOCATION": "a huge steel suspension bridge in the fog",
+        "color_grade": "cool grey fog with warm headlights"
+      },
+      "ambient_motion": "fog rolling slowly between the steel cables",
+      "music": "deep cellos and steady drums, rising and resolving into a bright brass theme",
+      "sfx": "fog horn, creaking steel, sea waves below, car horns fading",
+      "key_moments": [
+        {
+          "Scene_Setup": "a huge steel suspension bridge in the fog; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} flies up toward the tilting road",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "fog swirls around the steel towers"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero reaches the tilting road deck and grabs the steel",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 25,
+            "angle_note": "low, from the water",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium crane up out of the fog"
+          },
+          "Light": "cool fog lit by headlights",
+          "Sound": {
+            "sfx": "fog horn, creaking steel"
+          }
+        },
+        {
+          "Scene_Setup": "a huge steel suspension bridge in the fog; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} holds the bent steel beams steady with glowing hands",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "dust drifts down through shafts of light"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the beams settle level; the hero lets out a long breath",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 20,
+            "angle_note": "low angle looking up",
+            "orbit_deg": 0,
+            "distance_m": 2.0,
+            "size": "medium shot",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium static, locked-off"
+          },
+          "Light": "shafts of light through fog, glow from the hands",
+          "Sound": {
+            "sfx": "deep metal groan settling"
+          }
+        },
+        {
+          "Scene_Setup": "a huge steel suspension bridge in the fog; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} stands on a high girder looking down at the safe traffic",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "the mist clears and sunlight breaks through"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero looks out over the clear bay, proud",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": -25,
+            "angle_note": "high, on a girder",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow pull-back"
+          },
+          "Light": "warm sunlight breaking the fog",
+          "Sound": {
+            "sfx": "cars moving, seagulls"
+          }
+        }
+      ]
+    },
+    "ship": {
+      "Ref": {
+        "THREAT": "a big ship leaning in a storm",
+        "LOCATION": "a stormy ocean around a big lit ship at night",
+        "color_grade": "dark blue storm, then pale dawn"
+      },
+      "ambient_motion": "waves rolling and rain sweeping across the water",
+      "music": "rolling ocean strings with a brave horn melody, calming into soft piano at dawn",
+      "sfx": "storm waves, rain on the deck, a distant ship horn, bubbling water",
+      "key_moments": [
+        {
+          "Scene_Setup": "a stormy ocean around a big lit ship at night; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} dives from the sky beside the tilted, brightly lit ship",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "waves roll and rain sweeps across"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero reaches the hull and dives under the water",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 25,
+            "angle_note": "low, at wave level",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium tracking with the waves"
+          },
+          "Light": "ship lights in the dark storm",
+          "Sound": {
+            "sfx": "rain, crashing waves, ship horn"
+          }
+        },
+        {
+          "Scene_Setup": "a stormy ocean around a big lit ship at night; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} presses the hull plates back together with steady glowing hands",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "bubbles swirl, light rays shimmer from above"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hull is sealed; the hero pushes off toward the light",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 5,
+            "angle_note": "underwater, slightly below",
+            "orbit_deg": 0,
+            "distance_m": 2.0,
+            "size": "medium shot",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium slow push-in"
+          },
+          "Light": "blue underwater light with the hands' glow",
+          "Sound": {
+            "sfx": "muffled bubbling, low hum"
+          }
+        },
+        {
+          "Scene_Setup": "a stormy ocean around a big lit ship at night; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} rises from the water beside a full lifeboat",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "rescue boats and a helicopter wait on the calm sea"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero waves to the lifeboat as the sun rises",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level from the water",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow pull-back"
+          },
+          "Light": "soft morning light",
+          "Sound": {
+            "sfx": "gentle waves, distant helicopter"
+          }
+        }
+      ]
+    },
+    "dam": {
+      "Ref": {
+        "THREAT": "a cracking dam above the town",
+        "LOCATION": "a mountain valley with a dam above a small town in the rain",
+        "color_grade": "grey-green storm, then rainbow light"
+      },
+      "ambient_motion": "rain falling and mist rising from the river",
+      "music": "thunderous drums and strings like rushing water, settling into a peaceful valley theme",
+      "sfx": "heavy rain, roaring water, cracking concrete far away, birds after the storm",
+      "key_moments": [
+        {
+          "Scene_Setup": "a mountain valley with a dam above a small town in the rain; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} streaks toward the cracking dam",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "rain lashes the valley, the town glows far below"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero lands at the foot of the dam, staring up at the cracks",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": -25,
+            "angle_note": "high, over the valley",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium fast tracking low over the river"
+          },
+          "Light": "stormy grey light",
+          "Sound": {
+            "sfx": "heavy rain, roaring water"
+          }
+        },
+        {
+          "Scene_Setup": "a mountain valley with a dam above a small town in the rain; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} pushes the boulders together",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "a golden wave of energy turns the water into a side channel"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the water flows safely down the side channel",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 25,
+            "angle_note": "low, on the river rocks",
+            "orbit_deg": 0,
+            "distance_m": 3.5,
+            "size": "medium wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium static, locked-off"
+          },
+          "Light": "golden glow against grey rain",
+          "Sound": {
+            "sfx": "rumbling stones, rushing water"
+          }
+        },
+        {
+          "Scene_Setup": "a mountain valley with a dam above a small town in the rain; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} wipes the rain away and smiles at the safe town",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "sunbeams and a faint rainbow spread over the valley"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero turns to the town with a relieved smile",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow pull-back"
+          },
+          "Light": "sunbeams through clearing clouds",
+          "Sound": {
+            "sfx": "birdsong, dripping water"
+          }
+        }
+      ]
+    },
+    "blackout": {
+      "Ref": {
+        "THREAT": "a sparking power station in a dark city",
+        "LOCATION": "a big city at night in the rain, and its power station",
+        "color_grade": "dark blue night, then warm city lights"
+      },
+      "ambient_motion": "rain falling through the dark and city lights flickering far away",
+      "music": "pulsing electronic beat with heroic strings, sparkling synth chords when the lights return",
+      "sfx": "rain on the rooftop, electric crackles, a city hum coming back to life",
+      "key_moments": [
+        {
+          "Scene_Setup": "a big city at night in the rain, and its power station; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} crouches at the roof edge, watching the distant power station",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "rain falls, sparks pop far away"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero leaps from the roof toward the power station",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level on the rooftop edge",
+            "orbit_deg": 0,
+            "distance_m": 3.5,
+            "size": "medium wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow push-in"
+          },
+          "Light": "dark night with distant sparks",
+          "Sound": {
+            "sfx": "rain, faint electric crackles"
+          }
+        },
+        {
+          "Scene_Setup": "a big city at night in the rain, and its power station; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} holds the two glowing cables together",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "bright light ripples across the suit and the falling raindrops sparkle"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the cables lock together with a final bright flash",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 10,
+            "angle_note": "slightly low",
+            "orbit_deg": 0,
+            "distance_m": 2.0,
+            "size": "medium shot",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium static, locked-off"
+          },
+          "Light": "bright electric glow on the face",
+          "Sound": {
+            "sfx": "electric hum rising"
+          }
+        },
+        {
+          "Scene_Setup": "a big city at night in the rain, and its power station; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} stands on the rooftop smiling",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "the whole city lights up window by window, steam drifts from vents"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero looks across the glowing city, smiling",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": -25,
+            "angle_note": "high, from the rooftop",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "slow slow pull-back"
+          },
+          "Light": "warm city lights spreading",
+          "Sound": {
+            "sfx": "city hum returning, distant cheer"
+          }
+        }
+      ]
+    },
+    "wildfire": {
+      "Ref": {
+        "THREAT": "a wildfire glow on the far ridge",
+        "LOCATION": "forest ridges and a small town at dusk",
+        "color_grade": "orange dusk meeting icy blue"
+      },
+      "ambient_motion": "smoke drifting high and embers floating far in the distance",
+      "music": "warm brass and urgent drums answered by icy shimmering strings, ending in a calm hopeful hymn",
+      "sfx": "crackling forest far away, wind, a hiss of steam, birdsong at dawn",
+      "key_moments": [
+        {
+          "Scene_Setup": "forest ridges and a small town at dusk; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} sweeps down from the clouds, trails of icy white mist streaming from the hands",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "smoke drifts high over the ridge"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero levels off above the trees, hands ready",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": -25,
+            "angle_note": "high, over the ridge",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium tracking down from the clouds"
+          },
+          "Light": "orange dusk glow far away",
+          "Sound": {
+            "sfx": "wind, distant crackle"
+          }
+        },
+        {
+          "Scene_Setup": "forest ridges and a small town at dusk; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} throws both hands open and a frosty wind meets the orange glow",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "huge clouds of white steam roll up"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the steam clears to show cool, safe trees",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level",
+            "orbit_deg": 0,
+            "distance_m": 3.5,
+            "size": "medium wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium static, locked-off"
+          },
+          "Light": "icy blue light meeting warm glow",
+          "Sound": {
+            "sfx": "loud steam hiss"
+          }
+        },
+        {
+          "Scene_Setup": "forest ridges and a small town at dusk; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} breathes a little cloud of mist",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "frost sparkles on the quiet trees, safe homes glow below"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero smiles as a bird lands on a frosty branch",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow pull-back"
+          },
+          "Light": "cool blue dawn",
+          "Sound": {
+            "sfx": "birdsong, soft wind"
+          }
+        }
+      ]
+    },
+    "tsunami": {
+      "Ref": {
+        "THREAT": "a giant green wave far out at sea",
+        "LOCATION": "a sunny beach town and its pier",
+        "color_grade": "bright coastal sun, emerald sea"
+      },
+      "ambient_motion": "sea spray drifting and gulls gliding over the water",
+      "music": "deep ocean drums and rising strings, bursting into a bright joyful theme with a rainbow",
+      "sfx": "the sea drawing back, gulls, a wave's roar far away, gentle surf",
+      "key_moments": [
+        {
+          "Scene_Setup": "a sunny beach town and its pier; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} rises into the air above the empty sand, facing the far-off wave",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "families walk uphill with lifeguards"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero hovers high above the beach, focused on the wave",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 25,
+            "angle_note": "low, from the boardwalk",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "slow slow crane up with the hero"
+          },
+          "Light": "bright sun behind the camera, cool shadow at sea",
+          "Sound": {
+            "sfx": "gulls, sea drawing back"
+          }
+        },
+        {
+          "Scene_Setup": "a sunny beach town and its pier; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} skims along the glassy green wave",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "a golden ripple curls the crest back out to sea in a rainbow spray"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the wave rolls back out to sea under a rainbow",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "side-on at water level",
+            "orbit_deg": 0,
+            "distance_m": 3.5,
+            "size": "medium wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium tracking beside the hero along the wave"
+          },
+          "Light": "sunlight through the green water",
+          "Sound": {
+            "sfx": "rushing water, then sparkling spray"
+          }
+        },
+        {
+          "Scene_Setup": "a sunny beach town and its pier; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} stands in gentle surf",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "townspeople wave from the safe pier"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero waves back to the cheering pier",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level from the sand",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow pull-back"
+          },
+          "Light": "warm late-afternoon sun on the water",
+          "Sound": {
+            "sfx": "gentle surf, distant cheering"
+          }
+        }
+      ]
+    },
+    "storm": {
+      "Ref": {
+        "THREAT": "a huge swirling storm",
+        "LOCATION": "the edge of a big city under a huge swirling storm",
+        "color_grade": "dark green-grey storm, then golden sun"
+      },
+      "ambient_motion": "clouds swirling slowly and rain blowing sideways",
+      "music": "rumbling timpani and swirling strings, opening into a radiant choir as the sun breaks through",
+      "sfx": "howling wind, rain, a far thunderclap, then calm dripping water",
+      "key_moments": [
+        {
+          "Scene_Setup": "the edge of a big city under a huge swirling storm; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} hovers in front of the huge storm, cape snapping in the rain",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "the storm swirls slowly over the fields"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero raises both hands toward the storm",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 25,
+            "angle_note": "low, from the field",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "slow slow push-in"
+          },
+          "Light": "dark storm light with far lightning",
+          "Sound": {
+            "sfx": "howling wind, far thunder"
+          }
+        },
+        {
+          "Scene_Setup": "the edge of a big city under a huge swirling storm; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} holds a shimmering dome of calm air over the towers",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "lightning flashes far behind"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the storm softens as the dome holds steady",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 20,
+            "angle_note": "low angle looking up",
+            "orbit_deg": 0,
+            "distance_m": 3.5,
+            "size": "medium wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium slow tilt up"
+          },
+          "Light": "the dome glows softly against the storm",
+          "Sound": {
+            "sfx": "wind muffled under the dome"
+          }
+        },
+        {
+          "Scene_Setup": "the edge of a big city under a huge swirling storm; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} floats down over the shining wet streets",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "golden sunbeams pour through the parting clouds"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero lands softly on the bright street",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level over the streets",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow crane down"
+          },
+          "Light": "golden sunbeams",
+          "Sound": {
+            "sfx": "dripping water, birds returning"
+          }
+        }
+      ]
+    },
+    "volcano": {
+      "Ref": {
+        "THREAT": "a slow river of glowing rock",
+        "LOCATION": "a village below a glowing mountain",
+        "color_grade": "ash grey with deep orange glow, then crimson sunset"
+      },
+      "ambient_motion": "ash drifting down like grey snow and a warm glow pulsing far away",
+      "music": "deep drums and fiery brass, easing into a warm sunset theme",
+      "sfx": "rumbling mountain, ash hiss, crackling cooling rock, village bells",
+      "key_moments": [
+        {
+          "Scene_Setup": "a village below a glowing mountain; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} runs uphill toward the glowing mountain",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "families walk calmly down the lane as ash falls"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero reaches the ridge, the glow lighting the face",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level in the village lane",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "medium tracking with the hero uphill"
+          },
+          "Light": "grey ash light with orange glow",
+          "Sound": {
+            "sfx": "rumbling mountain"
+          }
+        },
+        {
+          "Scene_Setup": "a village below a glowing mountain; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} presses both hands down",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "the glow cools into a dark stone wall that turns the river of glowing rock away"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the new stone wall stands firm, the glow turned away",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 25,
+            "angle_note": "low, near the glowing rock",
+            "orbit_deg": 0,
+            "distance_m": 3.5,
+            "size": "medium wide",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium static, locked-off"
+          },
+          "Light": "orange glow fading to dark stone",
+          "Sound": {
+            "sfx": "hiss and crackle of cooling rock"
+          }
+        },
+        {
+          "Scene_Setup": "a village below a glowing mountain; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} stands on the cooled ridge watching the lantern-lit village",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "little sparks rise and fade"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero breathes out and looks down at the safe village",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level on the ridge",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow pull-back"
+          },
+          "Light": "crimson sunset",
+          "Sound": {
+            "sfx": "village bells, soft wind"
+          }
+        }
+      ]
+    },
+    "earthquake": {
+      "Ref": {
+        "THREAT": "shaking ground and a heavy subway beam",
+        "LOCATION": "a city street, its subway and a quiet plaza",
+        "color_grade": "dusty warm light"
+      },
+      "ambient_motion": "dust drifting slowly through shafts of light",
+      "music": "tense low strings and heartbeat drums, resolving into a gentle warm piano theme",
+      "sfx": "rumbling ground, falling stones, subway echo, quiet morning birds",
+      "key_moments": [
+        {
+          "Scene_Setup": "a city street, its subway and a quiet plaza; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} moves through the crowd toward the subway entrance",
+                "Micro": "brave and focused",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "the street shakes gently and dust rises"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero reaches the subway stairs and runs down",
+              "HERO": {
+                "Action": "{hero} holds the line, eyes on what happens next",
+                "Micro": "determined"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level in the street",
+            "orbit_deg": 0,
+            "distance_m": 8.0,
+            "size": "wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "medium steady handheld follow"
+          },
+          "Light": "dusty daylight",
+          "Sound": {
+            "sfx": "low rumble, falling pebbles"
+          }
+        },
+        {
+          "Scene_Setup": "a city street, its subway and a quiet plaza; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} holds the heavy ceiling beam steady above the commuters",
+                "Micro": "fierce, brave concentration",
+                "VFX": "soft glow from the hands and chest light"
+              },
+              "THREAT": {
+                "Action": "dust floats in shafts of sunlight"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the last commuter walks out safely under the held beam",
+              "HERO": {
+                "Action": "{hero} eases out of the move and watches it finish",
+                "Micro": "relieved breath"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 20,
+            "angle_note": "low angle inside the subway",
+            "orbit_deg": 0,
+            "distance_m": 2.0,
+            "size": "medium shot",
+            "lens": "24mm",
+            "target": "the hero",
+            "movement": "medium static, locked-off"
+          },
+          "Light": "shafts of sunlight through dust",
+          "Sound": {
+            "sfx": "subway echo, creaking beam"
+          }
+        },
+        {
+          "Scene_Setup": "a city street, its subway and a quiet plaza; start exactly on the first frame (the book picture).",
+          "Beats": [
+            {
+              "t": "0-3s",
+              "From": "the first frame",
+              "HERO": {
+                "Action": "{hero} kneels by the fountain and brushes dust from the gloves",
+                "Micro": "relieved, proud half smile",
+                "VFX": "cape and hair moving with the motion"
+              },
+              "THREAT": {
+                "Action": "rescued families sit wrapped in silver blankets"
+              }
+            },
+            {
+              "t": "3-6s",
+              "End": "the hero looks up with a gentle smile",
+              "HERO": {
+                "Action": "{hero} takes in the moment, the cape settling",
+                "Micro": "happy, proud smile"
+              }
+            }
+          ],
+          "Camera": {
+            "angle_deg": 0,
+            "angle_note": "eye level in the plaza",
+            "orbit_deg": 0,
+            "distance_m": 3.5,
+            "size": "medium wide",
+            "lens": "35mm",
+            "target": "the hero",
+            "movement": "slow slow push-in"
+          },
+          "Light": "soft morning light",
+          "Sound": {
+            "sfx": "fountain water, quiet birds"
+          }
+        }
+      ]
+    }
+  }
+}

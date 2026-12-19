@@ -31,16 +31,24 @@ models. Pick the model with `FAL_VIDEO_MODEL` (no code change):
 A movie is 12 chapter clips of 6 s plus two 4 s clips, about 80 seconds,
 so roughly $9 (Kling Standard) to $12 (Veo Fast with sound) per movie.
 
-## Prompt templates
+## JSON video prompts
 
-`shots.ts` holds one shot template per story role (everyday, discovery,
-powers, trouble, suit up, crisis, struggle, low point, rise, climax,
-resolution, home, plus title and ending). Every clip prompt has the same
-order: camera, action, expression, atmosphere, sound, then the face and
-suit lock. The big moments (chapters 6, 10, 11) use the theme's own
-`keyMotions`. This follows the public image-to-video advice of Runway,
-Luma, Adobe Firefly and fal.ai: describe the motion, not the picture; one
-main movement; camera OR big action, not both; steady faces.
+`json/video-prompts.json` is the source for every clip, laid out like the
+person's "Corefall" sample:
+
+- `Ref`: style, HERO (the child from the photo in the chosen suit), THREAT and LOCATION (per theme)
+- 14 `scenes`, each with `Scene_Setup`, timed `Beats` (`From` / `End`), per-character
+  `Action` / `Body` / `Micro` (face) / `VFX`, a `Camera` block (angle in degrees,
+  orbit, distance, size, lens, target, movement), `Light` and `Sound`
+- `themes`: for each of the 12 themes its THREAT, LOCATION, colour grade, background
+  motion, music, sounds and the three big moments (scenes ch06, ch10, ch11) in the same layout
+- `Negative`: sent as the negative prompt to models that take one (Veo)
+
+Lengths: chapters 6 s, title and ending 4 s, about 80 s in all. Both work on
+Kling 3 Turbo (3 to 10 s) and Veo 3.1 (4, 6 or 8 s). Following the public
+image-to-video advice of Runway, Luma, Adobe Firefly and fal.ai: describe the
+motion, not the picture; one main movement; camera or big action, not both;
+steady faces.
 
 ## Go-live checklist (when the video API key is ready)
 

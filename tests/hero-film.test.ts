@@ -1,7 +1,7 @@
 // Superhero animated movie (prepared, switched off until the video key is ready).
 import { describe, expect, it } from 'vitest';
 import { HERO_THEMES } from '../src/data/heroThemes';
-import { HERO_FILM_CONFIG, HERO_FILM_SPECS } from '../src/data/heroFilmSpecs';
+import { FILM_PROMPTS, HERO_FILM_CONFIG } from '../src/data/heroFilmSpecs';
 import { outlineThemeStory, prepareThemeBook } from '../src/engines/heroThemeBook';
 import { FILM_PROMPT_CAP, generateThemeFilm, planThemeFilm, type ThemeFilmDeps } from '../src/engines/heroThemeFilm';
 
@@ -14,24 +14,25 @@ describe('superhero animated movie', () => {
 
   it('every theme has a film spec and a full movie plan', () => {
     for (const theme of HERO_THEMES) {
-      expect(HERO_FILM_SPECS[theme.id], theme.id).toBeTruthy();
+      expect(FILM_PROMPTS.themes[theme.id]?.key_moments, theme.id).toHaveLength(3);
       const plan = planThemeFilm(bookFor(theme.id));
       expect(plan.shots.map((s) => s.id)).toEqual(['title', ...Array.from({ length: 12 }, (_, i) => `ch${String(i + 1).padStart(2, '0')}`), 'ending']);
       expect(plan.shots.filter((s) => s.keyMoment).map((s) => s.chapter)).toEqual([6, 10, 11]);
       for (const s of plan.shots) {
         expect(s.motionPrompt.length, `${theme.id} ${s.id}`).toBeLessThanOrEqual(FILM_PROMPT_CAP);
         expect(s.motionPrompt).toContain('teal and silver');
-        expect(s.motionPrompt).not.toMatch(/\{hero\}|red-and-gold|gold armor/i);
+        expect(s.motionPrompt).not.toMatch(/\{|\}|red-and-gold|gold armor|theme sfx|undefined/i);
         expect(s.narration.length).toBeGreaterThan(5);
       }
-      expect(plan.totalSec).toBe(12 * HERO_FILM_CONFIG.clipSec + 2 * HERO_FILM_CONFIG.cardSec);
+      expect(plan.totalSec).toBe(FILM_PROMPTS.total_length_sec);
+      expect(plan.totalSec).toBe(80);
     }
   });
 
   it('prompts follow the template order and give every chapter its own shot', () => {
     const plan = planThemeFilm(bookFor('storm'));
     for (const s of plan.shots) {
-      expect(s.motionPrompt).toMatch(/^(Camera: .+ Action: |Shot: )/);
+      expect(s.motionPrompt).toMatch(/^Camera: .+mm.+ Setup: .+ Beat 1 \(0-.+ Beat 2 .+ Light: /);
       expect(s.motionPrompt).toMatch(/Atmosphere: clouds swirling/);
       expect(s.motionPrompt).toMatch(/Sound: .*no speech/);
     }
