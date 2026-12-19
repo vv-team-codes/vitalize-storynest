@@ -8,8 +8,46 @@ import { FILM_PROMPT_CAP, generateThemeFilm, planThemeFilm, type ThemeFilmDeps }
 const bookFor = (id: string) => prepareThemeBook(outlineThemeStory(HERO_THEMES.find((t) => t.id === id)!), { childName: 'Aarav', gender: 'boy', age: 8, suitColours: 'teal and silver' });
 
 describe('superhero animated movie', () => {
-  it('is switched off until the video key is ready', () => {
-    expect(HERO_FILM_CONFIG.enabled).toBe(false);
+  it('panel is on; the server says "not ready" until a video key is set', () => {
+    expect(HERO_FILM_CONFIG.enabled).toBe(true);
+  });
+
+  it('video service end to end with a pretend Kling and a pretend fal.ai', async () => {
+    const svc = (await import('../api/generate-video-fal.js')).default as any;
+    const call = async (req: any) => { let out: any = {}; const res = { setHeader() {}, status(c: number) { out.c = c; return this; }, json(b: any) { out.b = b; } }; await svc({ headers: {}, ...req }, res); return out; };
+    const realFetch = globalThis.fetch;
+    const seen: { url: string; init?: any }[] = [];
+    let polls = 0;
+    globalThis.fetch = (async (url: string, init?: any) => {
+      seen.push({ url, init });
+      const json = (b: any, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+      if (url.includes('klingai.com/v1/videos/image2video/')) return json({ code: 0, data: { task_status: ++polls < 2 ? 'processing' : 'succeed', task_result: { videos: [{ url: 'https://cdn.example/k.mp4' }] } } });
+      if (url.includes('klingai.com/v1/videos/image2video')) return json({ code: 0, data: { task_id: 'task_123' } });
+      if (url.endsWith('/status')) return json({ status: 'COMPLETED' });
+      if (url.includes('queue.fal.run') && init?.method === 'POST') return json({ request_id: 'req-abcdef12' });
+      if (url.includes('queue.fal.run')) return json({ video: { url: 'https://cdn.example/f.mp4' } });
+      return json({}, 404);
+    }) as any;
+    const body = { prompt: 'Camera: slow push-in.', image: 'data:image/jpeg;base64,AAAA', duration: 6, negative_prompt: 'blood' };
+    try {
+      process.env.KLING_ACCESS_KEY = 'ak'; process.env.KLING_SECRET_KEY = 'sk';
+      expect((await call({ method: 'GET', url: '/x?action=capabilities' })).b).toMatchObject({ ready: true, durations: [5, 10] });
+      const sub = await call({ method: 'POST', url: '/x', body });
+      expect(sub.b.job_id).toBe('kling~task_123');
+      const sent = JSON.parse(seen[0].init.body);
+      expect(sent).toMatchObject({ model_name: 'kling-v2-1', mode: 'std', image: 'AAAA', duration: '5', negative_prompt: 'blood' });
+      expect(seen[0].init.headers.Authorization).toMatch(/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/);
+      expect((await call({ method: 'GET', url: '/x?action=status&id=kling~task_123' })).b.status).toBe('generating');
+      expect((await call({ method: 'GET', url: '/x?action=status&id=kling~task_123' })).b).toMatchObject({ status: 'completed', video_url: 'https://cdn.example/k.mp4' });
+      delete process.env.KLING_ACCESS_KEY; delete process.env.KLING_SECRET_KEY;
+      process.env.FAL_KEY = 'fk';
+      const f = await call({ method: 'POST', url: '/x', body: { ...body, prompt: 'p2' } });
+      expect(f.b.job_id).toBe('kling-v3-turbo-std~req-abcdef12');
+      expect((await call({ method: 'GET', url: '/x?action=status&id=' + f.b.job_id })).b).toMatchObject({ status: 'completed', video_url: 'https://cdn.example/f.mp4' });
+      expect(seen.some((x) => x.url === 'https://queue.fal.run/fal-ai/kling-video/requests/req-abcdef12/status')).toBe(true);
+    } finally {
+      globalThis.fetch = realFetch; delete process.env.FAL_KEY; delete process.env.KLING_ACCESS_KEY; delete process.env.KLING_SECRET_KEY;
+    }
   });
 
   it('every theme has a film spec and a full movie plan', () => {

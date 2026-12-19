@@ -1,4 +1,4 @@
-# Superhero animated movie (prepared, switched OFF)
+# Superhero animated movie (live; shows "coming soon" until a video key is set)
 
 Same 12 themes and big moments as the Superhero Storybook. The movie is made
 from the finished book, so the story, the child's face and the suit are
@@ -52,11 +52,15 @@ steady faces.
 
 ## Go-live checklist (when the video API key is ready)
 
-1. In Vercel > Settings > Environment Variables add `FAL_KEY` (and optionally
-   `FAL_VIDEO_MODEL`, `FAL_VIDEO_RESOLUTION`). Redeploy.
-   Check: `GET /api/generate-video-fal?action=capabilities` shows `"ready": true`.
-2. Limits: one movie = 14 clips. `FAL_VIDEO_PER_IP_DAY_LIMIT` (default 30, about
-   2 movies per family a day) and `FAL_VIDEO_GLOBAL_DAY_LIMIT` (default 140, about
-   10 movies a day). Set a spending cap in the fal.ai dashboard too.
-3. Make one test movie from a finished book and check faces, motion and sound.
-4. Set `enabled: true` in `config.ts`, build and push.
+1. In Vercel > Settings > Environment Variables add ONE of:
+   - Kling direct: `KLING_API_KEY`, or the key pair `KLING_ACCESS_KEY` + `KLING_SECRET_KEY`.
+     Optional: `KLING_MODEL` (default `kling-v2-1`), `KLING_MODE` (`std` or `pro`),
+     `KLING_API_BASE` (default `https://api-singapore.klingai.com`).
+   - fal.ai: `FAL_KEY` (optional `FAL_VIDEO_MODEL`, `FAL_VIDEO_RESOLUTION`).
+   Redeploy.
+2. Check: `GET https://vitalize-storynest.vercel.app/api/generate-video-fal?action=capabilities`
+   shows `"ready": true`. The "coming soon" note on the site turns into the Make the movie button.
+3. Limits: one movie = 14 clips. `FAL_VIDEO_PER_IP_DAY_LIMIT` (default 30, about 2 movies
+   per family a day) and `FAL_VIDEO_GLOBAL_DAY_LIMIT` (default 140, about 10 movies a day)
+   apply to both providers. Set a spending cap in the provider's dashboard too.
+4. Make one test movie from a finished book and check faces, motion and sound.

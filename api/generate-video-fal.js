@@ -9,7 +9,17 @@
  *   GET  /api/generate-video-fal?action=capabilities
  *        -> {has_audio, durations, aspects, max_prompt, model}
  *
- * Provider: fal.ai queue API (one key, many video models). The model is
+ * Providers (picked by which key is set; Kling direct wins if both are set):
+ *
+ * A) Kling direct (klingai.com developer API):
+ *   KLING_API_KEY                  an API key (sent as a Bearer token), OR
+ *   KLING_ACCESS_KEY + KLING_SECRET_KEY   the older key pair (signed into a short JWT here)
+ *   KLING_MODEL      default kling-v2-1 (check the model list in your Kling console)
+ *   KLING_MODE       std (default) or pro
+ *   KLING_API_BASE   default https://api-singapore.klingai.com
+ *   Kling clips are 5 or 10 seconds; the movie uses 5.
+ *
+ * B) fal.ai queue API (one key, many video models). The model is
  * switched with an environment variable, no code change:
  *   FAL_KEY            the fal.ai API key (Vercel > Settings > Environment Variables)
  *   FAL_VIDEO_MODEL    one of the keys in MODELS below (default kling-v3-turbo-std)
@@ -25,6 +35,59 @@
 'use strict';
 
 const QUEUE = 'https://queue.fal.run/';
+const crypto = require('crypto');
+
+// ---- Kling direct ----------------------------------------------------
+const KLING_BASE = (process.env.KLING_API_BASE || 'https://api-singapore.klingai.com').replace(/\/$/, '');
+const KLING_MODEL = process.env.KLING_MODEL || 'kling-v2-1';
+const KLING_MODE = process.env.KLING_MODE === 'pro' ? 'pro' : 'std';
+const KLING_DURATIONS = [5, 10];
+const b64url = (buf) => Buffer.from(buf).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+function klingAuth() {
+  if (process.env.KLING_API_KEY) return 'Bearer ' + process.env.KLING_API_KEY;
+  const ak = process.env.KLING_ACCESS_KEY; const sk = process.env.KLING_SECRET_KEY;
+  if (!ak || !sk) return '';
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = b64url(JSON.stringify({ iss: ak, exp: now + 1800, nbf: now - 5 }));
+  const sig = b64url(crypto.createHmac('sha256', sk).update(head + '.' + body).digest());
+  return 'Bearer ' + head + '.' + body + '.' + sig;
+}
+function klingInput(b) {
+  const input = {
+    model_name: KLING_MODEL,
+    mode: KLING_MODE,
+    image: String(b.image).replace(/^data:image\/[a-z]+;base64,/, ''),
+    prompt: b.prompt.slice(0, 2500),
+    duration: String(KLING_DURATIONS.reduce((x, d) => (Math.abs(d - (Number(b.duration) || 5)) < Math.abs(x - (Number(b.duration) || 5)) ? d : x), 5)),
+  };
+  if (b.negative_prompt) input.negative_prompt = String(b.negative_prompt).slice(0, 2500);
+  return input;
+}
+const kling = {
+  async submit(b) {
+    const up = await fetch(KLING_BASE + '/v1/videos/image2video', {
+      method: 'POST', headers: { Authorization: klingAuth(), 'Content-Type': 'application/json' }, body: JSON.stringify(klingInput(b)),
+    });
+    const d = await up.json().catch(() => null);
+    if (!up.ok || !d || d.code !== 0 || !d.data || !d.data.task_id) return { error: up.ok ? 502 : up.status, code: d && d.code };
+    return { id: 'kling~' + d.data.task_id };
+  },
+  async status(taskId) {
+    const up = await fetch(KLING_BASE + '/v1/videos/image2video/' + encodeURIComponent(taskId), { headers: { Authorization: klingAuth() } });
+    const d = await up.json().catch(() => null);
+    if (!up.ok || !d || !d.data) return { error: up.ok ? 502 : up.status };
+    const st = d.data.task_status;
+    if (st === 'submitted') return { status: 'pending' };
+    if (st === 'processing') return { status: 'generating' };
+    if (st === 'succeed') {
+      const v = d.data.task_result && d.data.task_result.videos && d.data.task_result.videos[0];
+      return v && v.url ? { status: 'completed', url: v.url } : { status: 'failed' };
+    }
+    return { status: 'failed' };
+  },
+};
+const provider = () => (klingAuth() ? 'kling' : process.env.FAL_KEY ? 'fal' : '');
 
 const MODELS = {
   // Kling 3 Turbo Standard: 720p, 3-15 s, native sound. About $0.112 per second.
@@ -61,7 +124,7 @@ const RESOLUTION = process.env.FAL_VIDEO_RESOLUTION || '720p';
 const MAX_PROMPT = 1500;
 const MAX_IMAGE_CHARS = 4000000;
 const IMAGE_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
-const JOB_RE = /^([a-z0-9-]{2,40})~([A-Za-z0-9-]{8,80})$/;
+const JOB_RE = /^([a-z0-9-]{2,40})~([A-Za-z0-9_-]{4,80})$/;
 const NO_TEXT = ' No on-screen text, subtitles, letters or logos.';
 const DEFAULT_NEGATIVE = 'morphing face, changing face, extra fingers, distorted hands, flicker, warping, text, subtitles, watermark, logo, blood, injury, weapons, scary, horror';
 
@@ -129,6 +192,13 @@ async function handleSubmit(req, res, key) {
   if (!prompt || !image || image.length > MAX_IMAGE_CHARS || !IMAGE_RE.test(image)) return send(res, 400, { error: 'bad-request' });
   if (!/no on-screen text/i.test(prompt) && prompt.length + NO_TEXT.length <= MAX_PROMPT) prompt += NO_TEXT;
   if (!countAllowed(clientIp(req))) return send(res, 429, { error: 'limit' });
+  if (provider() === 'kling') {
+    try {
+      const out = await kling.submit({ ...b, prompt, image, negative_prompt: clean(b.negative_prompt, 600) || DEFAULT_NEGATIVE });
+      if (out.error) { console.error('kling submit', out.error, out.code); const [st, name] = upstreamError(out.error); return send(res, st, { error: name }); }
+      return send(res, 200, { job_id: out.id });
+    } catch (e) { console.error('kling submit error', e && e.name); return send(res, 502, { error: 'unavailable' }); }
+  }
   const m = MODELS[MODEL_KEY];
   const input = buildInput(m, { ...b, prompt, image, negative_prompt: clean(b.negative_prompt, 600) });
   try {
@@ -153,6 +223,13 @@ async function handleSubmit(req, res, key) {
 
 async function handleStatus(req, res, key, id) {
   const mm = JOB_RE.exec(id || '');
+  if (mm && mm[1] === 'kling') {
+    try {
+      const out = await kling.status(mm[2]);
+      if (out.error) { const [st, name] = upstreamError(out.error); return send(res, st, { error: name }); }
+      return send(res, 200, out.status === 'completed' ? { status: 'completed', progress: 100, video_url: out.url } : { status: out.status });
+    } catch (e) { return send(res, 502, { error: 'unavailable' }); }
+  }
   if (!mm || !MODELS[mm[1]]) return send(res, 400, { error: 'bad-request' });
   const base = QUEUE + appBase(MODELS[mm[1]].id) + '/requests/' + encodeURIComponent(mm[2]);
   const auth = { Authorization: 'Key ' + key };
@@ -183,11 +260,13 @@ const handler = async function (req, res) {
   const url = new URL(req.url, 'http://x');
   const action = url.searchParams.get('action');
   const m = MODELS[MODEL_KEY];
+  const which = provider();
   if (req.method === 'GET' && action === 'capabilities') {
-    return send(res, 200, { has_audio: m.hasAudio, durations: m.durations, aspects: ['16:9', '9:16'], max_prompt: MAX_PROMPT, model: MODEL_KEY, ready: !!process.env.FAL_KEY });
+    if (which === 'kling') return send(res, 200, { has_audio: false, durations: KLING_DURATIONS, aspects: ['16:9'], max_prompt: MAX_PROMPT, model: 'kling:' + KLING_MODEL, ready: true });
+    return send(res, 200, { has_audio: m.hasAudio, durations: m.durations, aspects: ['16:9', '9:16'], max_prompt: MAX_PROMPT, model: MODEL_KEY, ready: which === 'fal' });
   }
-  const key = process.env.FAL_KEY;
-  if (!key) return send(res, 503, { error: 'not-configured' });
+  if (!which) return send(res, 503, { error: 'not-configured' });
+  const key = process.env.FAL_KEY || '';
   if (req.method === 'GET' && action === 'status') return handleStatus(req, res, key, url.searchParams.get('id'));
   if (req.method === 'POST') return handleSubmit(req, res, key);
   return send(res, 405, { error: 'method' });
@@ -196,3 +275,5 @@ const handler = async function (req, res) {
 module.exports = handler;
 module.exports.MODELS = MODELS;
 module.exports.buildInput = buildInput;
+module.exports.klingInput = klingInput;
+module.exports.klingAuth = klingAuth;

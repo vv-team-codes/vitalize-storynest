@@ -106,6 +106,9 @@ export const HeroBookPage: React.FC = () => {
     setColours(h.suitColours || ''); setChoice(h.themeId); setDedication(h.dedication || ''); setConsent(true);
     cache.current = { key: keyOf(saved.characterUploadDataUrl, h.childName, h.gender, h.age, h.suitColours || '', h.themeId), story: h.story, images: { ...h.images } };
     setThumbs(Object.values(h.images));
+    // A finished book can be made into a movie straight away.
+    const needed = ['cover', 'back', ...h.story.pages.map((_, i) => `p${String(i + 1).padStart(2, '0')}-wide`)];
+    if (needed.every((k) => h.images[k])) setDoneSave(h);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingProjectId]);
 
@@ -168,6 +171,7 @@ export const HeroBookPage: React.FC = () => {
       // by the story writer (one retry), else the outline backup.
       story = THEME_STORIES[theme.id] || cache.current.story;
       setStage('story');
+      setDoneSave(null);
       if (!story) {
         setStoryFresh(true);
         setPhase('Writing your story... (about 2 to 3 minutes)');
@@ -347,7 +351,7 @@ export const HeroBookPage: React.FC = () => {
           </div>
         </section>
       ) : null}
-      {stage === 'done' && doneSave ? (
+      {(stage === 'done' || stage === 'idle') && doneSave ? (
         <HeroFilmPanel
           save={doneSave}
           onFilm={(film) => {

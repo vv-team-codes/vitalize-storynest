@@ -175,7 +175,7 @@ export interface ThemeFilmDeps {
   submitClip(req: VideoClipRequest & { negativePrompt?: string }): Promise<{ jobId: string } | { error: VideoServiceError }>;
   waitClip(jobId: string, onProgress: (pct: number) => void, isCancelled: () => boolean): Promise<{ videoUrl: string } | { error: VideoServiceError | 'failed' }>;
   /** Narrator audio for one line (null = no voice for this clip). */
-  voice(text: string): Promise<Blob | null>;
+  voice(text: string, voice?: string): Promise<Blob | null>;
   fetchBlob(url: string): Promise<Blob>;
   join(clipUrls: string[], narrationUrls: (string | null)[], plan: ThemeFilmPlan, onProgress: (pct: number) => void, isCancelled: () => boolean): Promise<{ blob: Blob; extension: string } | { error: string }>;
 }
@@ -193,13 +193,13 @@ const serviceUrl = () => `${API_BASE}${HERO_FILM_CONFIG.servicePath}`;
 
 /** Client for api/generate-video-fal.js (same contract as the older video service). */
 export const falVideoClient = {
-  async capabilities(): Promise<{ durations: number[]; hasAudio: boolean }> {
+  async capabilities(): Promise<{ durations: number[]; hasAudio: boolean; ready: boolean }> {
     try {
       const r = await fetch(`${serviceUrl()}?action=capabilities`);
       const d = r.ok ? await r.json() : null;
-      if (d && Array.isArray(d.durations)) return { durations: d.durations, hasAudio: d.has_audio === true };
+      if (d && Array.isArray(d.durations)) return { durations: d.durations, hasAudio: d.has_audio === true, ready: d.ready === true };
     } catch { /* fall through */ }
-    return { durations: [5], hasAudio: false };
+    return { durations: [5], hasAudio: false, ready: false };
   },
   async submit(req: VideoClipRequest & { negativePrompt?: string }): Promise<{ jobId: string } | { error: VideoServiceError }> {
     try {
@@ -247,7 +247,7 @@ export async function defaultThemeFilmDeps(): Promise<ThemeFilmDeps> {
     capabilities: async () => { const c = await falVideoClient.capabilities(); clipAudio = c.hasAudio; return c; },
     submitClip: falVideoClient.submit,
     waitClip: falVideoClient.wait,
-    voice: async (text) => { const r = await fetchVoiceLine({ text, voice: HERO_FILM_CONFIG.voice, language: 'en' }); return 'error' in r ? null : r.blob; },
+    voice: async (text, voice) => { const r = await fetchVoiceLine({ text, voice: voice || HERO_FILM_CONFIG.voice, language: 'en' }); return 'error' in r ? null : r.blob; },
     fetchBlob: async (url) => (await fetch(url)).blob(),
     join: (clipUrls, narrationUrls, plan, onProgress, isCancelled) => joinVideoClips(clipUrls, {
       ratio: HERO_FILM_CONFIG.aspectRatio, quality: HERO_FILM_CONFIG.quality, preferredFormat: 'mp4',
@@ -271,6 +271,8 @@ export async function generateThemeFilm(args: {
   images: Record<string, string>;
   cache: ThemeFilmCache;
   deps?: ThemeFilmDeps;
+  /** Narrator voice for /api/narrate (narrator, luna, max, pip). */
+  voice?: string;
   onShot?: (id: string, state: FilmShotState) => void;
   onProgress?: (pct: number) => void;
   isCancelled?: () => boolean;
@@ -288,7 +290,7 @@ export async function generateThemeFilm(args: {
     if (cancelled()) return { error: 'cancelled', failed };
     if (!cache.voices[shot.id] && shot.narration) {
       args.onShot?.(shot.id, 'voice');
-      const b = await deps.voice(shot.narration);
+      const b = await deps.voice(shot.narration, args.voice);
       if (b) cache.voices[shot.id] = b;
     }
     tick();
