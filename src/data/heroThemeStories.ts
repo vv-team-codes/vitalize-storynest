@@ -4,7 +4,6 @@
 // characters, places and lines only. These are the "best" fixed
 // stories and the backup when a fresh AI story is not available.
 // "{name}" = the child's name, "{suit}" = the chosen suit description.
-// BACKEND / CODE ONLY: not imported by any page.
 
 export type PictureOutfit = 'everyday' | 'transforming' | 'suit';
 
@@ -28,6 +27,9 @@ export interface ThemeStoryPage {
 
 export interface ThemeStory {
   themeId: string;
+  /** 'hand' = hand-written (pictures follow each chapter exactly),
+   *  'writer' = AI story, 'outline' = last-resort backup. */
+  source?: 'hand' | 'writer' | 'outline';
   title: string;
   heroTitle: string;
   subtitle: string;
@@ -50,13 +52,14 @@ const MEERA = 'Meera, the hero\'s little sister, about 4 years old, in purple py
 
 export const BLACKOUT_STORY: ThemeStory = {
   themeId: 'blackout',
+  source: 'hand',
   // Spec key moments: City Gone Dark, The Living Circuit, Power Restored.
   keyPages: [4, 11, 12],
   title: '{name} and the Night the Lights Went Out',
   heroTitle: 'the Spark Guardian',
   subtitle: 'A Lumen City Adventure',
   powerLine: 'makes light and electricity flow from both hands, and can fly on streams of light',
-  defaultSuitColours: 'deep violet with glowing golden-yellow panel lines',
+  defaultSuitColours: 'violet and glowing yellow',
   villain: OVERLOAD,
   cast: [OVERLOAD, MEERA],
   cover: {
@@ -162,4 +165,21 @@ export const BLACKOUT_STORY: ThemeStory = {
   ],
 };
 
-export const THEME_STORIES: Record<string, ThemeStory> = { blackout: BLACKOUT_STORY };
+import { BRIDGE_STORY } from './heroStories/bridge';
+import { METEOR_STORY } from './heroStories/meteor';
+import { TRAIN_STORY } from './heroStories/train';
+import { PLANE_STORY } from './heroStories/plane';
+import { SHIP_STORY } from './heroStories/ship';
+import { DAM_STORY } from './heroStories/dam';
+import { WILDFIRE_STORY } from './heroStories/wildfire';
+import { TSUNAMI_STORY } from './heroStories/tsunami';
+import { STORM_STORY } from './heroStories/storm';
+import { VOLCANO_STORY } from './heroStories/volcano';
+import { EARTHQUAKE_STORY } from './heroStories/earthquake';
+
+/** A hand-written, checked story for every one of the 12 themes. */
+export const THEME_STORIES: Record<string, ThemeStory> = {
+  meteor: METEOR_STORY, train: TRAIN_STORY, plane: PLANE_STORY, bridge: BRIDGE_STORY,
+  ship: SHIP_STORY, dam: DAM_STORY, blackout: BLACKOUT_STORY, wildfire: WILDFIRE_STORY,
+  tsunami: TSUNAMI_STORY, storm: STORM_STORY, volcano: VOLCANO_STORY, earthquake: EARTHQUAKE_STORY,
+};

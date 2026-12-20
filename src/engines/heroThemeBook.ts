@@ -11,6 +11,7 @@ import { HERO_THEMES, type HeroTheme } from '../data/heroThemes';
 import { CINEMA, HERO_PROMPT_CAP, SAFETY, softenHeroPrompt, type HeroImageGenerator } from './heroStorybookPipeline';
 import { adaptPalette, adaptSpecText, effectiveBeat, keyMomentsFor, specForPicture, type SpecPicture } from './heroPromptSpec';
 import { heroPromptSpecFor } from '../data/heroPromptSpecs';
+import { checkThemeStory, qcSummary } from './heroStoryQc';
 
 /** Strongest softening for a picture the image service refused twice. */
 export function calmThemePrompt(prompt: string): string {
@@ -67,7 +68,8 @@ export interface ThemeBook {
 
 export const originalSuit = (colours: string) =>
   `an original sleek superhero suit in ${colours}: fitted lightly armoured bodysuit with glowing panel lines, a short cape, gloves and boots, ` +
-  'and a plain round light on the chest (no letters, no emblems, no logos); the face is fully uncovered (no mask, no helmet)';
+  'all in the same colours, and ONE plain round glowing light in the centre of the chest (no letters, no emblems, no logos); ' +
+  'the face is fully uncovered (no mask, no helmet). The suit, cape, gloves, boots and chest light look exactly the same in every picture of the book';
 
 const fillText = (s: string, b: { childName: string; suit: string; colours?: string }) =>
   s.replace(/\{name\}/g, b.childName).replace(/\{suit\}/g, b.colours ? `a sleek hero suit of ${b.colours}` : b.suit);
@@ -75,7 +77,7 @@ const fillText = (s: string, b: { childName: string; suit: string; colours?: str
 /** Fill names, suit and colours into a ready-to-print book. */
 export function prepareThemeBook(story: ThemeStory, opts: ThemeBookOptions): ThemeBook {
   const childName = (opts.childName || '').trim().replace(/[^\x20-\x7E]/g, '') || 'Our Hero';
-  const colours = (opts.suitColours || story.defaultSuitColours).replace(/[^\x20-\x7E]/g, '').slice(0, 80);
+  const colours = (opts.suitColours || story.defaultSuitColours).replace(/[^\x20-\x7E]/g, '').trim().toLowerCase().slice(0, 80);
   const suit = originalSuit(colours);
   const base = { childName, suit };
   // Printed text gets the short suit phrase; picture prompts get the full one.
@@ -163,7 +165,9 @@ export function themePicturePrompt(book: ThemeBook, p0: ThemePicture, anchors: A
   const sp = ctx ? specForPicture(book.story.themeId, book.story.pages.length, ctx.page, ctx.wide, book.story.keyPages) : null;
   const hero = `${book.childName} in the ${book.colours} hero suit`;
   // calm: last-try version for a refused picture (no disaster key moment).
-  const keyBeat = sp?.key && !calm ? sp.beat : null;
+  // Hand-written chapters already stage their own key moments: the spec's
+  // scene must not replace the chapter (the Rithvik book's mismatch).
+  const keyBeat = sp?.key && !calm && book.story.source !== 'hand' ? sp.beat : null;
   const prompt = [
     CINEMA,
     sp ? `CINEMATIC STYLE: ${sp.spec.style}.` : '',
@@ -286,8 +290,9 @@ export async function writeThemeStory(apiBase: string, theme: HeroTheme, opts: {
   const data = await res.json().catch(() => null) as { story?: Omit<ThemeStory, 'themeId' | 'heroTitle' | 'powerLine' | 'defaultSuitColours'> } | null;
   if (!res.ok || !data?.story?.pages?.length) throw new Error(`story writer failed (${res.status})`);
   const s = data.story;
-  return {
+  const story: ThemeStory = {
     themeId: theme.id,
+    source: 'writer',
     heroTitle: theme.heroTitle,
     powerLine: theme.powerLine,
     defaultSuitColours: theme.suitColours,
@@ -299,10 +304,15 @@ export async function writeThemeStory(apiBase: string, theme: HeroTheme, opts: {
     back: s.back,
     pages: s.pages.slice(0, 12),
   };
+  // Reject a story that repeats itself or loses the hero (the caller then
+  // retries or uses a checked hand-written story).
+  const bad = checkThemeStory(story, { minWords: 50, maxWords: 220 }).filter((i) => /repeated|repeats|never names|incomplete|pages \(/.test(i.problem));
+  if (bad.length) throw new Error(`story failed quality checks: ${qcSummary(bad)}`);
+  return story;
 }
 
 const GENERIC: Record<string, { heading: string; text: string; dialogue: string; acting: string; outfit: PictureOutfit }> = {
-  learn: { heading: 'Learning the Power', outfit: 'suit', text: 'Powers do not come with instructions. At sunrise {name} practised in an empty field: too fast, too slow, wobbling, tumbling into the grass and laughing every time. Little by little the power began to listen, the way a new friend learns your name. By the time the sun was high, {name} could {power}. It felt wonderful, and a little bit scary. Because a power like this was not a toy. Somewhere, someday soon, somebody was going to need it.', dialogue: '"Okay... one more try. I can do this!"', acting: 'determined concentration with a playful edge: biting the lower lip, eyes narrowed, a small grin escaping' },
+  learn: { heading: 'Learning the Power', outfit: 'suit', text: 'Powers do not come with instructions. At sunrise {name} practised in an empty field: too fast, too slow, wobbling, tumbling into the grass and laughing every time. Little by little the power began to listen, the way a new friend learns your name. By the time the sun was high, the power was ready: {name} {power}. It felt wonderful, and a little bit scary. Because a power like this was not a toy. Somewhere, someday soon, somebody was going to need it.', dialogue: '"Okay... one more try. I can do this!"', acting: 'determined concentration with a playful edge: biting the lower lip, eyes narrowed, a small grin escaping' },
   small: { heading: 'The First Small Rescue', outfit: 'suit', text: 'The first rescue was a small one: a kitten stuck high in a tree, crying for its family. Nobody else could reach it. {name} took a deep breath, used the new power very, very gently, and carried the trembling kitten down. The little girl who owned it hugged it so tightly that it squeaked. "Thank you!" she said, and stared at the suit with enormous eyes. {name} felt something warm and bright that had nothing to do with the power. Helping, it turned out, was the best feeling in the world.', dialogue: '"Here you go. Hold him close, he was very brave."', acting: 'gentle and proud: a soft warm smile, kind eyes looking at the little girl' },
   doubt: { heading: 'When It Felt Too Big', outfit: 'suit', text: 'For a moment, it was all too much. {name} stopped, breathing hard, and looked at how big the problem had become. Maybe a kid could not fix something this huge. Maybe somebody stronger should do it. Then {name} saw the faces of the people waiting, a grandmother holding a small child, a family pressed together, all looking up with hope. {name} remembered the first rescue, and the kitten, and the warm bright feeling. Heroes are not people who never feel afraid. Heroes are people who help anyway.', dialogue: '"I am scared. But I am not giving up."', acting: 'frightened then resolved: wide worried eyes, a deep breath, the jaw setting with new courage; not smiling' },
   home: { heading: 'The Hero Next Door', outfit: 'everyday', text: 'That night, back home in everyday clothes, {name} sat by the window and looked up at the stars. Nobody at school would ever guess. Tomorrow there would be homework, and breakfast, and a lost shoe to find. But deep inside, the power hummed softly, like a heartbeat, ready for the next time someone needed help. {name} smiled. Being a hero was never really about the suit. It was about a kind heart that always shows up.', dialogue: '"Whenever someone needs help... I will be there."', acting: 'quiet contentment: a soft sleepy smile, peaceful eyes looking up at the sky' },
@@ -311,32 +321,60 @@ const GENERIC: Record<string, { heading: string; text: string; dialogue: string;
 /** Backup 12-page story from a theme outline (used if the writer fails). */
 export function outlineThemeStory(theme: HeroTheme): ThemeStory {
   const [o1, o2, o3, ...mission] = theme.beats;
-  const fromBeat = (beat: string, i: number, outfit: PictureOutfit): ThemeStoryPage => {
+  // Each outline role gets its own follow-on text, so no paragraph is
+  // ever repeated across chapters (the Rithvik book printed one filler
+  // paragraph five times).
+  const ROLE: Record<string, string> = {
+    alarm: '{name} saw it first, and their heart jumped. People stopped and stared, not sure what to do. There was no time to wait for somebody else to help. {name} took one deep breath and ran toward the trouble, not away from it.',
+    action: '{name} moved fast but stayed calm, using the power exactly the way they had practised. Every muscle worked hard. People watched with wide eyes as the little hero stood right in the middle of the danger and did not back away.',
+    rescue: 'One by one, people reached safety. Parents carried babies, neighbours held hands and helpers guided everyone the right way. {name} kept going, cheering them on, until the very last person was safe.',
+    danger: 'Then things got even worse. The danger grew bigger and closer, and for a second {name} felt the power wobble. But stopping was not an option. Too many people were counting on one brave kid.',
+    climax: '{name} gathered every bit of strength and courage they had. The glow of the power grew brighter and brighter. With one last mighty effort, {name} did the thing nobody thought was possible, and everyone who had been watching gasped and then cheered.',
+    aftermath: 'When it was all over, people came out to say thank you. Some laughed, some cried happy tears, and the children could not stop waving. {name} felt tired, proud and happy all at once.',
+    other: '{name} kept their eyes on the people who needed help and did not give up. Step by step, the plan began to work.',
+  };
+  const roleOf = (head: string): string => {
+    const h = head.toLowerCase();
+    if (/alarm/.test(h)) return 'alarm';
+    if (/climax/.test(h)) return 'climax';
+    if (/aftermath/.test(h)) return 'aftermath';
+    if (/danger/.test(h)) return 'danger';
+    if (/rescue|guide|hospital|save|landing|evacuation/.test(h)) return 'rescue';
+    if (/action|plan|chase|flight|warning|help/.test(h)) return 'action';
+    return 'other';
+  };
+  const HEADING: Record<string, string> = { alarm: 'Trouble Begins', action: 'The Hero Steps In', rescue: 'Everyone to Safety', danger: 'Bigger Than Ever', climax: 'The Final Stand', aftermath: 'Thank You, Hero', other: 'The Mission' };
+  const fromBeat = (beat: string, _i: number, outfit: PictureOutfit): ThemeStoryPage => {
     const [head, ...rest] = beat.split(':');
     const body = rest.join(':').trim() || beat;
     const sentence = body.charAt(0).toUpperCase() + body.slice(1);
-    const narration = `${sentence} In ${theme.setting}, everything seemed to hold its breath. {name} felt the moment arrive like a drumbeat in the chest: this was why the power had come. ` +
-      `Every second mattered, every choice mattered, and every person mattered. {name} thought about the people who were counting on help, took one steady breath, and moved. ` +
-      `${i >= mission.length - 1 ? 'When it was over, the cheers rose like music, and {name} finally let out a long, happy breath.' : 'There was no time to be scared, only time to be brave.'}`;
+    const role = roleOf(head);
     return {
-      heading: head.trim().length < 30 ? head.trim() : 'The Mission',
-      narration, dialogue: '"I am here. Let me help!"',
-      wide: { outfit, scene: `${beat.replace(/^[^:]+:\s*/, '')} - set in ${theme.setting}, {name} at the heart of the action`, acting: 'brave and focused, body ready for action', camera: 'cinematic wide shot', light: 'dramatic film lighting' },
-      close: { outfit, scene: `{name} in the middle of this moment: ${body}`, acting: i === mission.length - 1 ? 'joyful and proud, a huge beaming smile' : 'determined and caring, brows drawn together, eyes fixed on the people who need help', camera: 'emotional close-up', light: 'cinematic light matching the scene' },
+      heading: HEADING[role],
+      narration: `${sentence} ${ROLE[role]}`,
+      dialogue: role === 'aftermath' ? '"We did it together!"' : role === 'climax' ? '"Now! I can do this!"' : role === 'alarm' ? '"Something is wrong. I have to help!"' : '"Stay calm, everyone. I am here to help."',
+      wide: { outfit, scene: `${body.replace(/\.$/, '')}, ${theme.setting} around them, {name} clearly at the centre of the action`, acting: role === 'aftermath' ? 'joyful and proud, a huge beaming smile' : 'brave and focused, body ready for action', camera: 'cinematic wide shot', light: 'dramatic film lighting' },
+      close: { outfit, scene: `{name} in the middle of this moment: ${body}`, acting: role === 'aftermath' ? 'joyful and proud, a huge beaming smile' : 'determined and caring, brows drawn together, eyes fixed on the people who need help', camera: 'emotional close-up', light: 'cinematic light matching the scene' },
     };
   };
   const generic = (k: keyof typeof GENERIC): ThemeStoryPage => {
     const g = GENERIC[k];
-    const text = g.text.replace('{power}', theme.powerLine.replace(/^(can |has )/, ''));
+    const text = g.text.replace('{power}', theme.powerLine);
     return {
       heading: g.heading, narration: text, dialogue: g.dialogue,
       wide: { outfit: g.outfit, scene: `${g.heading}: ${text.split('. ')[0]}, in ${theme.setting}`, acting: g.acting, camera: 'cinematic wide shot', light: 'warm cinematic light' },
       close: { outfit: g.outfit, scene: `{name} close-up during "${g.heading}"`, acting: g.acting, camera: 'emotional close-up', light: 'soft cinematic light on the face' },
     };
   };
-  const origin = (beat: string, outfit: PictureOutfit, heading: string): ThemeStoryPage => {
+  const ORIGIN_TEXT = [
+    '{name} did not know it yet, but this ordinary day was about to become the most important day of their life. Helping someone small felt good, the way it always did. Then {name} noticed something strange, a tiny sign that trouble was on its way.',
+    'Something wonderful and a little scary was happening. A warm tingle ran through {name}, from the fingertips to the toes. The world seemed to slow down. {name} looked at their hands and wondered what they could do now.',
+    'Light swirled around {name} like a whirlwind, and when it faded, a hero suit had appeared: {suit}. {name} looked down in amazement, tried the new power for the very first time and laughed out loud. It worked!',
+  ];
+  const origin = (beat: string, outfit: PictureOutfit, heading: string, k: number): ThemeStoryPage => {
     const p = fromBeat(beat, 0, outfit);
-    return { ...p, heading, narration: `${beat.split(':').slice(1).join(':').trim().replace(/^./, (c) => c.toUpperCase())} It was the kind of moment {name} would remember forever. The air seemed to sparkle, the world seemed to slow down, and {name}'s heart beat fast with wonder. Something new was beginning, something nobody else could see yet. {name} did not know it, but the whole city would soon be very glad that this kind, curious kid had been in exactly the right place at exactly the right time.` };
+    const first = beat.split(':').slice(1).join(':').trim().replace(/^./, (c) => c.toUpperCase());
+    return { ...p, heading, dialogue: ['"There you go! Good as new."', '"Whoa... what is happening to me?"', '"I... I am a superhero!"'][k], narration: `${first} ${ORIGIN_TEXT[k]}` };
   };
   const m = mission.map((b, i) => fromBeat(b, i, 'suit'));
   // Key cinematic moments from the person's spec on pages 6, 10 and 11.
@@ -349,18 +387,18 @@ export function outlineThemeStory(theme: HeroTheme): ThemeStory {
     });
   }
   const pages: ThemeStoryPage[] = [
-    origin(o1, 'everyday', 'An Ordinary Day'),
-    origin(o2, 'everyday', 'The Gift'),
-    origin(o3, 'transforming', 'The Transformation'),
+    origin(o1, 'everyday', 'An Ordinary Day', 0),
+    origin(o2, 'everyday', 'The Gift', 1),
+    origin(o3, 'transforming', 'The Transformation', 2),
     generic('learn'), generic('small'),
     m[0], m[1], m[2], generic('doubt'), m[3], m[4],
     generic('home'),
   ].slice(0, 12);
   return {
-    themeId: theme.id, heroTitle: theme.heroTitle, powerLine: theme.powerLine, defaultSuitColours: theme.suitColours,
+    themeId: theme.id, source: 'outline', heroTitle: theme.heroTitle, powerLine: theme.powerLine, defaultSuitColours: theme.suitColours,
     title: `{name}: ${theme.heroTitle.replace(/^the /, 'The ')}`, subtitle: `A ${theme.label} Adventure`, cast: [],
     cover: { outfit: 'suit', scene: `{name} as the hero of a movie poster above ${theme.setting}, power glowing`, acting: 'confident heroic look into the lens, a brave half smile', camera: 'hero key-art, low angle', light: 'epic backlight, volumetric rays' },
-    back: { outfit: 'suit', scene: `{name} resting peacefully at sunset above ${theme.setting}, everyone safe below`, acting: 'peaceful and proud, soft smile', camera: 'wide calm shot', light: 'warm sunset', blurb: `When trouble comes to ${theme.setting}, one kind kid discovers a power to protect everyone. Every hero starts as a kid with a kind heart.` },
+    back: { outfit: 'suit', scene: `{name} resting peacefully at sunset above ${theme.setting}, everyone safe below`, acting: 'peaceful and proud, soft smile', camera: 'wide calm shot', light: 'warm sunset', blurb: `When trouble comes to ${theme.setting}, one kind kid discovers a power to protect everyone.` },
     pages,
   };
 }

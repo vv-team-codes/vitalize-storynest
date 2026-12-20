@@ -176,6 +176,7 @@ export const HeroBookPage: React.FC = () => {
         setStoryFresh(true);
         setPhase('Writing your story... (about 2 to 3 minutes)');
         for (let attempt = 0; attempt < 2 && !story; attempt++) {
+          if (attempt) await new Promise((r) => setTimeout(r, 4000)); // server allows one call per 3 s
           try { story = await writeThemeStory(API_BASE, theme, { gender, age }); } catch { /* retry, then backup */ }
         }
         story = story || outlineThemeStory(theme);

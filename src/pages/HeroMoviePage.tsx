@@ -151,6 +151,7 @@ export const HeroMoviePage: React.FC = () => {
     try {
       setStage('story');
       for (let attempt = 0; attempt < 2 && !story; attempt++) {
+        if (attempt) await new Promise((r) => setTimeout(r, 4000));
         try { story = await writeThemeStory(API_BASE, theme, { gender, age }); } catch { /* retry, then backup */ }
       }
       story = story || outlineThemeStory(theme);

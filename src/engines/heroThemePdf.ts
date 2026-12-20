@@ -99,13 +99,21 @@ function meetPage(p: PageBuilder, photoIdx: number, photo: JpegImage, heroIdx: n
   }
 }
 
+/** Printed on every back page (person's brief, 20 Dec 2026). */
+export const CLOSING_QUOTE = 'Every hero starts as a kid with a kind heart.';
+const CLOSING_QUOTE_RE = /\s*Every hero starts as a kid with a kind heart\.?/i;
+
 function backPage(p: PageBuilder, idx: number, img: JpegImage, book: ThemeBook) {
   p.rect(0, 0, W, H, INK);
   p.imageCoverCentered(idx, img, 0, H - PIC_H, W, PIC_H);
   p.rect(0, H - PIC_H - 1.2, W, 2.4, GOLD);
   let y = H - PIC_H - 60;
-  for (const l of wrapText(book.story.back.blurb, 13, W - 2 * M - 40)) { ctr(p, l, y, 'F1', 13, BODY); y -= 19; }
+  const blurb = book.story.back.blurb.replace(CLOSING_QUOTE_RE, '').trim();
+  for (const l of wrapText(blurb, 13, W - 2 * M - 40)) { ctr(p, l, y, 'F1', 13, BODY); y -= 19; }
+  y -= 14;
+  for (const l of wrapText(`"${CLOSING_QUOTE}"`, 15, W - 2 * M - 40)) { ctr(p, l, Math.max(y, 150), 'F3', 15, ACCENT); y -= 21; }
   ctr(p, 'THE END', 110, 'F2', 20, GOLD);
+  ctr(p, 'EKIDDY', 58, 'F2', 10, GOLD);
   ctr(p, 'Made with love at ekiddy.com', 40, 'F1', 9, MUTED);
 }
 
