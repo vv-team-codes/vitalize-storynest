@@ -1,7 +1,7 @@
-// 18 Dec 2026: Thor 5-page storyboard prompt was 12,183 chars,
-// over the backend 12,000 storyboard cap — rejected as
-// "invalid request" before any provider call. Real hero prompts
-// (not short fake test scenes) must stay under the backend cap.
+// 22 Dec 2026: a 15-page storyboard was rejected "Prompt is
+// too long... maximum allowed is 4000". The storyboard prompt
+// is now compact by design (<=3800) for every hero/page count;
+// the backend cap stays a diagnostic backstop only.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -43,7 +43,7 @@ describe('storyboard prompt vs backend cap', () => {
       for (const gender of ['boy', 'girl'] as const) {
         for (const pages of [5, 10, 15]) {
           const prompt = realPrompt(hero, gender, pages);
-          expect(prompt.length, `${hero.id} ${gender} ${pages}p: ${prompt.length}`).toBeLessThanOrEqual(STORYBOARD_CAP);
+          expect(prompt.length, `${hero.id} ${gender} ${pages}p: ${prompt.length}`).toBeLessThanOrEqual(3800);
         }
       }
     }

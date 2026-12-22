@@ -146,149 +146,206 @@ interface Beat {
   earned?: boolean;
 }
 
+
+// 15 unique chronological beats per story type (22 Dec 2026 fix:
+// the old 6-10 beat lists CYCLED at 11-15 pages, repeating scenes
+// and sending the outfit back to normal dress after the suit was
+// earned, so the story check rejected every 15-page book).
+// Outfit phase is monotonic in every list: normal beats first,
+// earned beats after the trigger, never back.
+const B = (title: string, text: Beat['text'], scene: Beat['scene'], dialogue: Beat['dialogue'], milestone: Beat['milestone'], earned = false): Beat =>
+  ({ title, text, scene, dialogue, milestone, earned });
+
 const CAREER_BEATS: Beat[] = [
-  { title: 'The Childhood Dream',
-    text: (c, s) => `${c} had a big dream: one day, to become a ${s}. Every day the dream came back, while playing, while eating, and while looking at the sky. It felt far away, but it never left the heart.`,
-    scene: (_s, w) => `the child at home by a bright window dreaming, thought-bubble of the future, ${w} hinted softly outside`,
-    dialogue: (c) => `"One day, that will be me," ${c} whispered.`,
-    milestone: (c, s) => `${c} first dreamed of becoming a ${s}.` },
-  { title: 'Learning Every Day',
-    text: (c) => `So ${c} started learning, one page and one question at a time. Some lessons were hard and some answers came slowly, but giving up was never part of the plan. Little by little, the hard things began to feel possible.`,
-    scene: () => 'the older child studying happily at a desk with books and a lamp, focused expression',
-    dialogue: (c) => `"I will learn this, step by step," ${c} said.`,
-    milestone: (c) => `${c} learned that hard work makes hard things easier.` },
-  { title: 'School Milestones',
-    text: (c) => `At school, ${c} asked questions, helped friends, and celebrated small victories. Teachers smiled and said, "Keep going." Each proud day made the dream look a little closer.`,
-    scene: () => 'the child at school proudly holding a project, friends clapping, joyful expression',
-    dialogue: (c) => `"I did it!" ${c} laughed.`,
-    milestone: (c) => `${c} earned the first proud school achievement.` },
-  { title: 'Higher Studies',
-    text: (c, s) => `Years passed, and ${c} studied deeper subjects for the ${s} path. The books grew thicker and the questions grew bigger. Every chapter finished was one more step on the long road.`,
-    scene: () => 'the teenager studying in a library with tall bookshelves, determined expression',
-    dialogue: (c) => `"One more chapter," ${c} said softly.`,
-    milestone: (c) => `${c} kept studying even on the hard days.` },
-  { title: 'The Entrance Exam',
-    text: (c) => `Then came the big entrance examination. ${c} felt nervous, took a deep breath, and remembered every page studied. When the result arrived, the whole family celebrated with happy tears.`,
-    scene: () => 'the young adult opening an exam result letter at home, surprised joyful expression, family celebrating',
-    dialogue: (c) => `"I passed!" ${c} shouted with joy.`,
-    milestone: (c) => `${c} passed the entrance examination.` },
-  { title: 'Professional Training',
-    text: (c, s) => `Training taught ${c} the real work of a ${s}. Watching, helping and trying again became the rhythm of every day. Mistakes became teachers, and patience became a superpower.`,
-    scene: (_s, w) => `the young adult in professional training, ${w}, learning from a kind mentor`,
-    dialogue: (c) => `"Show me once more," ${c} asked.`,
-    milestone: (c) => `${c} learned the real work from the inside.` },
-  { title: 'Graduation Day',
-    text: (c, s) => `Graduation day finally arrived. ${c} stood tall, remembering the small child who first dreamed of becoming a ${s}. This was not the end of the journey, but a beautiful new start.`,
-    scene: () => 'the adult at graduation holding a certificate, proud joyful expression, confetti in sunlight',
-    dialogue: (c) => `"This is my day," ${c} smiled.`,
-    milestone: (c) => `${c} graduated and qualified for the dream.` },
-  { title: 'The First Day',
-    text: (c, s) => `The first real day as a ${s} felt like magic. ${c} felt proud and a little shy at the same time. Every lesson from childhood stood quietly behind this moment.`,
-    scene: (_s, w) => `the adult on the first professional day, ${w}, warm confident smile`, earned: true,
-    dialogue: (c) => `"I am ready to help," ${c} said.`,
-    milestone: (c) => `${c} lived the first real day of the dream.` },
-  { title: 'Helping Everyone',
-    text: (c) => `Day after day, ${c} used every lesson to help people with a kind and serious heart. Some days were busy and some problems were tough, but helping always felt worth it. The dream was no longer only about one person.`,
-    scene: (_s, w) => `the adult helping people warmly, ${w}, joyful grateful faces around`, earned: true,
-    dialogue: (c) => `"Do not worry, I am here to help," ${c} said.`,
-    milestone: (c) => `${c} turned the dream into help for everyone.` },
-  { title: 'Giving Back',
-    text: (c) => `Now grown up, ${c} looked back at the long road with a warm, grateful smile. The child who once only dreamed had become someone others could look up to. And the story was ready to inspire the next little dreamer.`,
-    scene: () => 'the adult inspiring young children who dream, sunset light, warm proud expression', earned: true,
-    dialogue: (c) => `"Your dream can come true too," ${c} said.`,
-    milestone: (c) => `${c} became the dream and shared it with others.` },
+  B('The Childhood Dream', (c,s)=>`${c} had a big dream: one day, to become a ${s}. Every day the dream came back, while playing, while eating, and while looking at the sky. It felt far away, but it never left the heart.`,
+    (_s,w)=>`the child at home by a bright window dreaming, thought-bubble of the future, ${w} hinted softly outside`,
+    c=>`"One day, that will be me," ${c} whispered.`, (c,s)=>`${c} first dreamed of becoming a ${s}.`),
+  B('Learning Every Day', c=>`So ${c} started learning, one page and one question at a time. Some lessons were hard and some answers came slowly, but giving up was never part of the plan.`,
+    ()=>'the older child studying happily at a desk with books and a lamp, focused expression',
+    c=>`"I will learn this, step by step," ${c} said.`, c=>`${c} learned that hard work makes hard things easier.`),
+  B('School Milestones', c=>`At school, ${c} asked questions, helped friends, and celebrated small victories. Teachers smiled and said, "Keep going." Each proud day made the dream look a little closer.`,
+    ()=>'the child at school proudly holding a project, friends clapping, joyful expression',
+    c=>`"I did it!" ${c} laughed.`, c=>`${c} earned the first proud school achievement.`),
+  B('A Kind Mentor', (c,s)=>`A kind mentor noticed the dream and shared stories of real ${s} work. ${c} listened with shining eyes and wrote every lesson in a notebook.`,
+    ()=>'the child listening to a kind mentor under a big tree, notebook open, curious expression',
+    c=>`"Tell me more," ${c} asked.`, c=>`${c} found a mentor for the dream.`),
+  B('Higher Studies', (c,s)=>`Years passed, and ${c} studied deeper subjects for the ${s} path. The books grew thicker and the questions grew bigger. Every chapter finished was one more step on the long road.`,
+    ()=>'the teenager studying in a library with tall bookshelves, determined expression',
+    c=>`"One more chapter," ${c} said softly.`, c=>`${c} kept studying even on the hard days.`),
+  B('Hard Days', c=>`Some days were truly hard, and ${c} felt tired and slow. But rest, family love and the old dream notebook gave fresh courage. Hard days became teachers too.`,
+    ()=>'the teenager resting by a window at dusk, then smiling with fresh courage, notebook nearby',
+    c=>`"I will not give up," ${c} said.`, c=>`${c} learned to rise after hard days.`),
+  B('The Entrance Exam', c=>`Then came the big entrance examination. ${c} felt nervous, took a deep breath, and remembered every page studied. When the result arrived, the whole family celebrated.`,
+    ()=>'the young adult opening an exam result letter at home, surprised joyful expression, family celebrating',
+    c=>`"I passed!" ${c} shouted with joy.`, c=>`${c} passed the entrance examination.`),
+  B('Admission Day', (c,s)=>`Admission day felt like a new door opening. ${c} walked into the ${s} training place with a nervous, hopeful heart and a bag full of dreams.`,
+    (_s,w)=>`the young adult arriving for admission, ${w}, hopeful nervous expression`,
+    c=>`"A new beginning," ${c} smiled.`, c=>`${c} began professional studies.`),
+  B('Professional Training', (c,s)=>`Training taught ${c} the real work of a ${s}. Watching, helping and trying again became the rhythm of every day. Mistakes became teachers, and patience became a superpower.`,
+    (_s,w)=>`the young adult in professional training, ${w}, learning from a kind mentor`,
+    c=>`"Show me once more," ${c} asked.`, c=>`${c} learned the real work from the inside.`),
+  B('Internship Days', c=>`During internship days, ${c} helped real people under a senior's kind eye. Every small task done carefully built real skill and real confidence.`,
+    (_s,w)=>`the young adult helping real people during internship, ${w}, serious caring expression`,
+    c=>`"I am here to help," ${c} said.`, c=>`${c} helped real people for the first time.`),
+  B('Graduation Day', (c,s)=>`Graduation day finally arrived. ${c} stood tall, remembering the small child who first dreamed of becoming a ${s}. This was not the end, but a beautiful new start.`,
+    ()=>'the adult at graduation holding a certificate, proud joyful expression, confetti in sunlight',
+    c=>`"This is my day," ${c} smiled.`, c=>`${c} graduated and qualified for the dream.`),
+  B('The First Day', (c,s)=>`The first real day as a ${s} felt like magic. ${c} felt proud and a little shy at the same time. Every lesson from childhood stood quietly behind this moment.`,
+    (_s,w)=>`the adult on the first professional day in the earned uniform, ${w}, warm confident smile`,
+    c=>`"I am ready to help," ${c} said.`, c=>`${c} lived the first real day of the dream.`, true),
+  B('Helping Everyone', c=>`Day after day, ${c} used every lesson to help people with a kind and serious heart. Some days were busy and some problems were tough, but helping always felt worth it.`,
+    (_s,w)=>`the adult in uniform helping people warmly, ${w}, joyful grateful faces around`,
+    c=>`"Do not worry, I am here to help," ${c} said.`, c=>`${c} turned the dream into help for everyone.`, true),
+  B('A Difficult Day', c=>`One difficult day tested everything ${c} had learned. Calm thinking, teamwork and kindness carried everyone through safely. That night, the dream felt stronger than ever.`,
+    (_s,w)=>`the adult in uniform leading calmly on a difficult day, ${w}, determined caring expression`,
+    c=>`"Together, we can do this," ${c} said.`, c=>`${c} proved the dream on a difficult day.`, true),
+  B('Giving Back', c=>`Now grown up, ${c} looked back at the long road with a warm, grateful smile. The child who once only dreamed had become someone others could look up to.`,
+    ()=>'the adult in uniform inspiring young children who dream, sunset light, warm proud expression',
+    c=>`"Your dream can come true too," ${c} said.`, c=>`${c} became the dream and shared it with others.`, true),
 ];
 
 const SUPERHERO_BEATS: Beat[] = [
-  { title: 'A Normal Day',
-    text: (c) => `${c} was a kind, curious child who loved helping neighbours and asking big questions. Nobody knew that an ordinary day was about to become extraordinary.`,
-    scene: (_s, w) => `the child in normal dress helping neighbours, ${w}`,
-    dialogue: (c) => `"I wish I could help everyone," ${c} said.`,
-    milestone: (c) => `${c} wished for a way to help everyone.` },
-  { title: 'The Discovery',
-    text: (c) => `Then ${c} discovered something glowing and mysterious. The heart beat fast with surprise and wonder. Was this the beginning of a real adventure?`,
-    scene: () => 'the child discovering a glowing mysterious object, surprised close-up expression, sparkles',
-    dialogue: (c) => `"Wow! What is this?" ${c} gasped.`,
-    milestone: (c) => `${c} discovered the mysterious power source.` },
-  { title: 'The Power Awakens',
-    text: (c) => `A warm light surrounded ${c}, and a new power awakened. It felt exciting and a little scary at the same time. The suit appeared only now, after the power chose a kind heart.`,
-    scene: () => 'transformation moment, glowing light ribbons forming the hero suit around the child, amazed expression', earned: true,
-    dialogue: (c) => `"I can feel the power!" ${c} said.`,
-    milestone: () => `The power awakened and the suit appeared.` },
-  { title: 'Learning to Control',
-    text: (c) => `Controlling the power was not easy. ${c} practised every day, fell down, laughed, and tried again. Slowly, the power began to listen to a calm, kind heart.`,
-    scene: () => 'the child hero practising powers safely in a park, determined then joyful expression', earned: true,
-    dialogue: (c) => `"Again! One more try," ${c} said.`,
-    milestone: (c) => `${c} learned to control the new power.` },
-  { title: 'The First Challenge',
-    text: (c) => `Soon, trouble arrived and people needed help. ${c} felt nervous, remembered the practice, and stepped forward bravely. A hero is not someone without fear, but someone who helps anyway.`,
-    scene: (_s, w) => `the child hero facing the first challenge, ${w}, determined expression`, earned: true,
-    dialogue: (c) => `"I will help!" ${c} called out.`,
-    milestone: (c) => `${c} faced the first challenge bravely.` },
-  { title: 'The Big Conflict',
-    text: (c) => `The gentle villain, the Shadow Trickster, tried to stop everyone with tricks and shadows. ${c} did not fight with anger. Clever thinking and kindness became the strongest power of all.`,
-    scene: () => 'the child hero outsmarting a gentle shadow trickster villain with light, brave expression', earned: true,
-    dialogue: (c) => `"Kindness wins!" ${c} said.`,
-    milestone: (c) => `${c} outsmarted the Shadow Trickster kindly.` },
-  { title: 'Protecting Everyone',
-    text: (c) => `One by one, everyone became safe again. ${c} checked on every friend and neighbour with a warm smile. The joy of victory shone brighter than any power.`,
-    scene: () => 'the child hero protecting and comforting everyone, joy-of-victory expression', earned: true,
-    dialogue: (c) => `"Everyone is safe now," ${c} smiled.`,
-    milestone: (c) => `${c} protected everyone with kindness.` },
-  { title: 'A True Hero',
-    text: (c) => `From that day, ${c} kept helping whenever trouble came. The suit was special, but the kind heart was the real superpower. And the adventure was only beginning.`,
-    scene: () => 'the child hero waving kindly at sunset, proud warm expression', earned: true,
-    dialogue: (c) => `"I will always help," ${c} promised.`,
-    milestone: (c) => `${c} became a true hero with a kind heart.` },
+  B('A Normal Day', c=>`${c} was a kind, curious child who loved helping neighbours and asking big questions. Nobody knew that an ordinary day was about to become extraordinary.`,
+    (_s,w)=>`the child in normal dress helping neighbours, ${w}`,
+    c=>`"I wish I could help everyone," ${c} said.`, c=>`${c} wished for a way to help everyone.`),
+  B('A Wish to Help', c=>`At the park, ${c} helped a small friend who had lost a ball and comforted an old neighbour. The wish to help everyone grew stronger in the kind heart.`,
+    ()=>'the child in normal dress at a park helping a small friend and an old neighbour, warm smile',
+    c=>`"Helping feels like sunshine," ${c} said.`, c=>`${c} helped with a kind heart.`),
+  B('The Discovery', c=>`Then ${c} discovered something glowing and mysterious. The heart beat fast with surprise and wonder. Was this the beginning of a real adventure?`,
+    ()=>'the child in normal dress discovering a glowing mysterious object, surprised close-up expression, sparkles',
+    c=>`"Wow! What is this?" ${c} gasped.`, c=>`${c} discovered the mysterious power source.`),
+  B('The First Sign', c=>`The mysterious object sparkled brighter when ${c} came near, as if it recognised a kind heart. Still in normal dress, ${c} reached out slowly and carefully.`,
+    ()=>'the child in normal dress reaching toward the sparkling power object, amazed expression, light ribbons',
+    c=>`"It is shining for me," ${c} whispered.`, c=>`${c} saw the first sign of power.`),
+  B('The Brave Choice', c=>`${c} could have walked away, but a brave, kind choice was made: to use any power only for helping. The moment the choice was made, warm light began to swirl.`,
+    ()=>'the child in normal dress holding the power object with both hands, brave determined expression, swirling light',
+    c=>`"I choose to help," ${c} said bravely.`, c=>`${c} chose kindness before power.`),
+  B('The Power Awakens', c=>`A warm light surrounded ${c}, and a new power awakened. The suit appeared only now, after the power chose a kind heart.`,
+    ()=>'one single transformation moment, glowing light ribbons forming the hero suit around the child, amazed expression',
+    c=>`"I can feel the power!" ${c} said.`, ()=>'The power awakened and the suit appeared.', true),
+  B('Learning to Control', c=>`Controlling the power was not easy. ${c} practised every day, fell down, laughed, and tried again. Slowly, the power began to listen to a calm, kind heart.`,
+    ()=>'the child hero in the suit practising powers safely in a park, determined then joyful expression',
+    c=>`"Again! One more try," ${c} said.`, c=>`${c} learned to control the new power.`, true),
+  B('A Small Rescue', c=>`The first small rescue came soon: a frightened kitten stuck in a tree. ${c} flew up gently, spoke softly, and brought the kitten down safely.`,
+    ()=>'the child hero in the suit gently rescuing a kitten from a tree, kind relieved expression',
+    c=>`"You are safe now," ${c} smiled.`, c=>`${c} completed the first small rescue.`, true),
+  B('Practice Makes Brave', c=>`Every morning, ${c} practised flying, landing and listening for calls for help. Practice made the power steadier and the heart braver.`,
+    ()=>'the child hero in the suit practising flying over rooftops at sunrise, focused joyful expression',
+    c=>`"Steady... steady... yes!" ${c} laughed.`, c=>`${c} practised until brave and steady.`, true),
+  B('The First Challenge', c=>`Soon, trouble arrived and people needed help. ${c} felt nervous, remembered the practice, and stepped forward bravely. A hero helps even when nervous.`,
+    (_s,w)=>`the child hero in the suit facing the first challenge, ${w}, determined expression`,
+    c=>`"I will help!" ${c} called out.`, c=>`${c} faced the first challenge bravely.`, true),
+  B('Helping the Town', c=>`At the busy market, ${c} helped everyone: carrying, guiding, and calming worried faces. People began to smile when the hero suit appeared.`,
+    ()=>'the child hero in the suit helping people at a busy market, grateful smiling faces',
+    c=>`"One by one, everyone is safe," ${c} said.`, c=>`${c} helped the whole town.`, true),
+  B('The Shadow Trickster', c=>`Then the gentle villain, the Shadow Trickster, tried to stop everyone with tricks and shadows. ${c} did not fight with anger.`,
+    ()=>'the child hero in the suit facing a gentle shadow trickster villain, brave expression',
+    c=>`"Your tricks will not scare us," ${c} said.`, c=>`${c} faced the Shadow Trickster.`, true),
+  B('The Clever Plan', c=>`Clever thinking and kindness became the strongest power of all. ${c} and friends made a plan with light, teamwork and laughter, and the shadows melted away.`,
+    ()=>'the child hero in the suit and friends using light and teamwork to melt shadows, clever joyful expression',
+    c=>`"Kindness wins!" ${c} said.`, c=>`${c} outsmarted the Shadow Trickster kindly.`, true),
+  B('Protecting Everyone', c=>`One by one, everyone became safe again. ${c} checked on every friend and neighbour with a warm smile. The joy of victory shone brighter than any power.`,
+    ()=>'the child hero in the suit protecting and comforting everyone, joy-of-victory expression',
+    c=>`"Everyone is safe now," ${c} smiled.`, c=>`${c} protected everyone with kindness.`, true),
+  B('A True Hero', c=>`From that day, ${c} kept helping whenever trouble came. The suit was special, but the kind heart was the real superpower. And the adventure was only beginning.`,
+    ()=>'the child hero in the suit waving kindly at sunset, proud warm expression',
+    c=>`"I will always help," ${c} promised.`, c=>`${c} became a true hero with a kind heart.`, true),
 ];
 
 const FANTASY_BEATS: Beat[] = [
-  { title: 'The Curious Beginning',
-    text: (c) => `${c} loved stories, maps and asking what lay beyond the hills. One bright morning, something sparkled where no sparkle should be. The adventure had found its hero.`,
-    scene: (_s, w) => `the child discovering a sparkle of magic, ${w}, curious expression`,
-    dialogue: (c) => `"What is that sparkle?" ${c} asked.`,
-    milestone: (c) => `${c} found the first sign of magic.` },
-  { title: 'Into the Magical World',
-    text: (c) => `Step by step, ${c} entered a world of glowing rivers, talking trees and friendly wonders. Everything was new, and every corner whispered a secret.`,
-    scene: (_s, w) => `the child entering the magical world, ${w}, amazed expression`,
-    dialogue: (c) => `"Wow, this place is real!" ${c} said.`,
-    milestone: (c) => `${c} entered the magical world.` },
-  { title: 'New Friends',
-    text: (c) => `Soon ${c} met new friends who needed help. They shared food, stories and a mysterious problem. Together, the journey felt braver and much more fun.`,
-    scene: () => 'the child meeting friendly magical companions, happy surprised expression',
-    dialogue: (c) => `"We will solve this together," ${c} said.`,
-    milestone: (c) => `${c} made magical new friends.` },
-  { title: 'The Challenge',
-    text: (c) => `The path grew tricky, with riddles, rivers and a grumpy guardian. ${c} listened carefully, thought cleverly, and chose kindness over rushing.`,
-    scene: () => 'the child solving a riddle before a grumpy but gentle guardian, concentrated expression', earned: true,
-    dialogue: (c) => `"Let me think carefully," ${c} said.`,
-    milestone: (c) => `${c} solved the tricky challenge kindly.` },
-  { title: 'The Big Moment',
-    text: (c) => `At the biggest moment, ${c} remembered every friend and every lesson. A brave, kind choice made the magic shine again. Everyone cheered with joy.`,
-    scene: () => 'the magical climax with shining light and cheering friends, joy-of-victory expression', earned: true,
-    dialogue: (c) => `"We did it together!" ${c} laughed.`,
-    milestone: (c) => `${c} made the brave, kind choice.` },
-  { title: 'Home with a Story',
-    text: (c) => `${c} returned home with a heart full of wonder. The magical world was safe, the friends were smiling, and a new story was ready to be told again and again.`,
-    scene: () => 'the child home at sunset telling the magical story, warm proud expression', earned: true,
-    dialogue: (c) => `"What an adventure!" ${c} smiled.`,
-    milestone: (c) => `${c} completed the magical journey.` },
+  B('The Curious Beginning', c=>`${c} loved stories, maps and asking what lay beyond the hills. One bright morning, something sparkled where no sparkle should be.`,
+    (_s,w)=>`the child discovering a sparkle of magic, ${w}, curious expression`,
+    c=>`"What is that sparkle?" ${c} asked.`, c=>`${c} found the first sign of magic.`),
+  B('Into the Magical World', c=>`Step by step, ${c} entered a world of glowing rivers, talking trees and friendly wonders. Everything was new, and every corner whispered a secret.`,
+    (_s,w)=>`the child entering the magical world, ${w}, amazed expression`,
+    c=>`"Wow, this place is real!" ${c} said.`, c=>`${c} entered the magical world.`),
+  B('New Friends', c=>`Soon ${c} met new friends who needed help. They shared food, stories and a mysterious problem. Together, the journey felt braver and much more fun.`,
+    ()=>'the child meeting friendly magical companions, happy surprised expression',
+    c=>`"We will solve this together," ${c} said.`, c=>`${c} made magical new friends.`),
+  B('The Mysterious Map', c=>`The friends unrolled a mysterious map that glowed at the edges. ${c} traced the path with one finger and memorised every twist and turn.`,
+    ()=>'the child and friends studying a glowing magical map by lantern light, focused expression',
+    c=>`"This way, friends," ${c} said.`, c=>`${c} read the mysterious map.`),
+  B('The River of Stars', c=>`A river of stars blocked the path, sparkling and wide. ${c} built a gentle stepping-stone path so every friend could cross safely.`,
+    ()=>'the child crossing a sparkling river of stars on stepping stones, careful brave expression',
+    c=>`"Step by step, together," ${c} said.`, c=>`${c} crossed the river of stars.`),
+  B('The Grumpy Guardian', c=>`A grumpy but gentle guardian guarded the gate and asked a riddle. ${c} listened carefully, thought cleverly, and answered with kindness.`,
+    ()=>'the child solving a riddle before a grumpy but gentle guardian, concentrated expression',
+    c=>`"Let me think carefully," ${c} said.`, c=>`${c} solved the guardian riddle kindly.`),
+  B('The Explorer Cloak', c=>`The guardian smiled and gifted ${c} a brave explorer cloak. Wearing it, ${c} felt ready for the deeper magic ahead.`,
+    ()=>'the child receiving and wearing a brave explorer cloak, proud amazed expression',
+    c=>`"Thank you! I will use it kindly," ${c} said.`, c=>`${c} earned the explorer cloak.`, true),
+  B('The Riddle Bridge', c=>`The riddle bridge appeared only for kind answers. ${c} and friends answered together, and the bridge glowed step by step.`,
+    ()=>'the child in explorer cloak crossing a glowing riddle bridge with friends, joyful expression',
+    c=>`"Kind answers open the way," ${c} laughed.`, c=>`${c} crossed the riddle bridge.`, true),
+  B('Helping the Forest', c=>`The magical forest was thirsty and sad. ${c} helped friends carry water, plant seeds and sing the trees awake again.`,
+    ()=>'the child in explorer cloak watering and planting in a magical forest, caring expression',
+    c=>`"Grow strong, little trees," ${c} said.`, c=>`${c} helped the magical forest.`, true),
+  B('The Hidden Secret', c=>`Behind a waterfall, ${c} found the hidden secret the map had promised. It was not gold, but a light that could heal the whole world.`,
+    ()=>'the child in explorer cloak discovering a glowing secret light behind a waterfall, amazed expression',
+    c=>`"This light can help everyone," ${c} whispered.`, c=>`${c} found the hidden secret.`, true),
+  B('The Storm of Shadows', c=>`A storm of shadows tried to dim the light. ${c} held the cloak tight, remembered every friend, and stood brave and calm.`,
+    ()=>'the child in explorer cloak holding the glowing light bravely in a gentle shadow storm, determined expression',
+    c=>`"I will keep the light safe," ${c} said.`, c=>`${c} protected the light.`, true),
+  B('The Brave Kind Choice', c=>`At the biggest moment, ${c} chose to share the light with everyone instead of keeping it. That kind choice made the magic shine brighter than ever.`,
+    ()=>'the child in explorer cloak sharing glowing light with everyone, joy-of-victory expression',
+    ()=>`"We did it together!" the friends laughed.`, c=>`${c} made the brave, kind choice.`, true),
+  B('Magic Shines Again', _c=>`The magical world bloomed with colour again. Rivers sparkled, trees danced, and every friend cheered for the kind explorer.`,
+    ()=>'the child in explorer cloak in a blooming magical world, friends cheering, joyful expression',
+    c=>`"Look, everyone! Magic is back," ${c} said.`, c=>`${c} restored the magic.`, true),
+  B('The Celebration', c=>`That evening, the magical friends held a celebration with songs, lanterns and sweet fruit. ${c} danced and laughed until the stars came out.`,
+    ()=>'the child in explorer cloak celebrating with magical friends and lanterns at dusk, laughing expression',
+    c=>`"What a wonderful day!" ${c} laughed.`, c=>`${c} celebrated with new friends.`, true),
+  B('Home with a Story', c=>`${c} returned home with a heart full of wonder. The magical world was safe, the friends were smiling, and a new story was ready to be told.`,
+    ()=>'the child in explorer cloak home at sunset telling the magical story, warm proud expression',
+    c=>`"What an adventure!" ${c} smiled.`, c=>`${c} completed the magical journey.`, true),
 ];
 
-const beatsFor = (type: StoryType): Beat[] =>
-  type === 'career' ? CAREER_BEATS : type === 'superhero' ? SUPERHERO_BEATS : FANTASY_BEATS;
+// Custom story: its own 15-beat arc; the user's custom clauses are
+// woven chapter by chapter in planHybridChapters (never generic
+// fantasy repeats ignoring the outline, 22 Dec 2026 fault).
+const CUSTOM_BEATS: Beat[] = FANTASY_BEATS.map((b, i) => ({
+  ...b,
+  title: ['The Story Begins','A New World','Meeting Friends','The Special Clue','The First Crossing','A Tricky Test','Ready for Adventure','The Glowing Path','Helping Others','The Hidden Secret','A Stormy Moment','The Brave Choice','Everything Shines','A Happy Celebration','Home with a Story'][i],
+}));
 
-/** Pick N beats in chronological order from the strategy list. */
-function pickBeats(beats: Beat[], n: number, seed: number): Beat[] {
-  if (n >= beats.length) {
-    // Repeat middle beats with variation handled by caller text.
-    const out = [...beats];
-    let i = 1;
-    while (out.length < n) { out.splice(out.length - 1, 0, beats[1 + ((i + seed) % (beats.length - 2))]); i++; }
-    return out.slice(0, n);
+const beatsFor = (type: StoryType): Beat[] =>
+  type === 'career' ? CAREER_BEATS
+  : type === 'superhero' ? SUPERHERO_BEATS
+  : type === 'custom' ? CUSTOM_BEATS
+  : FANTASY_BEATS;
+
+/** Pick N beats in chronological order. Lists hold 15 unique
+ * beats and outfit phase is monotonic, so any N from 5 to 15
+ * keeps unique scenes and never goes back to normal dress.
+ * The trigger beat (first earned) and the beat before it are
+ * always included so the suit/uniform is earned on-page. */
+function pickBeats(beats: Beat[], n: number): Beat[] {
+  const count = Math.max(1, Math.min(n, beats.length));
+  if (count === beats.length) return [...beats];
+  const trigger = beats.findIndex((b) => b.earned);
+  const chosen = new Set<number>([0, beats.length - 1]);
+  if (trigger > 0) { chosen.add(trigger - 1); chosen.add(trigger); }
+  // Evenly spaced fill across the whole arc.
+  for (let i = 0; chosen.size < count && i < beats.length * 2; i++) {
+    chosen.add(Math.round((i / Math.max(1, count - 1)) * (beats.length - 1)) % beats.length);
+    if (chosen.size >= count) break;
+    // Fill remaining gaps in order (earliest first).
+    for (let j = 0; j < beats.length && chosen.size < count; j++) {
+      if (!chosen.has(j) && j % 2 === 0) chosen.add(j);
+    }
+    for (let j = 0; j < beats.length && chosen.size < count; j++) chosen.add(j);
   }
-  const idx = Array.from({ length: n }, (_, i) => Math.round((i / (n - 1)) * (beats.length - 1)));
-  return idx.map((i) => beats[i]);
+  return [...chosen].sort((a, b) => a - b).slice(0, count).map((i) => beats[i]);
+}
+
+/** Split custom instructions into story clauses, in order, so
+ * each chapter can carry a different requested element. */
+export function customClauses(custom: string): string[] {
+  return custom
+    .split(/[.;\n]+|,\s+(?=(?:then|and then|after that)\b)/i)
+    .map((s) => s.trim().replace(/^(?:then|and then|after that)\s+/i, ''))
+    .filter((s) => s.split(/\s+/).length >= 3)
+    .slice(0, 15);
 }
 
 /** Selected Marvel/DC hero override: exact suit/prop/world must
@@ -308,16 +365,27 @@ export function planHybridChapters(brief: StoryBrief, seed = 0, heroOverride?: H
   const world = heroOverride?.world || template?.world || 'the places from the custom story';
   const prop = heroOverride?.prop || template?.prop || 'a special keepsake from the story';
   const outfitAfter = heroOverride?.outfitAfter || template?.outfitAfter || 'the proud outfit from the story';
-  const beats = pickBeats(beatsFor(brief.storyType), brief.chapterCount, seed);
+  void seed; const beats = pickBeats(beatsFor(brief.storyType), brief.chapterCount);
   const growth = brief.storyType === 'career'
     || /grow up|grown|adult|older/.test(brief.customInstructions.toLowerCase());
   const ages = growth ? chapterAges(brief.chapterCount) : undefined;
-  const customSentence = brief.customInstructions
+  const clauses = customClauses(brief.customInstructions);
+  const customSentence = brief.customInstructions && !clauses.length
     ? ` In this story, ${brief.mustInclude.join(', ') || 'the special idea'} plays an important part, just as requested.`
     : '';
   return beats.map((beat, i) => {
-    const earned = Boolean(beat.earned) || i >= Math.ceil(brief.chapterCount * 0.75);
+    const earned = Boolean(beat.earned); // monotonic: never forced, never back
+    // Each requested clause appears once, spread across the book
+    // in the order given (never repeated chapter after chapter).
+    const clauseAt = clauses.findIndex((_, k) =>
+      Math.round((k * Math.max(1, brief.chapterCount - 1)) / Math.max(1, clauses.length - 1 || 1)) === i
+      || (clauses.length === 1 && i === 1));
+    const clause = clauseAt >= 0 ? clauses[clauseAt] : '';
+    const clauseSentence = clause
+      ? ` Just as requested: ${clause.charAt(0).toLowerCase()}${clause.slice(1).replace(/\.+$/, '')}.`
+      : '';
     const paragraph = beat.text(child, subject)
+      + clauseSentence
       + (i === 1 || (brief.chapterCount <= 5 && i === 0) ? customSentence : '')
       + (i === brief.chapterCount - 1 && /inspir|message|end/.test(brief.customInstructions.toLowerCase())
         ? ' In the end, every dreaming child received an inspiring message.'
@@ -325,7 +393,7 @@ export function planHybridChapters(brief: StoryBrief, seed = 0, heroOverride?: H
     return {
       heading: beat.title,
       paragraph,
-      scene: `${beat.scene(subject, world)}; prop: ${prop}; same face identity from the uploaded photo${ages ? `; age stage ${ages[i]}` : '; same child age throughout'}`,
+      scene: `${beat.scene(subject, world)}${clause ? `; showing: ${clause}` : ''}; prop: ${prop}; same face identity from the uploaded photo${ages ? `; age stage ${ages[i]}` : '; same child age throughout'}`,
       outfit: earned ? outfitAfter : 'normal everyday clothes only — the special outfit comes only after its story trigger',
       outfitPhase: earned ? 'earned' as const : 'normal' as const,
       dialogue: beat.dialogue(child),
@@ -342,9 +410,18 @@ export function validateHybridChapters(chapters: HybridChapter[], brief: StoryBr
   chapters.forEach((c, i) => {
     if (!c.heading.trim() || c.paragraph.trim().length < 40) problems.push(`Chapter ${i + 1} needs a title and a fuller paragraph.`);
   });
-  if (brief.storyType === 'superhero' && chapters[0]?.outfitPhase === 'earned') {
-    problems.push('The superhero costume must not appear before the transformation.');
+  if (chapters[0]?.outfitPhase === 'earned') {
+    problems.push('The suit/uniform must not appear before it is earned.');
   }
+  const firstEarned = chapters.findIndex((c) => c.outfitPhase === 'earned');
+  if (firstEarned === -1) problems.push('The suit/uniform is never earned.');
+  if (firstEarned > 0 && chapters.slice(firstEarned).some((c) => c.outfitPhase !== 'earned')) {
+    problems.push('Outfit goes back to normal dress after the suit/uniform is earned.');
+  }
+  const scenes = chapters.map((c) => c.scene.trim().toLowerCase());
+  if (new Set(scenes).size !== scenes.length) problems.push('Two chapters share the same scene.');
+  const headings = chapters.map((c) => c.heading.trim().toLowerCase());
+  if (new Set(headings).size !== headings.length) problems.push('Two chapters share the same title.');
   const ages = chapters.map((c) => c.age).filter((a): a is number => typeof a === 'number');
   for (let i = 1; i < ages.length; i++) {
     if (ages[i] < ages[i - 1]) problems.push('Ages must grow in order.');
@@ -357,6 +434,13 @@ export const HYBRID_PLACEHOLDER =
 
 export function hybridTitle(brief: StoryBrief): string {
   const template = brief.templateId ? templateById(brief.templateId) : null;
-  const child = brief.characterName || 'Little Hero';
-  return template ? `${child} the ${template.subject}` : `${child} and the Big Adventure`;
+  const child = (brief.characterName || 'Little Hero').trim();
+  if (!template) return `${child} and the Big Adventure`;
+  const subject = template.subject.trim();
+  // Never duplicated titles: "Thor the Thor" / "Thor the Superhero"
+  // when the child is named for the hero - one clean title only.
+  if (child.toLowerCase() === subject.toLowerCase()) return `${child} the Hero`;
+  if (brief.storyType === 'superhero') return `${child} the Hero`;
+  const words = `${child} the ${subject}`.split(/\s+/);
+  return words.filter((w, i) => i === 0 || w.toLowerCase() !== words[i - 1].toLowerCase()).join(' ');
 }

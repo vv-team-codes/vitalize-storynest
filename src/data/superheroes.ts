@@ -642,7 +642,7 @@ const fullHeroArc = (hero: Superhero, originId?: PowerSelection): HeroChapter[] 
     },
     {
       heading: 'The Suit Is Ready', age: 12, power: 90, suitStatus: 'Suit ready', outfit: 'suit', location: 'at home', placement: 'right',
-      scene: 'TRANSFORMATION SEQUENCE, 3 inset sub-panels with arrows: 1) normal dress holding power prop, amazed; 2) lightning light forming suit piece by piece; 3) full suit and cape, proud joy',
+      scene: 'one single transformation moment: lightning light ribbons forming the full hero suit around the child holding the power prop, amazed then proud, one face only, no insets or arrows',
       paragraphs: (name, heroName) => [
         `And then, one bright morning, it was ready. ${origin.suitHow} For the very first time, I wore the complete suit, and it fit like it had been waiting for me all along.`,
         'I watched the power level rise in my heart: ten percent, fifty percent, and then, with a soft happy hum, ninety percent — almost full, and growing with every kind deed. My hands were shaking, not with fear, but with joy. All that learning had led to this one shining moment.',

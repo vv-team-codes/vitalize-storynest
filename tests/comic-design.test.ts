@@ -50,7 +50,8 @@ describe('comic design', () => {
   });
 
   it('prompts order comic composition, image-only, realistic not illustrated', () => {
-    expect(COMIC_COMPOSITION).toContain('inset sub-panels');
+    expect(COMIC_COMPOSITION).toContain('ONE single clean');
+    expect(COMIC_COMPOSITION).toContain('NO inset');
     expect(COMIC_COMPOSITION).toContain('No text, no speech bubbles');
     const plan = storyboardPlan(5);
     const panels = Array.from({ length: plan.panels }, (_, i) => ({
@@ -100,7 +101,7 @@ describe('master system prompt (18 Dec 2026 17:28 IST)', () => {
     expect(prompt).toContain('NATURAL EXPRESSIONS');
     expect(prompt).toContain('STORY ENGINE');
     expect(prompt).toContain('PANEL DESIGN');
-    expect(prompt.length).toBeLessThan(30000);
+    expect(prompt.length).toBeLessThanOrEqual(3800);
     const noAge = storyboardPrompt({ plan, childName: 'Mark', gender: 'boy', panels: panels.map((x:any)=>({...x, age: undefined})) as any, world: 'hero world' });
     expect(noAge).toContain('SAME AGE IDENTITY'); expect(noAge).toContain('never an adult');
     const hd = ultraHdPanelPrompt({ panel: panels[1] as any, ultraIndex: 1, storyPages: 5, childName: 'Mark', gender: 'boy' });
@@ -133,7 +134,7 @@ describe('panel layout (user 19:31 IST)', () => {
     expect(cover).toContain('THOR THE');
     // image clip is panel box, not 0 0 full page
     expect(cover).not.toContain('0.00 0.00 841.89 595.28 re W n');
-    expect(cover).toContain('325.00 21.00'); // photo panel inset by gutter+title panel
+    expect(cover).toContain('391.00 23.00'); // photo panel contained beside widened title panel (perfect-Thor fix)
     const ch = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'A Normal Day', chapterNumber: 1, paragraph: 'Thor was kind and curious in normal dress.', emotion: 'Wonder' }, 3);
     expect(ch).not.toContain('STORYBOOK ADVENTURE');
     expect(ch).not.toContain('0.00 0.00 841.89 595.28 re W n');

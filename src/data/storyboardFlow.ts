@@ -4,7 +4,7 @@
 // back-cover panel when it fills the grid). Step 2: PDF cropped
 // panel-by-panel from that same image — no new generation.
 
-import { COMIC_COMPOSITION, MASTER_EXPRESSIONS, MASTER_FACE_IDENTITY, MASTER_PANELS, MASTER_STORY_ENGINE, MASTER_VISUAL } from './comicDesign';
+import { COMIC_COMPOSITION, MASTER_EXPRESSIONS, MASTER_FACE_IDENTITY, MASTER_VISUAL } from './comicDesign';
 
 export const STORYBOARD_COST_USD_ESTIMATE = 0.07; // legacy estimate; direct OpenAI price unverified, labels show image count only
 
@@ -547,14 +547,35 @@ export function lifeStageWording(age?: number): string {
 export const STORYBOOK_IMAGE_STYLE =
   'premium cinematic comic book, highly detailed semi-realistic photorealistic pictures - real skin texture, real hair strands, real fabric weave, cinematic 3D-inspired lighting, professional comic inking, rich colours, detailed backgrounds, dynamic camera angles, medium-close expression shots, wide cinematic action scenes, realistic anatomy, realistic emotion, activity and posture - natural true-to-life light, explicitly NOT cheap cartoon, NOT illustrated comic art, NOT illustration, NOT cartoon, NOT anime, NOT manga, NOT chibi, NOT flat childish illustration, NOT plastic faces, no repetitive poses, no generic faces. Natural posture, gestures and hands, candid story moment, eyes looking at the scene subject not always at the camera';
 
+/** Hard prompt budget (22 Dec 2026: a 15-page storyboard was
+ * rejected "Prompt is too long... maximum allowed is 4000").
+ * The storyboard prompt is compact BY DESIGN for every page
+ * count 5-15: essentials only (face identity, exact outfit
+ * sequence, one scene + emotion per panel), panel text trimmed
+ * to fit, never a 12,000-25,000 char master dump. */
+export const STORYBOARD_PROMPT_MAX = 3800;
+
+const trimWords = (text: string, max: number): string => {
+  const clean = safetySafeGenerationText(text).replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const at = cut.lastIndexOf(' ');
+  return (at > max * 0.5 ? cut.slice(0, at) : cut).replace(/[,;:]$/, '');
+};
+
+const shortLifeStage = (age?: number): string =>
+  !age ? 'same age as photo'
+  : age < 11 ? 'young child story character, small'
+  : age < 15 ? 'older child, taller'
+  : age < 18 ? 'teenager, tall/slim'
+  : age < 25 ? 'young adult, fully grown'
+  : 'adult story character in their thirties';
+
 export function storyboardPrompt(args: {
   plan: StoryboardPlan;
   childName: string;
   gender: 'boy' | 'girl';
   panels: StoryboardPanel[];
-  /** Chosen hero/job world, e.g. "Thor — thunder, storm clouds,
-   * Asgard-style halls, hammer" or "Doctor — hospital ward...".
-   * Scenes must belong to THIS world, not a generic village. */
   world?: string;
 }): string {
   const { plan, childName, gender, panels, world } = args;
@@ -562,63 +583,48 @@ export function storyboardPrompt(args: {
   if (panels.length !== plan.panels) {
     throw new Error(`Storyboard needs exactly ${plan.panels} panels, got ${panels.length}`);
   }
-  // IMAGE-ONLY panels (user 18:08 IST: storyboard-la image
-  // mattum create pannitu contents PDF-la add pannu): no baked
-  // banner/title/paragraph/footer in the grid; all contents are
-  // native text added by the PDF builder from story data.
+  const sameAge = panels.every((x) => !x.age);
   const chapterCount = panels.filter((p) => p.kind === 'chapter').length;
   const arc = emotionArcForBook(chapterCount);
-  let chapterIdx = -1;
-  const lines = panels.map((p, i) => {
-    const pos = `Panel ${i + 1} (row ${Math.floor(i / plan.cols) + 1}, column ${(i % plan.cols) + 1})`;
-    const kind = p.kind === 'cover' ? 'FRONT COVER PICTURE' : p.kind === 'back' ? 'BACK COVER PICTURE' : 'CHAPTER PICTURE';
-    let emotion = '';
-    let expression = p.expression || '';
-    let framing = p.framing || 'medium shot, person in the scene';
-    if (p.kind === 'chapter') {
-      chapterIdx += 1;
-      const e = arc[chapterIdx];
-      emotion = `EMOTION: ${p.emotion || e.label}. `;
-      expression = p.expression || e.expression;
-      framing = p.framing || e.framing;
-    } else if (p.kind === 'cover') {
-      emotion = `EMOTION: ${p.emotion || 'Joy of Victory'}. `;
-      expression = p.expression || 'strong emotional hero expression: joyful victorious confident smile, eyes shining, proud and kind';
-      framing = p.framing || 'strong emotional hero shot, medium close-up, face large and clear, hero world behind';
-    } else {
-      emotion = `EMOTION: ${p.emotion || 'Warm Giving Back'}. `;
-      framing = p.framing || 'warm medium shot, grateful smile, waving to the people helped';
-    }
-    // Short reaction (18 Dec 2026): p.reaction repeats the whole
-    // scene, which pushed real prompts past the backend cap.
-    const reaction = p.reaction ? ` REACTION: face, gaze, hands and posture respond to the visible trigger in this scene, feeling the emotion — never a generic posed smile.` : '';
-    const body = p.bodyLanguage ? ` Posture and gestures: ${safetySafeGenerationText(p.bodyLanguage)}.` : '';
-    return `${pos} ${kind}: full-bleed semi-realistic cinematic comic picture filling the WHOLE panel edge to edge, showing ${lifeStageWording(p.age)}. ${safetySafeGenerationText(emotion)}Expression: ${safetySafeGenerationText(expression)}: ${safetySafeGenerationText(p.scene)} Framing: ${safetySafeGenerationText(framing)}.${body}${reaction} Outfit: fully clothed, modest outfit — ${safetySafeGenerationText(p.outfit)}. Keep the whole head and face inside the panel with space above the head.`;
-  });
-  return [
-    `Create ONE storyboard image: an exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, panels in order left to right, top to bottom. No extra panels, no empty cells, absolutely no text anywhere in the image.`,
-    panels.every((x) => !x.age)
-      ? `CHARACTER - SAME AGE IDENTITY: wholesome fictional family comic. ${MASTER_FACE_IDENTITY} SAME AGE in every panel, same facial features, exactly as in the reference photo - never older, never younger, never an adult, never a different character, never the same image repeated.`
-      : `CHARACTER + GROWING UP: wholesome fictional family storybook photographed like real life. ${MASTER_FACE_IDENTITY} Keep the same facial features in every panel, recognisable at any angle. The story character grows up VISIBLY chapter by chapter as each panel's life stage says: small young child, then taller older child, then tall slim teenager, then young adult, then a clearly adult man or woman in their thirties - each later panel clearly older and taller, cover and back cover clearly adult. Same facial features at every age. Never invent a different character, never repeat the same image.`,
-    MASTER_STORY_ENGINE,
-    MASTER_PANELS,
-    MASTER_EXPRESSIONS,
-    `WHOLESOME AND FAMILY-FRIENDLY: fully clothed modest outfits in every panel, innocent age-appropriate scenes, gentle helping moments, everyone safe and comfortable in every panel, original costume design with no copyrighted character likeness, logo or brand. `,
-    `STYLE: ${STORYBOOK_IMAGE_STYLE}, same style in every panel. Hero shown in good quality, large and clear.`,
-    COMIC_COMPOSITION,
-    `BACKGROUND + MATERIALS/PROPS: match this hero/job world${world ? ` (${safetySafeGenerationText(world)})` : ''} and chapter activity, detailed and specific, never generic.`,
-    `EMOTION RULE: each panel EMOTION is caused by that panel story moment (REACTION) - face/posture show the character reacting to the visible trigger, clearly readable, never a posed portrait, never the same image. Never same expression/pose/framing twice in a row; last three panels different; cover/back different moments. do NOT make the person smile in every panel even if reference smiles.`,
-        `EXPRESSIVE FEELING: candid real-life story moment, never a posed portrait.`,
-    `NO COUNTRY: never mention or show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign anywhere in the images. Generic school, home, college and workplace settings only.`,
-    `IMAGE ONLY — NO TEXT AT ALL: every panel is one full-bleed semi-realistic cinematic comic picture filling the whole panel. NO banner, NO title, NO paragraph, NO footer, NO caption, NO speech bubbles, NO sound-effect words, NO words, NO letters, NO numbers anywhere in any panel. All book contents (titles, story text, page numbers) are added later in the PDF, never in this image.`,
-    `SUIT ACCURACY: exact outfit only. ` +
-    `DRESS STRICT: normal dress opening/discovery/training - NO suit/cape/armour before power. Suit ONLY after power/hammer in hand, then same suit. Cover NORMAL dress; suit-ready = TRANSFORMATION SEQUENCE (3 insets, arrows: normal holding prop, lightning forming suit, full suit). Uniform only after earned.`,
-    `SCENE VARIETY: every panel a different place/background, clearly DIFFERENT, time/weather, framing, pose/action; exact moment its paragraph describes at that life stage, in this story world${world ? `: ${safetySafeGenerationText(world)}` : ''}. Never repeat the same background, sunset village/standing pose/composition; locations/props/colours specific to this hero/job and chapter; facial features stay the same. Facial features stay the same while life stage, place, pose and expression change.`,
-    ...lines,
-    panels.every((x) => !x.age)
-      ? `The hero of the book is ${safetySafeGenerationText(childName)}. Same story character, same age as the reference photo, in all ${plan.panels} panels.`
-      : `The hero of the book is ${safetySafeGenerationText(childName)}. Same story character in all ${plan.panels} panels, growing up from young child character to adult character exactly as each panel's life stage says.`,
+  const worldShort = world ? trimWords(world, 110) : '';
+  const header = [
+    `Create ONE storyboard image: exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, in order. No extra/empty panels.`,
+    sameAge
+      ? `CHARACTER - SAME AGE IDENTITY: FACE IDENTITY - HIGHEST PRIORITY: reference photo is permanent identity; same facial features every panel, SAME AGE as photo - never older/younger, never an adult/different character, never the same image repeated.`
+      : `CHARACTER + GROWING UP: FACE IDENTITY - HIGHEST PRIORITY: reference photo is permanent identity; same facial features every panel. Character grows up VISIBLY chapter by chapter per panel life stage; cover and back cover clearly adult. Never a different character, never the same image repeated.`,
+    `STORY ENGINE: opening, discovery, conflict, climax, kind ending. PANEL DESIGN: one clean scene/one face, no inset/collage/duplicate. EMOTION RULE - NATURAL EXPRESSIONS: changes each moment; do NOT make the person smile in every panel.`,
+    `STYLE: premium semi-realistic cinematic comic, real skin texture/hair/fabric, realistic emotion, activity and posture, eyes not always at the camera. NOT illustrated comic art, NOT cheap cartoon, NOT cartoon, NOT anime. COMIC PANEL COMPOSITION: full-bleed semi-realistic cinematic comic picture filling the WHOLE panel, medium close framing, head and shoulders clearly visible.`,
+    `IMAGE ONLY - NO TEXT AT ALL: NO banner, NO title, NO paragraph, NO footer, no words/letters/numbers; text added later in PDF. NO COUNTRY: no flag/city/country uniform/sign. WHOLESOME AND FAMILY-FRIENDLY: fully clothed modest outfits, everyone safe, no copyrighted character likeness.`,
+    `DRESS STRICT: normal dress opening/discovery - NO suit/cape/armour before power. Suit ONLY after power/hammer in hand, then exact same suit. Cover NORMAL dress; transformation = ONE moment. Uniform only after earned. SUIT ACCURACY: exact outfit only.`,
+    `REACTION: face, gaze, hands and posture respond to the visible trigger in this scene. EXPRESSIVE FEELING: candid real-life story moment, never a posed portrait. Posture and gestures: candid. BACKGROUND + MATERIALS/PROPS: match this hero/job world; SCENE VARIETY: different place/background/pose/framing, exact moment its paragraph describes; Never repeat the same background; facial features stay the same${worldShort ? `; world: ${worldShort}` : ''}. Hero: ${trimWords(childName, 40)}.`,
   ].join('\n');
+  const build = (sceneCap: number, outfitCap: number, exprCap = 30, framingCap = 32): string => {
+    let chapterIdx = -1;
+    const seenStages = new Set<string>();
+    const lines = panels.map((p, i) => {
+      let emotion = p.emotion || '';
+      if (p.kind === 'chapter') { chapterIdx += 1; emotion = emotion || arc[chapterIdx].label; }
+      else if (p.kind === 'cover') emotion = emotion || 'Joy of Victory';
+      else emotion = emotion || 'Warm Giving Back';
+      const kind = p.kind === 'cover' ? 'COVER' : p.kind === 'back' ? 'BACK' : `CH${chapterIdx + 1}`;
+      const expr = p.expression && exprCap > 0 ? `, ${trimWords(p.expression, exprCap)}` : '';
+      const framing = p.framing || (p.kind === 'chapter' ? arc[chapterIdx].framing : p.kind === 'cover' ? 'hero poster shot, face large' : 'warm wide farewell shot');
+      const body = p.bodyLanguage && exprCap > 0 ? ` Posture and gestures: ${trimWords(p.bodyLanguage, 25)}.` : '';
+      const stage = shortLifeStage(p.age); const stageShort = seenStages.has(stage) ? stage.split(' story character')[0] : stage; seenStages.add(stage);
+      return `${i + 1} ${kind} (${stageShort}; EMOTION: ${trimWords(emotion, 22)}${expr}): ${trimWords(p.scene, sceneCap)} Framing: ${trimWords(framing, framingCap)}. Outfit: ${trimWords(p.outfit, outfitCap)}.${body}`;
+    });
+    return `${header}\n${lines.join('\n')}`;
+  };
+  // Trim panel text by design until safely under the cap.
+  for (const [sceneCap, outfitCap, exprCap, framingCap] of [
+    [240, 110, 30, 32], [190, 90, 30, 32], [150, 75, 28, 30],
+    [115, 60, 25, 28], [85, 48, 22, 26], [65, 40, 18, 24],
+    [50, 32, 14, 24], [40, 26, 10, 22], [32, 22, 8, 21], [26, 18, 0, 20], [22, 15, 0, 20], [18, 12, 0, 20], [15, 10, 0, 20], [12, 9, 0, 20], [10, 8, 0, 20],
+  ] as const) {
+    const prompt = build(sceneCap, outfitCap, exprCap, framingCap);
+    if (prompt.length <= STORYBOARD_PROMPT_MAX) return prompt;
+  }
+  return build(12, 9, 0, 20).slice(0, STORYBOARD_PROMPT_MAX);
 }
 
 /** Pure crop geometry: panel rects in reading order, gutter trim. */
@@ -941,7 +947,7 @@ export function ultraHdPanelPrompt(args: {
     `SCENE: ${safetySafeGenerationText(panel.scene)}. Outfit: fully clothed, modest outfit — ${safetySafeGenerationText(panel.outfit)}. SUIT ACCURACY: exact outfit only. DRESS CONTINUITY STRICT: normal everyday dress only before the power/hammer reaches the hand - NO hero suit, NO cape, NO armour, NO emblem early; the exact same suit only after the power comes. Occupations: uniform only after earned.${world ? ` World: ${safetySafeGenerationText(world)}.` : ''}`,
     `STYLE: ${STORYBOOK_IMAGE_STYLE}. ${COMIC_COMPOSITION} Background, materials, tools and props detailed and specific to this hero/job world, never generic. Everyone safe and comfortable; early chapters safe at home by a bright window.`,
     'NO COUNTRY: never show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign. Generic settings only.',
-    'IMAGE ONLY: absolutely no text, no banner, no title, no paragraph, no caption, no speech bubbles, no sound-effect words, no words, no letters, no numbers, no watermark anywhere. Correct hands with five fingers. Only the people the scene mentions. Keep the whole head and face inside the picture with space above the head.',
+    'SINGLE SCENE ONLY: one clean scene, exactly one character appearance and one face - no collage, montage, inset, sub-panel, split screen, duplicate character or duplicate face. IMAGE ONLY: absolutely no text, no banner, no title, no paragraph, no caption, no speech bubbles, no sound-effect words, no words, no letters, no numbers, no watermark anywhere. Correct hands with five fingers. Only the people the scene mentions. Keep the whole head and face inside the picture with space above the head.',
     `The hero of the book is ${safetySafeGenerationText(childName)}.`,
   ].join('\n');
 }

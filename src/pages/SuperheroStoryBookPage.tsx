@@ -26,7 +26,6 @@ import {
   heroDisplayName,
   heroPowerOrigins,
   heroShortParagraph,
-  heroTitleLine,
   inferGenderFromText,
   pickRandomPowerOrigin,
   resolvePowerOrigin,
@@ -348,7 +347,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         const chs = heroChapters(savedHero, power, savedPages);
         const title = heroBookTitle(child, name);
         const raw: StoryboardPanel[] = [
-          { kind: 'cover', banner: 'A SUPERHERO ADVENTURE', title: title.toUpperCase(),
+          { kind: 'cover', banner: '', title: title.toUpperCase(),
             paragraph: heroCoverSubtitle(savedHero, sv.gender),
             scene: `the same child in normal everyday dress in a brave poster pose in the village, dreaming of becoming a hero, thought-bubble moment`,
             outfit: 'normal everyday clothes only — NO hero suit, NO cape, NO armour on the cover', footer: `A storybook starring ${child}` },
@@ -522,8 +521,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           expression: 'warm confident smile, giving back',
           title: `The Story of ${child}`,
           paragraph: 'Dream, practise, be kind — that is the real superpower.',
-          scene: 'the same character waving kindly to everyone helped, sunset light',
-          outfit: previewChapters[previewChapters.length - 1]?.outfit || 'normal everyday clothes',
+          scene: 'the same character in the earned hero suit or uniform waving kindly to everyone helped, sunset light, one single clean scene, one face only',
+          outfit: (previewChapters[previewChapters.length - 1]?.outfitPhase === 'earned' ? previewChapters[previewChapters.length - 1].outfit : (template?.outfitAfter || previewChapters[previewChapters.length - 1]?.outfit || 'normal everyday clothes')),
           footer: 'ekiddy.com' }] : []),
       ];
       const panels = assignPanelEmotions(rawPanels, `${brief.storyType}-${templateId}-${child}-${Date.now()}`);
@@ -655,7 +654,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       const title = heroBookTitle(child, heroName);
       const rawPanels: StoryboardPanel[] = [
         {
-          kind: 'cover', banner: 'A SUPERHERO ADVENTURE',
+          kind: 'cover', banner: '',
           expression: 'warm confident smile, brave young hero',
           title: title.toUpperCase(), // heroBookTitle dedupes: never "THOR THE THOR"
           paragraph: heroCoverSubtitle(hero, gender),
@@ -755,7 +754,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     backTaglines: ['Be kind. Be brave.', 'Help everyone you can.'],
     childName: childName.trim(), language: 'English', approvedStory: true,
   } : hero ? {
-    coverTitleLines: (() => { const t = heroBookTitle(childName.trim(), heroName).toUpperCase().split(' '); return [t[0], t.slice(1).join(' ')]; })(),
+    coverTitleLines: [heroBookTitle(childName.trim(), heroName).toUpperCase()],
     backHeadingLines: [heroBackHeading(hero, gender), `${childName.trim().toUpperCase()}?`],
     backBlurb: `When trouble came, ${childName.trim()} learned, practised and helped everyone. A real hero has a kind heart.`,
     backTaglines: ['Be kind. Be brave.', 'Help everyone you can.'], childName: childName.trim(),
@@ -1343,11 +1342,7 @@ const HeroBookPage: React.FC<{
     return (
       <div style={frame}>
         <div style={{ background: 'linear-gradient(180deg, #3a1c6b, #14264d)', textAlign: 'center', padding: '6% 8% 5%', flex: 'none' }}>
-          <div style={{ color: '#ffd13f', fontWeight: 800, fontSize: 'clamp(0.55rem, 1.7vw, 0.75rem)', letterSpacing: '0.2em' }}>
-            A SUPERHERO ADVENTURE
-          </div>
-          <h3 style={{ color: '#fff', fontSize: 'clamp(1.7rem, 6vw, 2.6rem)', margin: '0.5rem 0 0', lineHeight: 1.1, textTransform: 'uppercase' }}>{child}</h3>
-          <h3 style={{ color: '#ffd13f', fontSize: 'clamp(1.4rem, 5vw, 2.2rem)', margin: '0.15rem 0 0.5rem', lineHeight: 1.1, textTransform: 'uppercase' }}>{heroTitleLine(heroName)}</h3>
+          <h3 style={{ color: '#fff', fontSize: 'clamp(1.7rem, 6vw, 2.6rem)', margin: '0.5rem 0 0', lineHeight: 1.1, textTransform: 'uppercase' }}>{heroBookTitle(child, heroName)}</h3>
           <p style={{ color: '#fff', fontStyle: 'italic', margin: 0 }}>{heroCoverSubtitle(hero, gender)}</p>
         </div>
         {illo(coverImage ?? (legacyCovers ? images[slots.cover] : null), { flex: '1 1 auto', minHeight: 0 })}
@@ -1397,7 +1392,7 @@ const HeroBookPage: React.FC<{
       </p>
       {illo(images[i], { flex: '1 1 auto', minHeight: 0, marginTop: '4%' })}
       <div style={{ marginTop: '3%', textAlign: 'center', color: '#8a94ab', fontSize: '0.7rem', flex: 'none' }}>
-        {heroBookTitle(name, heroName)} • Story page {i + 1} of {PAGES} • Book page {i + 2} of {storyPages + 2}
+        {heroBookTitle(name, heroName)} - Story page {i + 1} of {PAGES} • Book page {i + 2} of {storyPages + 2}
       </div>
     </div>
   );

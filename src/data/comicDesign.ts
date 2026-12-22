@@ -20,7 +20,7 @@ export const MASTER_STORY_ENGINE =
 export const MASTER_VISUAL =
   'VISUAL STYLE: premium cinematic comic - detailed semi-realistic pictures, cinematic lighting, rich colours, detailed backgrounds, dynamic angles, medium-close expression shots, wide action scenes, realistic anatomy. NOT cheap cartoon, flat illustration, plastic/generic faces, repetitive poses, visual noise.';
 export const MASTER_PANELS =
-  'PANEL DESIGN: clean black borders, balanced spacing - large opening panel, small reaction inset, expression inset, diagonal action inset, wide environmental view, dramatic climax; vary layout panel by panel, never repeat twice in a row.';
+  'PANEL DESIGN: ONE single clean scene per panel only - exactly one character appearance, one face, no inset, no sub-panel, no collage, no montage, no split screen, no duplicate character or duplicate face inside a picture.';
 
 export const COMIC_PAGE = { w: 841.89, h: 595.28 } as const; // A4 landscape, like reference PDF
 
@@ -29,12 +29,9 @@ export const COMIC_PAGE = { w: 841.89, h: 595.28 } as const; // A4 landscape, li
  * sub-panels (reaction close view / detail), calmer top strip
  * and corners for banner / narration / speech bubble. */
 export const COMIC_COMPOSITION =
-  'COMIC PANEL COMPOSITION (semi-realistic cinematic comic layout): ' +
-  'one large main semi-realistic cinematic scene filling most of the panel, plus one or two smaller inset sub-panels ' +
-  'with thin white borders and diagonal-cut corners inside the same picture showing a closer reaction view or an important detail ' +
-  'of the same moment (same character, same outfit, same place). Keep the top strip and the top corners ' +
-  'calmer (sky/wall) for later book text: banner top-left, narration below, small bubble top-right, PAGE tag bottom-right; face clear of corners. ' +
-  'No text, no speech bubbles, no banners in the image itself — layout space only.';
+  'COMIC PANEL COMPOSITION: ONE single clean semi-realistic cinematic scene per picture - exactly one appearance of the character, one face only. ' +
+  'NO inset, NO sub-panel, NO collage, NO montage, NO split screen, NO duplicate character, NO duplicate face, NO arrows, NO sequence frames inside the picture. ' +
+  'Keep the top corners calmer (sky/wall) for later book text; face clear of corners. No text, no speech bubbles, no banners in the image itself - layout space only.';
 
 const DIALOGUE_BY_EMOTION: Record<string, string> = {
   'Wonder': 'Wow... one day, that will be me!',

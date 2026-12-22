@@ -267,7 +267,7 @@ export function comicPage(
   const M = 18; // gutter margin
   if (input.kind === 'cover') {
     // Left title panel (solid), right photo panel contained.
-    const tw = 292;
+    const tw = 356;
     p.ops.push(`0.05 0.09 0.28 rg ${BLACK} RG 4 w ${M} ${M} ${tw} ${f(H - 2 * M)} re B`);
     p.rect(M, H - M - 14, tw, 14, STYLE.palette.banner);
     const below = metallicTitle(p, wrapText(input.title.toUpperCase(), 46, tw - 36), M + 18, H - 110, tw - 36);
@@ -316,7 +316,14 @@ export function comicPage(
       rx + rw / 2, narrBottom - 78, comicBubbleKind(input.emotion));
     sfxBurst(p, comicSfx(input.emotion), rx + 18, narrBottom - 175);
     void layout;
-    photoPanel(p, imageNames, imgIndex, img, rx, M, rw, Math.max(120, narrBottom - 195 - M), 1.6);
+    // Solid design panel only - NEVER reuse the photo as an inset
+    // (duplicate face fault). Milestone/SFX text panel instead.
+    const ipY = M; const ipH = Math.max(120, narrBottom - 195 - M);
+    p.ops.push(`${STYLE.palette.banner} rg ${BLACK} RG 4 w ${f(rx)} ${f(ipY)} ${f(rw)} ${f(ipH)} re B`);
+    comicText(p, 'A BRAVE', rx + 22, ipY + ipH - 52, 25, INK);
+    comicText(p, 'KIND HEART', rx + 22, ipY + ipH - 86, 25, INK);
+    comicText(p, 'Dream. Practise.', rx + 22, ipY + 58, 13, INK, 0.05);
+    comicText(p, 'Help everyone.', rx + 22, ipY + 36, 13, INK, 0.05);
   }
   pageTag(p, pageNumber);
   return p.build();

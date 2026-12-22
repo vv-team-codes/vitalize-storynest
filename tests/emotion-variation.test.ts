@@ -56,7 +56,7 @@ describe('emotion variation (user 18 Dec 2026: same concept every book)', () => 
     expect(prompt).toContain('REACTION: face, gaze, hands and posture respond to the visible trigger in this scene');
     expect(prompt).toContain('Posture and gestures:');
     expect(prompt).toContain('never the same image');
-    expect(prompt.length).toBeLessThan(12000);
+    expect(prompt.length).toBeLessThanOrEqual(3800);
     // Cover varies by seed and is not always smiling.
     const covers = new Set(Array.from({ length: 24 }, (_, s) =>
       assignPanelEmotions(panelsFor(5, 'thunder world'), `seed-${s}`)[0].emotion));

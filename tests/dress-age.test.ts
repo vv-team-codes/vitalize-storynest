@@ -21,10 +21,11 @@ describe('dress continuity + Marvel same age', () => {
         expect(chs.slice(0, firstSuit).every((c) => c.outfit === 'normal')).toBe(true);
         expect(chs.slice(firstSuit).every((c) => c.outfit === 'suit')).toBe(true);
         expect(chs[firstSuit].heading).toBe('The Suit Is Ready');
-        expect(chs[firstSuit].scene).toContain('TRANSFORMATION SEQUENCE');
-        expect(chs[firstSuit].scene).toContain('normal dress holding');
-        expect(chs[firstSuit].scene).toContain('forming suit piece by piece');
-        expect(chs[firstSuit].scene).toContain('full suit and cape');
+        expect(chs[firstSuit].scene).toContain('one single transformation moment');
+        expect(chs[firstSuit].scene).toContain('no insets or arrows');
+        expect(chs[firstSuit].scene).toContain('holding the power prop');
+        expect(chs[firstSuit].scene).toContain('forming the full hero suit');
+        expect(chs[firstSuit].scene).toContain('full hero suit');
         // discovery/origin chapter before suit: normal dress in scene text
         expect(chs[firstSuit - 1].outfit).toBe('normal');
       }
@@ -41,7 +42,7 @@ describe('dress continuity + Marvel same age', () => {
     expect(page).toContain('NO hero suit, NO cape, NO armour, NO emblem yet');
   });
 
-  it('prompt: same age, dress-after-power strict, transformation sequence', () => {
+  it('prompt: same age, dress-after-power strict, single transformation moment', () => {
     const plan = storyboardPlan(5);
     const panels = Array.from({ length: plan.panels }, (_, i) => ({
       kind: (i === 0 ? 'cover' : 'chapter') as 'cover' | 'chapter',
@@ -53,7 +54,8 @@ describe('dress continuity + Marvel same age', () => {
     expect(prompt).toContain('never an adult');
     expect(prompt).toContain('DRESS STRICT');
     expect(prompt).toContain('Suit ONLY after power/hammer in hand');
-    expect(prompt).toContain('TRANSFORMATION SEQUENCE');
+    expect(prompt).toContain('transformation = ONE moment');
+    expect(prompt).not.toContain('TRANSFORMATION SEQUENCE');
     expect(prompt).toContain('Cover NORMAL dress');
     expect(prompt).not.toContain('grows up VISIBLY');
     const hd = ultraHdPanelPrompt({ panel: panels[1] as any, ultraIndex: 1, storyPages: 5, childName: 'Thor', gender: 'boy' });
