@@ -12,12 +12,12 @@ describe('perfect Thor faults', () => {
     expect(hybridTitle(b)).toBe('Thor the Hero');
     expect(hybridTitle(b)).not.toMatch(/Thor the Thor|Superhero/);
   });
-  it('single clean scene, no collage/inset/duplicate', () => {
+  it('multi-panel comic page, bubbles to respective people, no duplicate in panel', () => {
     for (const s of [COMIC_COMPOSITION, MASTER_PANELS]) {
-      expect(s).toMatch(/ONE single clean scene|ONE single clean/i);
-      expect(s).toMatch(/no inset/i);
+      expect(s).toMatch(/multi-panel comic/i);
+      expect(s).toMatch(/respective people/i);
       expect(s).toMatch(/duplicate/i);
-      expect(s).not.toMatch(/plus one or two smaller inset|reaction inset/i);
+      expect(s).toMatch(/NOT cartoonish/i);
     }
     const flow = readFileSync('src/data/storyboardFlow.ts', 'utf8');
     expect(flow).not.toMatch(/TRANSFORMATION SEQUENCE \(3 insets/);

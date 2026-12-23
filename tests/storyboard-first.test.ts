@@ -50,7 +50,7 @@ describe('storyboard-first grid', () => {
     // hero/job-world backgrounds + props, face growing age by age.
     expect(prompt).toContain('semi-realistic');
     expect(prompt).toContain('NOT cheap cartoon');
-    expect(prompt).toContain('COMIC PANEL COMPOSITION');
+    expect(prompt).toContain('COMIC PAGE COMPOSITION');
     expect(prompt).toContain('real skin texture');
     expect(prompt).toContain('BACKGROUND + MATERIALS/PROPS');
     expect(prompt).toContain('match this hero/job world');
@@ -113,7 +113,7 @@ describe('storyboard-first grid', () => {
     }
     expect(api).toContain('api.openai.com/v1/images/edits');
     expect(api).toContain('openai-key-missing-on-server');
-    expect(api).toContain('prompt: prompt + NO_TEXT_SUFFIX');
+    expect(api).toContain('prompt: prompt + textSuffix');
   });
 });
 

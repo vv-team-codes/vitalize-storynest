@@ -102,6 +102,7 @@ export async function generateUltraHdPanels(args: UltraHdRunArgs): Promise<Ultra
         extraReferences: extraReferences.length ? extraReferences : undefined,
         requireReference: true,
         storybook: true,
+        comicText: panel.kind === 'chapter',
         requestId: ultraHdRequestId(args.projectId, key, index),
       });
       if ('error' in submitted) {

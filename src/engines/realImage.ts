@@ -60,6 +60,9 @@ export interface RealImageRequest {
   storybook?: boolean;
   /** Storyboard grid: panel text IS rendered, so no no-text suffix. */
   storyboard?: boolean;
+  /** Chapter comic page: exact speech-bubble/narration text IS
+   * rendered in the image, so no no-text suffix (23 Dec 2026). */
+  comicText?: boolean;
   resolution?: '1K' | '2K';
   /** Idempotency key: a repeat returns the same picture, never a second paid generation. */
   requestId?: string;
@@ -79,6 +82,7 @@ export async function submitRealImage(
         ...(req.requireReference ? { require_reference: true } : {}),
         ...(req.storybook ? { storybook: true } : {}),
         ...(req.storyboard ? { storyboard: true } : {}),
+        ...(req.comicText ? { comic_text: true } : {}),
         ...(req.resolution ? { resolution: req.resolution } : {}),
         ...(req.requestId ? { request_id: req.requestId } : {}),
         ...(req.referenceImage && req.referenceImage.startsWith('data:image/') && req.referenceImage.length < 1400000

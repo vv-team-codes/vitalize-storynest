@@ -56,7 +56,7 @@ describe('HD pictures automatic in Create PDF (corrected flow 18 Dec 2026)', () 
       expect(ultra.filter((p) => p.kind === 'chapter')).toHaveLength(n);
     }
     expect(ultraHdAspectRatio('cover')).toBe('3:4');
-    expect(ultraHdAspectRatio('chapter')).toBe('4:3');
+    expect(ultraHdAspectRatio('chapter')).toBe('3:4'); // full portrait comic page
     expect(ultraHdAspectRatio('back')).toBe('3:2');
     expect(ultraHdEffectiveDpi(1536, 178)).toBe(219);
     expect(ultraHdEffectiveDpi()).toBeGreaterThan(200);
@@ -82,7 +82,7 @@ describe('HD pictures automatic in Create PDF (corrected flow 18 Dec 2026)', () 
       expect(prompt).toContain('Background, materials, tools and props');
       expect(prompt).toContain('specific to this hero/job world');
       expect(prompt).not.toContain('normal comic book illustration');
-      expect(prompt).toContain('absolutely no text');
+      expect(prompt).toContain(i === 0 || i === ultra.length - 1 ? 'absolutely no text' : 'Render ONLY those three exact texts');
       expect(prompt).toContain(ultra[i].outfit);
       expect(prompt.length).toBeLessThan(6000); // API prompt cap
     });

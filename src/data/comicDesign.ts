@@ -20,7 +20,7 @@ export const MASTER_STORY_ENGINE =
 export const MASTER_VISUAL =
   'VISUAL STYLE: premium cinematic comic - detailed semi-realistic pictures, cinematic lighting, rich colours, detailed backgrounds, dynamic angles, medium-close expression shots, wide action scenes, realistic anatomy. NOT cheap cartoon, flat illustration, plastic/generic faces, repetitive poses, visual noise.';
 export const MASTER_PANELS =
-  'PANEL DESIGN: ONE single clean scene per panel only - exactly one character appearance, one face, no inset, no sub-panel, no collage, no montage, no split screen, no duplicate character or duplicate face inside a picture.';
+  'PANEL DESIGN (user reference 23 Dec 2026): each chapter is ONE full multi-panel comic PAGE, 4-6 panels with white gutters and black borders - wide establishing panel on top, conversation panels in the middle, close view/detail panels in the bottom row. Same recognisable child face in every panel, exactly once per panel, no duplicate face inside a panel, no collage outside the panels. Speech bubbles INSIDE panels: words come out from the respective people - every bubble tail points to the exact person speaking. One narration caption box. Semi-realistic cinematic, NOT cartoonish, NOT anime, NOT chibi.';
 
 export const COMIC_PAGE = { w: 841.89, h: 595.28 } as const; // A4 landscape, like reference PDF
 
@@ -29,9 +29,15 @@ export const COMIC_PAGE = { w: 841.89, h: 595.28 } as const; // A4 landscape, li
  * sub-panels (reaction close view / detail), calmer top strip
  * and corners for banner / narration / speech bubble. */
 export const COMIC_COMPOSITION =
-  'COMIC PANEL COMPOSITION: ONE single clean semi-realistic cinematic scene per picture - exactly one appearance of the character, one face only. ' +
-  'NO inset, NO sub-panel, NO collage, NO montage, NO split screen, NO duplicate character, NO duplicate face, NO arrows, NO sequence frames inside the picture. ' +
-  'Keep the top corners calmer (sky/wall) for later book text; face clear of corners. No text, no speech bubbles, no banners in the image itself - layout space only.';
+  'COMIC PAGE COMPOSITION: ONE full portrait multi-panel comic page with 4-6 bordered panels and white gutters - wide establishing panel on top, conversation panels in the middle, close view reaction/detail panels in the bottom row, varied panel sizes like a real comic book page. ' +
+  'Semi-realistic cinematic people, NOT cartoonish, NOT anime, NOT chibi, NOT flat illustration. Same child face every panel, once per panel, no duplicate face inside a panel, no collage outside panels. ' +
+  'CONVERSATION HEADS: speech bubbles inside the panels, words coming out from the respective people - each bubble tail points clearly to the exact speaker, dialogue reads left-to-right, top-to-bottom. One small narration caption box. Render ONLY the exact quoted bubble/narration text given, large readable English, no other words, no gibberish.';
+
+/** Cap a dialogue line to a short readable bubble (max 12 words). */
+export function shortBubbleDialogue(text: string, maxWords = 12): string {
+  const words = text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  return words.slice(0, maxWords).join(' ');
+}
 
 const DIALOGUE_BY_EMOTION: Record<string, string> = {
   'Wonder': 'Wow... one day, that will be me!',

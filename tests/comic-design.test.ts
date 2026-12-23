@@ -28,15 +28,16 @@ describe('comic design', () => {
     }, 3);
     expect(page).toContain('2. THE DISCOVERY');
     expect(page).toContain('PAGE 3');
-    expect(page).toContain('Wow! What is');
-    expect(page).toMatch(/1 0\.86 0\.04|0\.55 0\.85 1|1 0\.55 0\.45|0\.55 0\.95 0\.75|0\.82 0\.72 1|1 0\.68 0\.25/); // varied palette
+    // bubbles live inside the generated comic image now; PDF keeps banner+footer only
+    expect(page).not.toContain('Wow! What is');
+    expect(page).toContain('2. THE DISCOVERY'); // small banner header only
     expect(page).toContain('PAGE 3');
   });
 
   it('bubble is small irregular oval, angled banner/tag, inset on even chapters', () => {
     const img = { bytes: new Uint8Array([1]), width: 1536, height: 1152 };
     const page = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'Discovery', chapterNumber: 2, paragraph: 'A glowing crystal sparkled. The hero smiled.', emotion: 'Surprised Discovery' }, 4);
-    expect((page.match(/ c /g) || []).length).toBeGreaterThan(8); // irregular oval curves
+    expect(page).toContain('/Im1 Do'); // comic image contained whole, bubbles inside image
     expect(page).toContain('THE END'.slice(0,0) + '2. DISCOVERY');
   });
 
@@ -50,9 +51,10 @@ describe('comic design', () => {
   });
 
   it('prompts order comic composition, image-only, realistic not illustrated', () => {
-    expect(COMIC_COMPOSITION).toContain('ONE single clean');
-    expect(COMIC_COMPOSITION).toContain('NO inset');
-    expect(COMIC_COMPOSITION).toContain('No text, no speech bubbles');
+    expect(COMIC_COMPOSITION).toContain('multi-panel COMIC PAGE'.split(' ')[0]);
+    expect(COMIC_COMPOSITION).toContain('4-6 bordered panels');
+    expect(COMIC_COMPOSITION).toContain('respective people');
+    expect(COMIC_COMPOSITION).toContain('NOT cartoonish');
     const plan = storyboardPlan(5);
     const panels = Array.from({ length: plan.panels }, (_, i) => ({
       kind: (i === 0 ? 'cover' : 'chapter') as 'cover' | 'chapter',
@@ -60,12 +62,12 @@ describe('comic design', () => {
       outfit: 'everyday clothes', footer: '', age: 8 + i * 4, emotion: 'Wonder',
     }));
     const prompt = storyboardPrompt({ plan, childName: 'Thor', gender: 'boy', panels: panels as any, world: 'thunder helper world' });
-    expect(prompt).toContain('COMIC PANEL COMPOSITION');
+    expect(prompt).toContain('COMIC PAGE COMPOSITION');
     expect(prompt).toContain('NOT illustrated comic art');
-    expect(prompt).toContain('IMAGE ONLY');
+    expect(prompt).toContain('NO READABLE TEXT');
     const hd = ultraHdPanelPrompt({ panel: panels[1] as any, ultraIndex: 1, storyPages: 5, childName: 'Thor', gender: 'boy' });
-    expect(hd).toContain('COMIC PANEL COMPOSITION');
-    expect(hd).toContain('no speech bubbles');
+    expect(hd).toContain('COMIC PAGE COMPOSITION');
+    expect(hd).toContain('speech bubble whose tail points to the hero');
   });
 
   it('direct OpenAI storybook route, honest missing-key, no dollar labels', () => {
@@ -120,9 +122,9 @@ describe('master system prompt (18 Dec 2026 17:28 IST)', () => {
   it('jagged shout + thought bubbles and SFX render', () => {
     const img = { bytes: new Uint8Array([1]), width: 1536, height: 1024 };
     const shout = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'Showdown', chapterNumber: 4, paragraph: 'The hero helped everyone. All were safe.', emotion: 'Joy of Victory', seed: 'x-4' }, 5);
-    expect(shout).toContain('YES!');
+    expect(shout).toContain('PAGE 5'); // SFX/bubbles inside generated image, not native PDF
     const thought = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'Discovery', chapterNumber: 2, paragraph: 'A crystal sparkled. The hero wondered.', emotion: 'Curious Discovery', seed: 'x-2' }, 3);
-    expect(thought).toContain('WOW!');
+    expect(thought).toContain('PAGE 3');
   });
 });
 

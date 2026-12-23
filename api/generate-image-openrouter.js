@@ -100,6 +100,9 @@ const MAX_REFERENCE_CHARS = 1400000; // ~1 MB of base64 (site sends ~100 KB)
 const OPENAI_IMAGE_MODEL = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-flare';
 const OPENAI_IMAGE_QUALITY = process.env.OPENAI_IMAGE_QUALITY || 'medium';
 const NO_TEXT_SUFFIX = ', no text, no words, no letters, no title';
+// Chapter comic pages (23 Dec 2026) render exact speech-bubble /
+// narration text inside panels; only those three quoted texts.
+const COMIC_TEXT_SUFFIX = ', render only the exact quoted narration and speech-bubble text given, large readable English, bubble tails pointing to the respective speakers, no other words or gibberish';
 const MAX_JOBS = 50; // finished pictures held in memory
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
@@ -221,6 +224,8 @@ async function handleSubmit(req, res, key) {
   // contents are added natively in the PDF — so the no-text
   // suffix DOES apply to storyboard requests too.
   const storyboard = storybook && body.storyboard === true;
+  const comicText = storybook && body.comic_text === true && !storyboard;
+  const textSuffix = comicText ? COMIC_TEXT_SUFFIX : NO_TEXT_SUFFIX;
   const want2K = body.resolution === '2K' && !storybook;
   const requestId = typeof body.request_id === 'string' && ID_RE.test(body.request_id) ? body.request_id : '';
   if (requestId && requestResults.has(requestId)) {
@@ -263,7 +268,7 @@ async function handleSubmit(req, res, key) {
         usesReference: true,
         payload: {
           model: STORYBOOK_MODEL,
-          prompt: prompt + NO_TEXT_SUFFIX,
+          prompt: prompt + textSuffix,
           images: allRefs.map(function (r) { return { image_url: r }; }),
           size: size,
           quality: STORYBOOK_QUALITY,

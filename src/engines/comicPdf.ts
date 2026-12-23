@@ -15,7 +15,7 @@ import {
   PageBuilder, textWidth, wrapText, WHITE,
   type JpegImage,
 } from './dreamJobPdf';
-import { COMIC_PAGE, comicBanner, comicBubbleKind, comicDialogue, comicLayout, comicNarration, comicSfx, professionDialogue } from '../data/comicDesign';
+import { COMIC_PAGE, comicBanner, comicDialogue, comicNarration } from '../data/comicDesign';
 
 const BLACK = '0.04 0.04 0.06';
 const INK = '0.05 0.05 0.08';
@@ -202,16 +202,6 @@ function speechBubble(p: PageBuilder, text: string, cx?: number, cy?: number, ki
   }
 }
 
-/** Stylized SFX burst (master prompt): bold layered lettering,
- * yellow/white/red headline colours, black outline shadow. */
-function sfxBurst(p: PageBuilder, word: string, x = W - 210, y = 118) {
-  if (!word) return; const size = 30;
-  comicText(p, word, x + 3, y - 3, size, BLACK, 0.22);
-  comicText(p, word, x + 1.5, y - 1.5, size, '0.9 0.15 0.1', 0.22);
-  comicText(p, word, x, y, size, '1 0.86 0.04', 0.22);
-  comicText(p, word, x, y + 1.2, size, WHITE, 0.22);
-}
-
 /** Metallic layered cover title (reference SKY GUARDIAN). */
 function metallicTitle(p: PageBuilder, lines: string[], x = 17, topY = H - 78, maxW = 280) {
   let y = topY;
@@ -247,6 +237,21 @@ function photoPanel(p: PageBuilder, names: string[], idx: number, img: JpegImage
   imageFaceSafe(p, names, idx, img, x + 3, y + 3, w - 6, h - 6, 0.14, zoom);
   p.ops.push(`${BLACK} RG 4 w ${f(x)} ${f(y)} ${f(w)} ${f(h)} re S`);
   p.ops.push(`${WHITE} RG 1.2 w ${f(x + 5)} ${f(y + 5)} ${f(w - 10)} ${f(h - 10)} re S`);
+}
+/** Comic page image contained whole - never cropped, faces and
+ * speech bubbles fully visible (23 Dec 2026 reference). */
+export function comicImageBox(img: JpegImage, boxX: number, boxY: number, boxW: number, boxH: number) {
+  const scale = Math.min(boxW / img.width, boxH / img.height);
+  const w = img.width * scale; const h = img.height * scale;
+  return { x: boxX + (boxW - w) / 2, y: boxY + (boxH - h) / 2, w, h };
+}
+function comicImageContain(p: PageBuilder, names: string[], idx: number, img: JpegImage,
+  boxX: number, boxY: number, boxW: number, boxH: number) {
+  const b = comicImageBox(img, boxX, boxY, boxW, boxH);
+  p.ops.push(`${WHITE} rg ${BLACK} RG 4 w ${f(b.x)} ${f(b.y)} ${f(b.w)} ${f(b.h)} re B`);
+  p.ops.push(`q ${f(b.w)} 0 0 ${f(b.h)} ${f(b.x)} ${f(b.y)} cm /${names[idx]} Do Q`);
+  p.ops.push(`${BLACK} RG 4 w ${f(b.x)} ${f(b.y)} ${f(b.w)} ${f(b.h)} re S`);
+  return b;
 }
 function pageBg(p: PageBuilder) {
   p.rect(0, 0, W, H, '0.98 0.96 0.90');
@@ -299,31 +304,20 @@ export function comicPage(
     speechBubble(p, comicDialogue(input.emotion), M + panelW / 2, 170);
     photoPanel(p, imageNames, imgIndex, img, M + panelW + 12, M, W - 2 * M - panelW - 12, H - 2 * M);
   } else {
-    // Chapter: banner strip on page background (not over photo),
-    // main photo panel left, right column narration + bubble +
-    // inset panel. Nothing covers the face.
+    // Chapter (23 Dec 2026 reference): the generated image IS
+    // the full multi-panel comic page with speech bubbles from
+    // the respective people. PDF adds only a small chapter
+    // banner header + one-line narration footer - no big text
+    // block, no inset, image contained whole (no face crop).
     const head = input.chapterNumber
       ? comicBanner(input.chapterNumber, input.title)
       : input.title.toUpperCase();
-    banner(p, head, M, H - M, 17);
-    const top = H - M - 46;
-    const mainW = 500; const mainH = top - M;
-    photoPanel(p, imageNames, imgIndex, img, M, M, mainW, mainH);
-    const rx = M + mainW + 12; const rw = W - rx - M;
-    const layout = comicLayout(input.seed || `${input.title}-${pageNumber}`);
-    const narrBottom = narrationBox(p, comicNarration(input.paragraph, 26), rx, top, rw);
-    speechBubble(p, input.dialogue || professionDialogue(input.role, input.emotion, input.seed || input.title),
-      rx + rw / 2, narrBottom - 78, comicBubbleKind(input.emotion));
-    sfxBurst(p, comicSfx(input.emotion), rx + 18, narrBottom - 175);
-    void layout;
-    // Solid design panel only - NEVER reuse the photo as an inset
-    // (duplicate face fault). Milestone/SFX text panel instead.
-    const ipY = M; const ipH = Math.max(120, narrBottom - 195 - M);
-    p.ops.push(`${STYLE.palette.banner} rg ${BLACK} RG 4 w ${f(rx)} ${f(ipY)} ${f(rw)} ${f(ipH)} re B`);
-    comicText(p, 'A BRAVE', rx + 22, ipY + ipH - 52, 25, INK);
-    comicText(p, 'KIND HEART', rx + 22, ipY + ipH - 86, 25, INK);
-    comicText(p, 'Dream. Practise.', rx + 22, ipY + 58, 13, INK, 0.05);
-    comicText(p, 'Help everyone.', rx + 22, ipY + 36, 13, INK, 0.05);
+    banner(p, head, M, H - M, 15);
+    const top = H - M - 42;
+    const footH = 30;
+    comicImageContain(p, imageNames, imgIndex, img, M, M + footH, W - 2 * M, top - M - footH);
+    const foot = comicNarration(input.paragraph, 16);
+    comicText(p, foot, M + 2, M + 8, 10.5, INK, 0.04);
   }
   pageTag(p, pageNumber);
   return p.build();
