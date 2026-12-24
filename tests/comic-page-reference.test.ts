@@ -30,7 +30,7 @@ describe('comic page reference design', () => {
     expect(hd).toContain('NOT cartoonish');
     expect(hd).toContain('semi-realistic');
     expect(hd).toContain('"Wow! What is this glowing hammer?"');
-    expect(hd).toContain('narration caption box');
+    expect(hd).toContain('NO narration caption box');
     expect(hd).toContain('no other words');
     expect(hd).not.toContain('SINGLE SCENE ONLY');
     expect(ultraHdAspectRatio('chapter')).toBe('3:4');

@@ -24,7 +24,7 @@ describe('one continuous story', () => {
     expect(story.ending).toBe(story.chapters[14].paragraph);
     story.chapters.forEach((c, i) => {
       expect(c.continuity.carryOver).toContain('same story');
-      if (i > 0) expect(c.paragraph).toContain('the same story continued');
+      expect(c.paragraph).not.toContain('same story continued');
       if (i < 14) expect(c.continuity.nextHook).toContain(story.chapters[i + 1].heading);
     });
   });

@@ -4,7 +4,7 @@
 // back-cover panel when it fills the grid). Step 2: PDF cropped
 // panel-by-panel from that same image — no new generation.
 
-import { MASTER_EXPRESSIONS, MASTER_FACE_IDENTITY, MASTER_VISUAL, comicDialogue, comicNarration, shortBubbleDialogue } from './comicDesign';
+import { MASTER_EXPRESSIONS, MASTER_FACE_IDENTITY, MASTER_VISUAL, comicDialogue, shortBubbleDialogue } from './comicDesign';
 
 export const STORYBOARD_COST_USD_ESTIMATE = 0.07; // legacy estimate; direct OpenAI price unverified, labels show image count only
 
@@ -945,6 +945,7 @@ const OTHER_PEOPLE: [RegExp, string, string][] = [
 ];
 /** Meta/instruction text never reaches narration/bubbles. */
 export const sanitizeNarration = (text: string): string => text
+  .replace(/After [^.!?]*, the same story continued\.?\s*/gi, '')
   .replace(/Just as requested:\s*[^.!?]*[.!?]?/gi, '')
   .replace(/[^.!?]*\b(chapters? must be unique|each of the \d+ chapters|as requested)\b[^.!?]*[.!?]?/gi, '')
   .replace(/\s+/g, ' ').trim();
@@ -1020,7 +1021,6 @@ export function ultraHdPanelPrompt(args: {
   const isChapter = panel.kind === 'chapter';
   const heroLine = shortBubbleDialogue(spokenLineOnly(safetySafeGenerationText(panel.dialogue || comicDialogue(emotionLabel))));
   const reply = isChapter ? chapterReply(panel) : null;
-  const narration = comicNarration(safetySafeGenerationText(sanitizeNarration(panel.paragraph || panel.scene)), 22);
   const beats = isChapter ? chapterPanelBeats(panel, childName) : [];
   const normalDress = /normal|everyday/i.test(panel.outfit) && !/armour|armor|cape|uniform|coat|suit/i.test(panel.outfit.replace(/normal everyday clothes only[^.]*/i, ''));
   const outfitRule = normalDress
@@ -1044,7 +1044,7 @@ export function ultraHdPanelPrompt(args: {
       : `STYLE: ${STORYBOOK_IMAGE_STYLE}. Semi-realistic cinematic single scene, NOT cartoonish, NOT anime, NOT chibi. Background, materials, tools and props detailed and specific to this hero/job world, never generic. Everyone safe and comfortable; early chapters safe at home by a bright window when set there.`,
     'NO COUNTRY: never show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign. Generic settings only.',
     isChapter
-      ? `BUBBLES + EXACT TEXT: Panel 1 top-left has one white rounded-rectangle narration caption box, thin black border, containing exactly: "${narration}". The hero speaks in ONE white rounded-rectangle speech bubble, thin black border, in empty sky/wall space, never covers any face, speech bubble whose tail points to the hero's head (${safetySafeGenerationText(childName)}), exact words only: "${heroLine}"${reply ? `. ${reply.speaker} replies in a second matching bubble, speech bubble whose tail points to that person's head (${reply.speaker}), exact words only: "${reply.line}"` : '. No second bubble and no other person - this chapter is the hero alone'}. Words come out from respective people; never swap tails. Render ONLY those ${reply ? 'three' : 'two'} exact texts, large clear readable English lettering; no other words/letters/numbers/title/banner/gibberish/watermark. Same face once per panel, whole heads inside, five fingers, only named people.`
+      ? `SPEECH BUBBLES ONLY + EXACT TEXT: NO narration caption box anywhere on the page - narration is printed below the picture in the PDF, never inside the image. The hero speaks in ONE white rounded-rectangle speech bubble, thin black border, in empty sky/wall space, never covers any face, speech bubble whose tail points to the hero's head (${safetySafeGenerationText(childName)}), exact words only: "${heroLine}"${reply ? `. ${reply.speaker} replies in a second matching bubble, speech bubble whose tail points to that person's head (${reply.speaker}), exact words only: "${reply.line}"` : '. No second bubble and no other person - this chapter is the hero alone'}. Words come out from respective people; never swap tails. Render ONLY those ${reply ? 'two' : 'one'} exact bubble text${reply ? 's' : ''}, large clear readable English lettering; no narration, no caption, no other words/letters/numbers/title/banner/gibberish/watermark, and never write continuity or ledger wording. Same face once per panel, whole heads inside, five fingers, only named people.`
       : 'SINGLE SCENE ONLY: one clean scene, exactly one character appearance and one face - no collage, montage, inset, sub-panel, split screen, duplicate character or duplicate face. IMAGE ONLY: absolutely no text, no banner, no title, no paragraph, no caption, no speech bubbles, no sound-effect words, no words, no letters, no numbers, no watermark anywhere. Correct hands with five fingers. Only the people the scene mentions. Keep the whole head and face inside the picture with space above the head.',
     `The hero of the book is ${safetySafeGenerationText(childName)}.`,
   ].join('\n');

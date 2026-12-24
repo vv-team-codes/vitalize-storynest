@@ -82,7 +82,7 @@ describe('HD pictures automatic in Create PDF (corrected flow 18 Dec 2026)', () 
       expect(prompt).toContain('Background, materials, tools and props');
       expect(prompt).toContain('specific to this hero/job world');
       expect(prompt).not.toContain('normal comic book illustration');
-      expect(prompt).toContain(i === 0 || i === ultra.length - 1 ? 'absolutely no text' : 'exact texts');
+      expect(prompt).toContain(i === 0 || i === ultra.length - 1 ? 'absolutely no text' : 'exact bubble text');
       expect(prompt).toContain(ultra[i].outfit);
       expect(prompt.length).toBeLessThan(6000); // API prompt cap
     });

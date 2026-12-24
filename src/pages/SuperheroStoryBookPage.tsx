@@ -63,7 +63,7 @@ import {
 } from '../engines/realImage';
 import {
   HYBRID_PLACEHOLDER, STORY_TEMPLATES, briefErrors, buildStoryBrief,
-  buildContinuousStory, hybridTitle, templateById, validateHybridChapters,
+  approvedStoryPanels, buildContinuousStory, hybridTitle, templateById, validateHybridChapters,
   type HybridChapter, type StoryType,
 } from '../data/hybridStory';
 
@@ -500,31 +500,11 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     try {
       const plan = storyboardPlan(storyPages);
       const child = childName.trim();
-      const rawPanels: StoryboardPanel[] = [
-        { kind: 'cover', banner: '',
-          expression: 'warm confident smile, brave young hero',
-          title: title.toUpperCase(),
-          paragraph: `The story of ${child}, a dream, and a brave kind heart.`,
-          scene: `the story ENDING scene: the same character in the final earned outfit at the ending place, victorious and kind, exactly as in the final chapter "${previewChapters[previewChapters.length - 1]?.heading}" - ${previewChapters[previewChapters.length - 1]?.scene || ''}`,
-          outfit: previewChapters[previewChapters.length - 1]?.outfit || 'final earned outfit',
-          footer: `A storybook starring ${child}` },
-        ...previewChapters.map((c, i) => ({
-          kind: 'chapter' as const, age: c.age,
-          expression: expressionForChapter(i, storyPages),
-          emotion: emotionForChapter(i, storyPages).label,
-          banner: `CHAPTER ${i + 1}`,
-          title: c.heading, paragraph: c.paragraph, scene: c.scene,
-          outfit: c.outfit, dialogue: c.dialogue, milestone: c.milestone, continuity: c.continuity,
-          footer: `${title} - Story page ${i + 1} of ${storyPages}`,
-        })),
-        ...(plan.hasBackPanel ? [{ kind: 'back' as const, banner: 'THE END',
-          expression: 'warm confident smile, giving back',
-          title: `The Story of ${child}`,
-          paragraph: 'Dream, practise, be kind — that is the real superpower.',
-          scene: 'the same character in the earned hero suit or uniform waving kindly to everyone helped, sunset light, one single clean scene, one face only',
-          outfit: (previewChapters[previewChapters.length - 1]?.outfitPhase === 'earned' ? previewChapters[previewChapters.length - 1].outfit : (template?.outfitAfter || previewChapters[previewChapters.length - 1]?.outfit || 'normal everyday clothes')),
-          footer: 'ekiddy.com' }] : []),
-      ];
+      const rawPanels: StoryboardPanel[] = approvedStoryPanels({
+        chapters: previewChapters, title, childName: child,
+        hasBackPanel: plan.hasBackPanel,
+        backOutfit: (previewChapters[previewChapters.length - 1]?.outfitPhase === 'earned' ? previewChapters[previewChapters.length - 1].outfit : (template?.outfitAfter || previewChapters[previewChapters.length - 1]?.outfit || 'normal everyday clothes')),
+      });
       const panels = assignPanelEmotions(rawPanels, `${brief.storyType}-${templateId}-${child}-${Date.now()}`);
       worldRef.current = hero && brief.storyType === 'superhero'
         ? `${heroName} story world; ${heroSuitRule(hero, gender)}; custom instructions: ${brief.customInstructions || 'none'}`
@@ -771,6 +751,40 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const saveUltraToCreations = (ultra: (string | null)[]) => {
     if (!storyboardImage || !storyboardPanelsState) return;
     const complete = ultra.length === ultraHdPanelCount(storyPages) && ultra.every(Boolean);
+    if (hybridActive) {
+      // Approved hybrid story is the single source: never rebuild
+      // My Creations pages from heroChapters (My Voice...) over a
+      // hybrid book (Ram Black Panther v2, 24 Dec 2026).
+      const title = hybridTitle(currentBrief());
+      saveProject({
+        id: projectIdRef.current, type: 'book', title,
+        idea: 'Hybrid storybook', status: complete ? 'completed' : 'draft',
+        sharedToLibrary: false, createdAt: projectCreatedAtRef.current,
+        updatedAt: new Date().toISOString(), heroName: childName.trim(),
+        template: 'hybrid-storybook', characterUploadDataUrl: photo,
+        superhero: {
+          heroId: hero?.id || `hybrid-${storyType}`, heroName: heroName || 'Story Hero',
+          universe: 'Hybrid', childName: childName.trim(), gender,
+          powerPath: templateId || 'custom', powerIdea: customInstructions || undefined,
+          storyPages, coverImageDataUrl: complete ? ultra[0] || undefined : coverImage || undefined,
+          backCoverImageDataUrl: complete ? ultra[ultra.length - 1] || undefined : backCoverImage || undefined,
+          engineVersion: STORYBOOK_ENGINE_VERSION,
+          characterProfile: buildCharacterProfile({ photo, gender, description: pictureNotesText }),
+          storyBible: storyBibleRef.current || undefined,
+          storyboardSheets: [storyboardImage], storyboardPanels: storyboardPanelsState,
+          ultraHdImages: ultra,
+          customChapters: previewChapters.map((c) => ({ heading: c.heading, text: c.paragraph })),
+        },
+        pages: (complete ? ultra.slice(1, 1 + storyPages) : images).flatMap((image, i) => image ? [{
+          id: `${projectIdRef.current}-page-${i + 1}`, pageNumber: i + 1,
+          title: previewChapters[i]?.heading || `Chapter ${i + 1}`,
+          text: previewChapters[i]?.paragraph || '',
+          illustrationPrompt: previewChapters[i]?.paragraph || '',
+          illustrationSvgDataUrl: image, seed: i + 1,
+        }] : []),
+      });
+      return;
+    }
     if (!hero) return;
     saveProject(buildSuperheroProject({
       id: projectIdRef.current, hero, childName, gender,
@@ -1245,7 +1259,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         )}
       </section>
 
-      {mode === 'hero' && hero && doneCount > 0 && (
+      {mode === 'hero' && hero && !hybridActive && doneCount > 0 && (
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
             {['Front Cover', ...chapters.map((c) => c.heading), 'Back Cover'].map((label, i) => (

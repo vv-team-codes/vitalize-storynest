@@ -5,7 +5,7 @@
 // this module only produces a structured StoryBrief and an
 // approved chapter plan (title/paragraph/scene/outfit/dialogue)
 // that the page turns into storyboard panels.
-import { chapterAges } from './storyboardFlow';
+import { chapterAges, emotionForChapter, expressionForChapter, type StoryboardPanel } from './storyboardFlow';
 
 export type StoryType = 'career' | 'superhero' | 'fantasy' | 'custom';
 export type StoryLanguage = 'English'; // Website is full English only (user, 18 Dec 2026).
@@ -156,6 +156,7 @@ export const isMetaClause = (clause: string): boolean => META_CLAUSE.test(clause
 export function sanitizeStoryText(text: string): string {
   return text
     .replace(/Just as requested:\s*/gi, '')
+    .replace(/After [^.!?]*, the same story continued\.?\s*/gi, '')
     .split(/(?<=[.!?])\s+/)
     .filter((s) => !isMetaClause(s.replace(/^[^A-Za-z]+/, '')) || /^(Ram|The|He|She|They|It|One|Then|Soon|Now|At|In|On|After|Before|When|With)\b/.test(s.trim()) && !/\b(must|unique|requested|generate|panel|chapter)\b/i.test(s))
     .join(' ')
@@ -410,9 +411,11 @@ export function planHybridChapters(brief: StoryBrief, seed = 0, heroOverride?: H
       : '';
     const prev = i > 0 ? beats[i - 1] : null;
     const next = i < beats.length - 1 ? beats[i + 1] : null;
-    const linkIn = prev
-      ? `After ${prev.title.toLowerCase()}, the same story continued. `
-      : '';
+    // Continuity lives in the internal ledger only. The old
+    // link-in sentence ("After X, the same story continued.")
+    // was printed as narration and baked into panel captions
+    // (Ram Black Panther v2, 24 Dec 2026) - never visible text.
+    const linkIn = '';
     const endingMessage = i === beats.length - 1 && /inspiring message/.test(brief.customInstructions.toLowerCase())
       ? ` ${child} shared an inspiring message with every dreaming child.` : '';
     const paragraph = sanitizeStoryText(linkIn + beat.text(child, subject) + clauseSentence + endingMessage);
@@ -517,3 +520,43 @@ export function buildContinuousStory(brief: StoryBrief, seed = 0, heroOverride?:
 const cleanEndingScene = (scene: string): string =>
   scene.replace(/;\s*prop:[^;]*/gi, '').replace(/;\s*same face identity[^;]*/gi, '')
     .replace(/;\s*(?:age stage \d+|same child age throughout)/gi, '').trim();
+
+/** Panels from the APPROVED (possibly user-edited) chapters -
+ * the single source for storyboard, HD prompts and PDF.
+ * Scene is derived from the approved paragraph itself, so an
+ * edited chapter (e.g. herb added in preview) can never keep a
+ * stale template scene (glowing box/helmet) in the picture
+ * (Ram Black Panther v2, 24 Dec 2026). */
+export function approvedStoryPanels(args: {
+  chapters: HybridChapter[]; title: string; childName: string;
+  hasBackPanel: boolean; backOutfit: string;
+}): StoryboardPanel[] {
+  const { chapters, title, childName, hasBackPanel, backOutfit } = args;
+  const last = chapters[chapters.length - 1];
+  return [
+    { kind: 'cover', banner: '',
+      expression: 'warm confident smile, brave young hero',
+      title: title.toUpperCase(),
+      paragraph: `The story of ${childName}, a dream, and a brave kind heart.`,
+      scene: `the story ENDING scene: the same character in the final earned outfit at the ending place, victorious and kind, exactly as in the final chapter "${last?.heading}" - ${last?.paragraph || ''}`,
+      outfit: last?.outfit || 'final earned outfit',
+      footer: `A storybook starring ${childName}` },
+    ...chapters.map((c, i) => ({
+      kind: 'chapter' as const, age: c.age,
+      expression: expressionForChapter(i, chapters.length),
+      emotion: emotionForChapter(i, chapters.length).label,
+      banner: `CHAPTER ${i + 1}`,
+      title: c.heading, paragraph: c.paragraph,
+      scene: `exact approved story moment, draw only this: ${c.paragraph}`,
+      outfit: c.outfit, dialogue: c.dialogue, milestone: c.milestone,
+      continuity: c.continuity,
+      footer: `${title} - Story page ${i + 1} of ${chapters.length}`,
+    })),
+    ...(hasBackPanel ? [{ kind: 'back' as const, banner: 'THE END',
+      expression: 'warm confident smile, giving back',
+      title: `The Story of ${childName}`,
+      paragraph: 'Dream, practise, be kind — that is the real superpower.',
+      scene: 'the same character in the earned hero suit or uniform waving kindly to everyone helped, sunset light, one single clean scene, one face only',
+      outfit: backOutfit, footer: 'ekiddy.com' }] : []),
+  ];
+}

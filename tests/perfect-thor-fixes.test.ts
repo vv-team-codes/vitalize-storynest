@@ -38,6 +38,7 @@ describe('perfect Thor faults', () => {
   it('back outfit uses earned/template outfit in hybrid path', () => {
     const page = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
     expect(page).toContain('template?.outfitAfter');
-    expect(page).toContain('earned hero suit or uniform');
+    const hybrid = readFileSync('src/data/hybridStory.ts', 'utf8');
+    expect(hybrid).toContain('earned hero suit or uniform');
   });
 });
