@@ -744,6 +744,18 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     backBlurb: `When trouble came, ${childName.trim()} learned, practised and helped everyone. A real hero has a kind heart.`,
     backTaglines: ['Be kind. Be brave.', 'Help everyone you can.'], childName: childName.trim(),
   } : null;
+  // Reader = SAME approved story as preview/PDF (24 Dec 2026: reader
+  // showed heroChapters "My Voice"/rain template over a hybrid book,
+  // especially after reopening from My Creations where storyType is
+  // empty). Approved chapters win: live preview, then saved custom
+  // chapters, then saved storyboard panels.
+  const approvedReaderChapters: { heading: string; text: string }[] =
+    previewChapters.length === storyPages
+      ? previewChapters.map((c) => ({ heading: c.heading, text: c.paragraph }))
+      : customStoryPages.length === storyPages
+        ? customStoryPages
+        : (storyboardPanelsState || []).filter((pn) => pn.kind === 'chapter')
+            .map((pn) => ({ heading: pn.title, text: pn.paragraph }));
   const pdfTitle = hybridActive ? hybridTitle(currentBrief())
     : hero ? heroBookTitle(childName.trim(), heroName) : childName.trim();
 
@@ -1259,10 +1271,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         )}
       </section>
 
-      {mode === 'hero' && hero && !hybridActive && doneCount > 0 && (
+      {mode === 'hero' && hero && doneCount > 0 && (!hybridActive || approvedReaderChapters.length === storyPages) && (
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-            {['Front Cover', ...chapters.map((c) => c.heading), 'Back Cover'].map((label, i) => (
+            {['Front Cover', ...(approvedReaderChapters.length === storyPages ? approvedReaderChapters : chapters).map((c) => c.heading), 'Back Cover'].map((label, i) => (
               <button
                 key={label}
                 type="button"
@@ -1286,6 +1298,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             coverImage={coverImage}
             backCoverImage={backCoverImage}
             legacyCovers={legacyCovers}
+            approvedChapters={approvedReaderChapters.length === storyPages ? approvedReaderChapters : undefined}
+            approvedTitle={approvedReaderChapters.length === storyPages ? pdfTitle : undefined}
           />
 
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -1335,10 +1349,13 @@ const HeroBookPage: React.FC<{
   coverImage: string | null;
   backCoverImage: string | null;
   legacyCovers?: boolean;
-}> = ({ hero, name, gender, powerPath, storyPages, page, images, coverImage, backCoverImage, legacyCovers }) => {
+  approvedChapters?: { heading: string; text: string }[];
+  approvedTitle?: string;
+}> = ({ hero, name, gender, powerPath, storyPages, page, images, coverImage, backCoverImage, legacyCovers, approvedChapters, approvedTitle }) => {
   const PAGES = storyChapterCount(storyPages);
   const heroName = heroDisplayName(hero, gender);
   const chapters = heroChapters(hero, powerPath || null, storyPages);
+  const approved = approvedChapters && approvedChapters.length === storyPages ? approvedChapters : null;
   const slots = heroBookImageSlots(chapters);
   const child = name || 'Little Hero';
   const frame: React.CSSProperties = {
@@ -1361,7 +1378,7 @@ const HeroBookPage: React.FC<{
     return (
       <div style={frame}>
         <div style={{ background: 'linear-gradient(180deg, #3a1c6b, #14264d)', textAlign: 'center', padding: '6% 8% 5%', flex: 'none' }}>
-          <h3 style={{ color: '#fff', fontSize: 'clamp(1.7rem, 6vw, 2.6rem)', margin: '0.5rem 0 0', lineHeight: 1.1, textTransform: 'uppercase' }}>{heroBookTitle(child, heroName)}</h3>
+          <h3 style={{ color: '#fff', fontSize: 'clamp(1.7rem, 6vw, 2.6rem)', margin: '0.5rem 0 0', lineHeight: 1.1, textTransform: 'uppercase' }}>{approvedTitle || heroBookTitle(child, heroName)}</h3>
           <p style={{ color: '#fff', fontStyle: 'italic', margin: 0 }}>{heroCoverSubtitle(hero, gender)}</p>
         </div>
         {illo(coverImage ?? (legacyCovers ? images[slots.cover] : null), { flex: '1 1 auto', minHeight: 0 })}
@@ -1402,12 +1419,12 @@ const HeroBookPage: React.FC<{
     <div style={{ ...frame, padding: '5% 6% 4.5%' }}>
       <div style={{ background: '#3a1c6b', borderRadius: 14, padding: '3.5% 5%', textAlign: 'center', flex: 'none' }}>
         <div style={{ color: '#ffd13f', fontWeight: 700, fontSize: 'clamp(0.52rem, 1.6vw, 0.68rem)', letterSpacing: '0.05em' }}>
-          CHAPTER {i + 1} • POWER {chapter.power}% • {chapter.suitStatus.toUpperCase()}
+          {approved ? `CHAPTER ${i + 1}` : `CHAPTER ${i + 1} • POWER ${chapter.power}% • ${chapter.suitStatus.toUpperCase()}`}
         </div>
-        <h3 style={{ color: '#fff', fontSize: 'clamp(1.1rem, 3.8vw, 1.6rem)', margin: '0.25rem 0 0' }}>{chapter.heading}</h3>
+        <h3 style={{ color: '#fff', fontSize: 'clamp(1.1rem, 3.8vw, 1.6rem)', margin: '0.25rem 0 0' }}>{approved ? approved[i].heading : chapter.heading}</h3>
       </div>
       <p style={{ color: '#44506a', textAlign: 'center', fontSize: 'clamp(0.82rem, 2.7vw, 1rem)', lineHeight: 1.65, margin: '4% 1% 0', flex: 'none' }}>
-        {heroShortParagraph(chapter, child, heroName, gender)}
+        {approved ? approved[i].text : heroShortParagraph(chapter, child, heroName, gender)}
       </p>
       {illo(images[i], { flex: '1 1 auto', minHeight: 0, marginTop: '4%' })}
       <div style={{ marginTop: '3%', textAlign: 'center', color: '#8a94ab', fontSize: '0.7rem', flex: 'none' }}>

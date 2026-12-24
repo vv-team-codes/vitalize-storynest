@@ -65,15 +65,13 @@ describe('15-page storybook fixes (22 Dec 2026)', () => {
       }
     });
 
-  it('custom story carries the requested clauses, in order, once each', () => {
-    const clauses = customClauses(CUSTOM);
-    expect(clauses.length).toBe(5);
+  it('custom story weaves requested ELEMENTS as events, never pastes clauses', () => {
+    // 25 Dec 2026: raw clause paste was the repeated-words bug.
+    expect(customClauses(CUSTOM).length).toBe(5);
     const chapters = planHybridChapters(briefFor('custom', 15));
     const text = chapters.map((c) => c.paragraph).join(' ').toLowerCase();
-    for (const clause of clauses) {
-      expect(text).toContain(clause.toLowerCase().replace(/\.$/, ''));
-    }
-    // No generic repeated fantasy chapter text.
+    for (const element of ['hammer', 'bridge', 'puppy']) expect(text).toContain(element);
+    expect(text).not.toContain('ram finds a glowing hammer');
     expect(new Set(chapters.map((c) => c.paragraph)).size).toBe(15);
   });
 
