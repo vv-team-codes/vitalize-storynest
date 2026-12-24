@@ -63,13 +63,13 @@ describe('story fit + design (sir 24 Dec 2026)', () => {
     expect(prompt).toContain('STORY FIT');
     expect(prompt.length).toBeLessThanOrEqual(STORYBOARD_PROMPT_MAX);
   });
-  it('PDF portrait, chapter image large, no duplicated narration footer', () => {
+  it('PDF portrait, chapter image large, exact narration strip below image', () => {
     expect(COMIC_PAGE.h).toBeGreaterThan(COMIC_PAGE.w);
     const img = { bytes: new Uint8Array([1]), width: 1024, height: 1536 };
     const page = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'A Normal Day', chapterNumber: 1, paragraph: ch1.paragraph, seed: 'Ram-book' }, 3);
     expect(page).toContain('1. A NORMAL DAY');
-    expect(page).not.toContain('kind, curious child'); // narration inside comic image only
+    expect(page).toContain('kind, curious child'); // exact chapter narration printed from same story object
     const m = page.match(/q ([\d.]+) 0 0 ([\d.]+) [\d.]+ [\d.]+ cm \/Im1 Do/);
-    expect(Number(m![1])).toBeGreaterThan(480); // image fills portrait width, no landscape waste
+    expect(Number(m![1])).toBeGreaterThan(430); // image large in portrait, narration strip reserved below
   });
 });

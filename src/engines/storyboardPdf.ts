@@ -15,7 +15,6 @@ import {
   cleanParagraph, detectedPictureCropRects, panelCropRects,
   type PanelRowStats, type StoryboardPanel, type StoryboardPlan,
 } from '../data/storyboardFlow';
-import { chapterContents } from '../data/storybookEngine';
 
 export async function storyboardPanels(
   storyboardImage: string, plan: StoryboardPlan,
@@ -201,18 +200,17 @@ export function storyboardPdfPages(
     ...chapters.map((panel, n) => {
       // Fuller contents (user 19:50 IST): 6-8 sentence paragraph
       // + milestone + quote, deterministic per chapter stage.
-      const contents = meta.approvedStory ? {
+      // ONE continuous story, single source of truth (24 Dec
+      // 2026): PDF narration/title = the exact approved chapter
+      // paragraph/title. The old chapterContents() second
+      // generator told a DIFFERENT story in the PDF (rain/boats
+      // narration over park/orb panels) - removed from this path.
+      const contents = {
         paragraph: panel.paragraph,
         milestone: panel.milestone || '',
         quote: panel.quote || '',
         stageLine: `Chapter ${n + 1} of ${plan.storyPages}${panel.age ? ` - Age ${panel.age}` : ''}`,
-      } : chapterContents({
-        childName: meta.childName?.trim() || title,
-        role: title.replace(/^.*?\bthe\s+/i, '') || title,
-        baseParagraph: panel.paragraph,
-        age: panel.age, index: n, total: plan.storyPages,
-        emotionOverride: { label: panel.emotion, feeling: panel.feeling, milestone: panel.milestone, quote: panel.quote },
-      });
+      };
       return {
         kind: 'chapter' as const, imageIndex: panels.indexOf(panel), banner: panel.banner,
         titleLines: [panel.title], paragraph: contents.paragraph,

@@ -249,6 +249,14 @@ function comicImageContain(p: PageBuilder, names: string[], idx: number, img: Jp
   p.ops.push(`${BLACK} RG 4 w ${f(b.x)} ${f(b.y)} ${f(b.w)} ${f(b.h)} re S`);
   return b;
 }
+/** Chapter page geometry: narration strip + page tag zone.
+ * Image box bottom = strip.top, tag top = 30 < strip.bottom,
+ * so image, narration and tag never overlap. */
+export function chapterNarrationStrip() {
+  const bottom = 36; const height = 78;
+  return { bottom, height, top: bottom + height };
+}
+export const PAGE_TAG_TOP = 30;
 function pageBg(p: PageBuilder) {
   p.rect(0, 0, W, H, '1 1 1');
 }
@@ -309,7 +317,16 @@ export function comicPage(
     p.ops.push(`${STYLE.palette.banner} rg ${BLACK} RG 2.4 w ${M} ${f(H - M - 34)} ${f(W - 2 * M)} 34 re B`);
     p.rect(M, H - M - 38, W - 2 * M, 4, STYLE.palette.accent);
     comicText(p, head, M + 16, H - M - 24, 16, WHITE);
-    comicImageContain(p, imageNames, imgIndex, img, 20, 44, W - 40, H - 40 - 34 - 34);
+    // Exact chapter narration printed from the SAME story object
+    // in a reserved strip BELOW the image; image box ends above
+    // the strip and the page tag sits inside it - bottom panel
+    // row can never be cropped/covered by footer (24 Dec 2026).
+    const strip = chapterNarrationStrip();
+    comicImageContain(p, imageNames, imgIndex, img, 20, strip.top, W - 40, H - M - 38 - strip.top);
+    p.ops.push(`${STYLE.palette.narration} rg ${BLACK} RG 2.2 w ${M} ${strip.bottom} ${f(W - 2 * M)} ${strip.height} re B`);
+    const nlines = wrapText(input.paragraph.replace(/\s+/g, ' ').trim(), 9.5, W - 2 * M - 120).slice(0, 5);
+    let ny = strip.top - 18;
+    for (const line of nlines) { comicText(p, line, M + 12, ny, 9.5, INK, 0.03); ny -= 13; }
   }
   pageTag(p, pageNumber);
   return p.build();

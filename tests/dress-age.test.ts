@@ -1,6 +1,6 @@
 // Dress continuity + Marvel same-age (user voice 18 Dec 2026
 // 18:51 IST, Thor Boy reference): suit only AFTER power/hammer
-// reaches the hand; cover normal dress; transformation sequence
+// reaches the hand; cover = ending scene in final suit (24 Dec 2026); transformation sequence
 // panel; Marvel/DC no age growth or AGE labels. Occupations keep
 // age growth.
 import { describe, expect, it } from 'vitest';
@@ -32,13 +32,13 @@ describe('dress continuity + Marvel same age', () => {
     }
   });
 
-  it('hero page builders: no age, no AGE banner, cover normal dress', () => {
+  it('hero page builders: no age, no AGE banner, cover ending scene in suit', () => {
     const page = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');
     expect(page).not.toContain('age: 30');
     expect(page).not.toContain('- AGE ');
     expect(page).not.toContain('chapterAges');
     expect(page).not.toContain('grown up as adult');
-    expect(page).toContain('NO hero suit, NO cape, NO armour on the cover');
+    expect(page).toContain('story ENDING scene');
     expect(page).toContain('NO hero suit, NO cape, NO armour, NO emblem yet');
   });
 
@@ -56,7 +56,7 @@ describe('dress continuity + Marvel same age', () => {
     expect(prompt).toContain('Suit ONLY after power/hammer in hand');
     expect(prompt).toContain('transformation = ONE moment');
     expect(prompt).not.toContain('TRANSFORMATION SEQUENCE');
-    expect(prompt).toContain('Cover NORMAL dress');
+    expect(prompt).toContain('COVER = story ENDING scene');
     expect(prompt).not.toContain('grows up VISIBLY');
     const hd = ultraHdPanelPrompt({ panel: panels[1] as any, ultraIndex: 1, storyPages: 5, childName: 'Thor', gender: 'boy' });
     expect(hd).toContain('NO hero suit, NO cape, NO armour, NO emblem early');

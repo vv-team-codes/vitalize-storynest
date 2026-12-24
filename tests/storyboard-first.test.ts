@@ -231,10 +231,7 @@ describe('HD photo + storyboard-only preview (17 Dec 2026)', () => {
     const pages = storyboardPdfPages(plan, 'Thor the Hero', panels, meta);
     expect(pages).toHaveLength(9); // story 5 + cover/dedication/about/back
     expect(pages.map((p) => p.kind)).toEqual(['cover', 'dedication', 'chapter', 'chapter', 'chapter', 'chapter', 'chapter', 'about', 'back']);
-    expect(pages[2].paragraph).toContain('Paragraph 1 complete sentence.');
-    expect(pages[2].paragraph.match(/[^.!?]+[.!?]+/g)!.length).toBeGreaterThanOrEqual(6);
-    expect(pages[2].milestone!.length).toBeGreaterThan(10); expect(pages[2].milestone).not.toMatch(/At age/); // hero: no age
-    expect(pages[2].quote!.length).toBeGreaterThan(10);
+    expect(pages[2].paragraph).toBe('Paragraph 1 complete sentence.'); // exact, no second narration generator
     expect(pages[2].stageLine).toContain('Chapter 1 of 5');
     expect(pages[8].imageIndex).toBe(5); // last chapter picture, no back panel at 5
     // User reversed the preview choice (17 Dec 2026 11:16 IST):
@@ -467,7 +464,7 @@ describe('FB reference-video PDF design (user 17 Dec 2026 19:33 IST)', () => {
     expect(cover).toContain('/Im1 Do');
   });
 
-  it('chapter pages carry fuller contents: long paragraph, milestone, quote, stage line', async () => {
+  it('chapter pages carry exact story paragraph (single source), stage line', async () => {
     const { storyboardPdfPages } = await import('../src/engines/storyboardPdf');
     const plan = storyboardPlan(5);
     const panels: StoryboardPanel[] = [
@@ -487,17 +484,10 @@ describe('FB reference-video PDF design (user 17 Dec 2026 19:33 IST)', () => {
     const chapterPages = pages.filter((p) => p.kind === 'chapter');
     for (const c of chapterPages) {
       expect(c.footer).toContain('ekiddy.com');
-      const sentences = c.paragraph.match(/[^.!?]+[.!?]+/g) || [];
-      expect(sentences.length).toBeGreaterThanOrEqual(6);
-      expect(sentences.length).toBeLessThanOrEqual(8);
-      expect(c.paragraph).not.toContain('..');
-      expect(c.milestone!.length).toBeGreaterThan(15);
-      expect(c.quote!.length).toBeGreaterThan(10);
+      expect(c.paragraph).toMatch(/^Paragraph \d+ complete sentence\.$/); // exact single-source
       expect(c.stageLine).toMatch(/Chapter \d+ of 5 - Age \d+/);
     }
-    // Varied per chapter, not repeated text.
-    expect(new Set(chapterPages.map((c) => c.milestone)).size).toBe(5);
-    expect(new Set(chapterPages.map((c) => c.quote)).size).toBe(5);
+    expect(new Set(chapterPages.map((c) => c.paragraph)).size).toBe(5);
     expect(new Set(chapterPages.map((c) => c.paragraph)).size).toBe(5);
     // Cover tagline + fuller back cover.
     expect(pages[0].paragraph).toContain('never giving up');
@@ -571,7 +561,7 @@ describe('emotion arc: surprised close-up + joy of victory (sir, 18 Dec 2026)', 
     }
   });
 
-  it('PDF contents reflect chapter emotion (surprise, joy of victory)', async () => {
+  it('PDF contents are exact chapter paragraphs (single source)', async () => {
     const { storyboardPdfPages } = await import('../src/engines/storyboardPdf');
     const plan = storyboardPlan(5);
     const panels: StoryboardPanel[] = [
@@ -586,15 +576,6 @@ describe('emotion arc: surprised close-up + joy of victory (sir, 18 Dec 2026)', 
       backBlurb: 'Blurb.', backTaglines: [], childName: 'Ram',
     });
     const chapters = pages.filter((p) => p.kind === 'chapter');
-    const all = chapters.map((c) => `${c.paragraph} ${c.milestone} ${c.quote} ${c.stageLine}`).join(' ');
-    expect(all.toLowerCase()).toContain('surprise');
-    expect(all).toContain('joy of victory');
-    expect(chapters.some((c) => c.stageLine!.includes('Joy of Victory'))).toBe(true);
-    expect(chapters.some((c) => /Surprised/.test(c.stageLine!))).toBe(true);
-    for (const c of chapters) {
-      const sentences = c.paragraph.match(/[^.!?]+[.!?]+/g) || [];
-      expect(sentences.length).toBeGreaterThanOrEqual(6);
-      expect(sentences.length).toBeLessThanOrEqual(8);
-    }
+    chapters.forEach((c, i) => expect(c.paragraph).toBe(`Paragraph ${i + 1} complete sentence.`));
   });
 });

@@ -135,6 +135,31 @@ export interface HybridChapter {
   milestone: string;
   age?: number;
   prop: string;
+  /** ONE continuous story (user, 24 Dec 2026): chapters are
+   * sequential scenes of the same story, never one separate
+   * story per page. Carry-over state links every chapter. */
+  continuity: {
+    previousEnding: string; // how the previous chapter ended
+    carryOver: string;      // place/people/object/outfit carried in
+    nextHook: string;       // what this chapter leads into
+    location: string;
+    characters: string;
+    objectState: string;
+  };
+}
+
+/** Instruction/meta text must NEVER reach story narration
+ * (24 Dec 2026: ch15 leaked "Just as requested: each of the 15
+ * chapters must be unique..." from the custom instruction box). */
+const META_CLAUSE = /\b(must|should|please|make sure|ensure|generate|create|design|panel|page|pages|chapter|chapters|unique|requested|instruction|dialogue|speech bubble|narration|storybook|pdf|image|picture|cover|ending scene|continuity|do not|don't|never show|always show)\b/i;
+export const isMetaClause = (clause: string): boolean => META_CLAUSE.test(clause);
+export function sanitizeStoryText(text: string): string {
+  return text
+    .replace(/Just as requested:\s*/gi, '')
+    .split(/(?<=[.!?])\s+/)
+    .filter((s) => !isMetaClause(s.replace(/^[^A-Za-z]+/, '')) || /^(Ram|The|He|She|They|It|One|Then|Soon|Now|At|In|On|After|Before|When|With)\b/.test(s.trim()) && !/\b(must|unique|requested|generate|panel|chapter)\b/i.test(s))
+    .join(' ')
+    .replace(/\s+/g, ' ').trim();
 }
 
 interface Beat {
@@ -344,7 +369,7 @@ export function customClauses(custom: string): string[] {
   return custom
     .split(/[.;\n]+|,\s+(?=(?:then|and then|after that)\b)/i)
     .map((s) => s.trim().replace(/^(?:then|and then|after that)\s+/i, ''))
-    .filter((s) => s.split(/\s+/).length >= 3)
+    .filter((s) => s.split(/\s+/).length >= 3 && !isMetaClause(s))
     .slice(0, 15);
 }
 
@@ -370,9 +395,6 @@ export function planHybridChapters(brief: StoryBrief, seed = 0, heroOverride?: H
     || /grow up|grown|adult|older/.test(brief.customInstructions.toLowerCase());
   const ages = growth ? chapterAges(brief.chapterCount) : undefined;
   const clauses = customClauses(brief.customInstructions);
-  const customSentence = brief.customInstructions && !clauses.length
-    ? ` In this story, ${brief.mustInclude.join(', ') || 'the special idea'} plays an important part, just as requested.`
-    : '';
   return beats.map((beat, i) => {
     const earned = Boolean(beat.earned); // monotonic: never forced, never back
     // Each requested clause appears once, spread across the book
@@ -381,15 +403,19 @@ export function planHybridChapters(brief: StoryBrief, seed = 0, heroOverride?: H
       Math.round((k * Math.max(1, brief.chapterCount - 1)) / Math.max(1, clauses.length - 1 || 1)) === i
       || (clauses.length === 1 && i === 1));
     const clause = clauseAt >= 0 ? clauses[clauseAt] : '';
+    // Custom story element woven as a story sentence, never as
+    // an instruction ("Just as requested:" leaked 24 Dec 2026).
     const clauseSentence = clause
-      ? ` Just as requested: ${clause.charAt(0).toLowerCase()}${clause.slice(1).replace(/\.+$/, '')}.`
+      ? ` ${clause.charAt(0).toUpperCase()}${clause.slice(1).replace(/\.+$/, '')}.`
       : '';
-    const paragraph = beat.text(child, subject)
-      + clauseSentence
-      + (i === 1 || (brief.chapterCount <= 5 && i === 0) ? customSentence : '')
-      + (i === brief.chapterCount - 1 && /inspir|message|end/.test(brief.customInstructions.toLowerCase())
-        ? ' In the end, every dreaming child received an inspiring message.'
-        : '');
+    const prev = i > 0 ? beats[i - 1] : null;
+    const next = i < beats.length - 1 ? beats[i + 1] : null;
+    const linkIn = prev
+      ? `After ${prev.title.toLowerCase()}, the same story continued. `
+      : '';
+    const endingMessage = i === beats.length - 1 && /inspiring message/.test(brief.customInstructions.toLowerCase())
+      ? ` ${child} shared an inspiring message with every dreaming child.` : '';
+    const paragraph = sanitizeStoryText(linkIn + beat.text(child, subject) + clauseSentence + endingMessage);
     return {
       heading: beat.title,
       paragraph,
@@ -400,6 +426,14 @@ export function planHybridChapters(brief: StoryBrief, seed = 0, heroOverride?: H
       milestone: beat.milestone(child, subject),
       age: ages?.[i],
       prop,
+      continuity: {
+        previousEnding: prev ? prev.milestone(child, subject) : 'The story begins here.',
+        carryOver: `${child} continues in the same story world (${world}); outfit state: ${earned ? outfitAfter : 'normal everyday clothes'}; ${earned ? `prop in hand: ${prop}` : 'power/prop not yet earned'}.`,
+        nextHook: next ? `This leads directly into: ${next.title}.` : 'This is the story ending; the cover shows this ending scene.',
+        location: world,
+        characters: child,
+        objectState: earned ? `${prop} earned and kept` : `${prop} not yet earned`,
+      },
     };
   });
 }
@@ -444,3 +478,42 @@ export function hybridTitle(brief: StoryBrief): string {
   const words = `${child} the ${subject}`.split(/\s+/);
   return words.filter((w, i) => i === 0 || w.toLowerCase() !== words[i - 1].toLowerCase()).join(' ');
 }
+
+/** ONE story object, created first (user, 24 Dec 2026):
+ * beginning -> middle -> ending, chapters sequential scenes of
+ * the SAME story. Preview, storyboard, HD prompts and PDF
+ * narration/titles all read from this object - single source
+ * of truth, no second narration generator. Cover = ENDING
+ * scene (hero in final outfit at the ending place) + title. */
+export interface ContinuousStory {
+  title: string;
+  beginning: string;
+  middle: string;
+  ending: string;
+  endingScene: string;
+  coverScene: string;
+  coverOutfit: string;
+  backScene: string;
+  chapters: HybridChapter[];
+}
+export function buildContinuousStory(brief: StoryBrief, seed = 0, heroOverride?: HybridHeroOverride): ContinuousStory {
+  const chapters = planHybridChapters(brief, seed, heroOverride);
+  const child = brief.characterName || 'the child';
+  const last = chapters[chapters.length - 1];
+  const title = hybridTitle(brief);
+  const endingScene = `the story ENDING scene: ${child} in the final earned outfit (${last.outfit}) at the ending place, victorious and kind, exactly as in the final chapter "${last.heading}" - ${cleanEndingScene(last.scene)}`;
+  return {
+    title,
+    beginning: chapters[0]?.paragraph || '',
+    middle: chapters[Math.floor(chapters.length / 2)]?.paragraph || '',
+    ending: last?.paragraph || '',
+    endingScene,
+    coverScene: endingScene,
+    coverOutfit: last.outfit,
+    backScene: `after the ending: ${child} in the final earned outfit (${last.outfit}) giving back and waving kindly to everyone helped, sunset light, one single clean scene`,
+    chapters,
+  };
+}
+const cleanEndingScene = (scene: string): string =>
+  scene.replace(/;\s*prop:[^;]*/gi, '').replace(/;\s*same face identity[^;]*/gi, '')
+    .replace(/;\s*(?:age stage \d+|same child age throughout)/gi, '').trim();

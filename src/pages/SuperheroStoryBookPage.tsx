@@ -63,7 +63,7 @@ import {
 } from '../engines/realImage';
 import {
   HYBRID_PLACEHOLDER, STORY_TEMPLATES, briefErrors, buildStoryBrief,
-  hybridTitle, planHybridChapters, templateById, validateHybridChapters,
+  buildContinuousStory, hybridTitle, templateById, validateHybridChapters,
   type HybridChapter, type StoryType,
 } from '../data/hybridStory';
 
@@ -349,8 +349,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         const raw: StoryboardPanel[] = [
           { kind: 'cover', banner: '', title: title.toUpperCase(),
             paragraph: heroCoverSubtitle(savedHero, sv.gender),
-            scene: `the same child in normal everyday dress in a brave poster pose in the village, dreaming of becoming a hero, thought-bubble moment`,
-            outfit: 'normal everyday clothes only — NO hero suit, NO cape, NO armour on the cover', footer: `A storybook starring ${child}` },
+            scene: `the story ENDING scene: the same child in the final hero suit at the ending place, victorious, everyone safe and smiling, exactly as in the final chapter`,
+            outfit: `hero suit: ${heroSuitRule(savedHero, sv.gender)}`, footer: `A storybook starring ${child}` },
           ...chs.map((c, i) => ({ kind: 'chapter' as const,
             expression: expressionForChapter(i, savedPages), emotion: emotionForChapter(i, savedPages).label,
             banner: `CHAPTER ${i + 1} - POWER ${c.power}% - ${c.suitStatus.toUpperCase()}`, title: c.heading,
@@ -453,7 +453,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
     const errors = [...(!photo ? ['Add a reference photo first.'] : []), ...briefErrors(brief)];
     setFormErrors(errors);
     if (errors.length) { pushToast({ type: 'info', title: 'A few things are still needed', description: errors[0] }); return; }
-    const chaptersPreview = planHybridChapters(brief, seed, hybridHeroOverride());
+    const chaptersPreview = buildContinuousStory(brief, seed, hybridHeroOverride()).chapters;
     const problems = validateHybridChapters(chaptersPreview, brief);
     if (problems.length) { setFormErrors(problems); return; }
     setPreviewChapters(chaptersPreview);
@@ -505,8 +505,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           expression: 'warm confident smile, brave young hero',
           title: title.toUpperCase(),
           paragraph: `The story of ${child}, a dream, and a brave kind heart.`,
-          scene: 'the same character in normal everyday dress in a brave poster pose, dreaming of the adventure ahead, thought-bubble moment',
-          outfit: 'normal everyday clothes only — special outfit comes only after its story trigger',
+          scene: `the story ENDING scene: the same character in the final earned outfit at the ending place, victorious and kind, exactly as in the final chapter "${previewChapters[previewChapters.length - 1]?.heading}" - ${previewChapters[previewChapters.length - 1]?.scene || ''}`,
+          outfit: previewChapters[previewChapters.length - 1]?.outfit || 'final earned outfit',
           footer: `A storybook starring ${child}` },
         ...previewChapters.map((c, i) => ({
           kind: 'chapter' as const, age: c.age,
@@ -514,7 +514,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           emotion: emotionForChapter(i, storyPages).label,
           banner: `CHAPTER ${i + 1}`,
           title: c.heading, paragraph: c.paragraph, scene: c.scene,
-          outfit: c.outfit, dialogue: c.dialogue, milestone: c.milestone,
+          outfit: c.outfit, dialogue: c.dialogue, milestone: c.milestone, continuity: c.continuity,
           footer: `${title} - Story page ${i + 1} of ${storyPages}`,
         })),
         ...(plan.hasBackPanel ? [{ kind: 'back' as const, banner: 'THE END',
@@ -658,8 +658,8 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           expression: 'warm confident smile, brave young hero',
           title: title.toUpperCase(), // heroBookTitle dedupes: never "THOR THE THOR"
           paragraph: heroCoverSubtitle(hero, gender),
-          scene: `the same child in normal everyday dress in a brave poster pose in the village at sunset, dreaming of becoming a hero, thought-bubble moment`,
-          outfit: 'normal everyday clothes only — NO hero suit, NO cape, NO armour on the cover',
+          scene: `the story ENDING scene: the same child in the final hero suit at the ending place at sunset, victorious, everyone safe and smiling, exactly as in the final chapter "${effectiveChapters[effectiveChapters.length - 1]?.heading}"`,
+          outfit: `hero suit: ${heroSuitRule(hero, gender)}`,
           footer: `A storybook starring ${child}`,
         },
         ...effectiveChapters.map((c, i) => ({
@@ -671,6 +671,11 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           paragraph: heroShortParagraph(c, child, heroName, gender),
           scene: c.scene,
           outfit: c.outfit === 'suit' ? `hero suit: ${heroSuitRule(hero, gender)}` : 'normal everyday clothes only — NO hero suit, NO cape, NO armour, NO emblem yet; the suit comes only after the power/hammer reaches the hand',
+          continuity: {
+            previousEnding: i > 0 ? effectiveChapters[i - 1].heading : 'The story begins here.',
+            carryOver: `${child} continues the same story in ${c.location}; outfit state: ${c.suitStatus}.`,
+            nextHook: i < effectiveChapters.length - 1 ? `Leads directly into: ${effectiveChapters[i + 1].heading}.` : 'Story ending; cover shows this ending scene.',
+          },
           footer: `${title} - Story page ${i + 1} of ${storyPages} - Book page ${i + 2} of ${storyPages + 2}`,
         })),
         ...(plan.hasBackPanel ? [{
