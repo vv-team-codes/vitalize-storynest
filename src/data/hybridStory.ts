@@ -393,7 +393,7 @@ export function planHybridChapters(brief: StoryBrief, seed = 0, heroOverride?: H
     return {
       heading: beat.title,
       paragraph,
-      scene: `${beat.scene(subject, world)}${clause ? `; showing: ${clause}` : ''}; prop: ${prop}; same face identity from the uploaded photo${ages ? `; age stage ${ages[i]}` : '; same child age throughout'}`,
+      scene: `${beat.scene(subject, world)}${clause ? `; showing: ${clause}` : ''}${earned ? `; prop: ${prop}` : ''}; same face identity from the uploaded photo${ages ? `; age stage ${ages[i]}` : '; same child age throughout'}`, // prop only after earned: hammer in Ch1 broke story fit (sir, 24 Dec 2026)
       outfit: earned ? outfitAfter : 'normal everyday clothes only — the special outfit comes only after its story trigger',
       outfitPhase: earned ? 'earned' as const : 'normal' as const,
       dialogue: beat.dialogue(child),

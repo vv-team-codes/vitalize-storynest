@@ -23,7 +23,7 @@ describe('comic page reference design', () => {
     expect(hd).toContain('4-6 bordered panels');
     expect(hd).toContain('wide establishing panel');
     expect(hd).toContain('conversation panels');
-    expect(hd).toContain('close view reaction panel');
+    expect(hd).toContain('reaction panel'); // safety wording rewrites close view
     expect(hd).toContain("tail points to the hero's head");
     expect(hd).toContain("tail points to that person's head");
     expect(hd).toContain('respective people');

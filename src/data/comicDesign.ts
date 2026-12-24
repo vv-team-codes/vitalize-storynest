@@ -22,7 +22,7 @@ export const MASTER_VISUAL =
 export const MASTER_PANELS =
   'PANEL DESIGN (user reference 23 Dec 2026): each chapter is ONE full multi-panel comic PAGE, 4-6 panels with white gutters and black borders - wide establishing panel on top, conversation panels in the middle, close view/detail panels in the bottom row. Same recognisable child face in every panel, exactly once per panel, no duplicate face inside a panel, no collage outside the panels. Speech bubbles INSIDE panels: words come out from the respective people - every bubble tail points to the exact person speaking. One narration caption box. Semi-realistic cinematic, NOT cartoonish, NOT anime, NOT chibi.';
 
-export const COMIC_PAGE = { w: 841.89, h: 595.28 } as const; // A4 landscape, like reference PDF
+export const COMIC_PAGE = { w: 595.28, h: 841.89 } as const; // A4 PORTRAIT (24 Dec 2026, sir: design not good - landscape wasted half the page around a portrait comic image; reference page is portrait)
 
 /** Composition ordered in every generated panel so the native
  * overlays sit like the reference: main scene large, 1-2 inset

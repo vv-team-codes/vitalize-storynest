@@ -4,7 +4,7 @@
 // back-cover panel when it fills the grid). Step 2: PDF cropped
 // panel-by-panel from that same image — no new generation.
 
-import { COMIC_COMPOSITION, MASTER_EXPRESSIONS, MASTER_FACE_IDENTITY, MASTER_VISUAL, comicDialogue, comicNarration, shortBubbleDialogue } from './comicDesign';
+import { MASTER_EXPRESSIONS, MASTER_FACE_IDENTITY, MASTER_VISUAL, comicDialogue, comicNarration, shortBubbleDialogue } from './comicDesign';
 
 export const STORYBOARD_COST_USD_ESTIMATE = 0.07; // legacy estimate; direct OpenAI price unverified, labels show image count only
 
@@ -595,13 +595,13 @@ export function storyboardPrompt(args: {
   const header = [
     `Create ONE storyboard image: exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, in order. No extra/empty panels.`,
     sameAge
-      ? `CHARACTER - SAME AGE IDENTITY: FACE IDENTITY - HIGHEST PRIORITY: reference photo is permanent identity; same facial features every panel, SAME AGE as photo - never older/younger, never an adult/different character, never the same image repeated.`
-      : `CHARACTER + GROWING UP: FACE IDENTITY - HIGHEST PRIORITY: reference photo is permanent identity; same facial features every panel. Character grows up VISIBLY chapter by chapter per panel life stage; cover and back cover clearly adult. Never a different character, never the same image repeated.`,
-    `STORY ENGINE: opening, ending. PANEL DESIGN: CHAPTER cells preview mini multi-panel comic pages (wide top, conversation, close view row, gutters); cover/back single. Same face once per sub-panel. EMOTION RULE - NATURAL EXPRESSIONS: changes each moment; do NOT make the person smile in every panel.`,
+      ? `CHARACTER - SAME AGE IDENTITY: FACE IDENTITY - HIGHEST PRIORITY: same facial features every panel, SAME AGE as photo - never older/younger, never an adult/different character, never the same image repeated.`
+      : `CHARACTER + GROWING UP: FACE IDENTITY - HIGHEST PRIORITY: same facial features every panel, grows up VISIBLY chapter by chapter per panel life stage; cover and back cover clearly adult; never a different character, never the same image repeated.`,
+    `STORY ENGINE + STORY FIT: each cell ONLY its own chapter scene - no other/future event, no prop/suit before trigger, no generic heroic action. PANEL DESIGN: CHAPTER cells mini multi-panel comic pages (wide top, conversation, close view row, gutters); cover/back single; same face once per sub-panel; EMOTION RULE - NATURAL EXPRESSIONS: expressions change each moment; do NOT make the person smile in every panel.`,
     `STYLE: semi-realistic cinematic comic, real skin texture, realistic emotion, activity and posture, eyes not always at the camera, NOT cartoonish, NOT illustrated comic art, NOT cheap cartoon, NOT cartoon, NOT anime. COMIC PAGE COMPOSITION: bubble shapes, tails to respective speakers; full-bleed semi-realistic cinematic comic picture filling the WHOLE panel, medium close framing, head and shoulders clearly visible.`,
     `IMAGE ONLY - NO READABLE TEXT: NO banner, NO title, NO paragraph, NO footer, no words in preview. NO COUNTRY: no flag/city/country uniform/sign. WHOLESOME AND FAMILY-FRIENDLY: fully clothed modest outfits, everyone safe, no copyrighted character likeness.`,
-    `DRESS STRICT: normal dress first - NO suit/cape/armour before power. Suit ONLY after power/hammer in hand, then exact same suit. Cover NORMAL dress; transformation = ONE moment. Uniform only after earned. SUIT ACCURACY: exact outfit only.`,
-    `REACTION: face, gaze, hands and posture respond to the visible trigger in this scene. EXPRESSIVE FEELING: candid real-life story moment, never a posed portrait. BACKGROUND + MATERIALS/PROPS: match this hero/job world; SCENE VARIETY: different place/background/pose/framing, exact moment its paragraph describes; Never repeat the same background; facial features stay the same${worldShort ? `; world: ${worldShort}` : ''}. Hero: ${trimWords(childName, 40)}.`,
+    `DRESS STRICT: normal dress first, NO suit/cape/armour before power; Suit ONLY after power/hammer in hand, then exact same suit; Cover NORMAL dress; transformation = ONE moment; uniform only after earned. SUIT ACCURACY: exact outfit only.`,
+    `REACTION: face, gaze, hands and posture respond to the visible trigger in this scene. EXPRESSIVE FEELING: candid real-life story moment, never a posed portrait. BACKGROUND + MATERIALS/PROPS: match this hero/job world, chapter's own place only; facial features stay the same. SCENE VARIETY: different place/background/pose/framing per panel, exact moment its paragraph describes. Never repeat the same background${worldShort ? `; world: ${worldShort}` : ''}. Hero: ${trimWords(childName, 40)}.`,
   ].join('\n');
   const build = (sceneCap: number, outfitCap: number, exprCap = 30, framingCap = 32): string => {
     let chapterIdx = -1;
@@ -616,15 +616,15 @@ export function storyboardPrompt(args: {
       const framing = p.framing || (p.kind === 'chapter' ? arc[chapterIdx].framing : p.kind === 'cover' ? 'hero poster shot, face large' : 'warm wide farewell shot');
       const body = p.bodyLanguage && exprCap > 0 ? ` Posture and gestures: ${trimWords(p.bodyLanguage, 25)}.` : '';
       const stage = shortLifeStage(p.age); const stageShort = seenStages.has(stage) ? stage.split(' story character')[0] : stage; seenStages.add(stage);
-      return `${i + 1} ${kind} (${stageShort}; EMOTION: ${trimWords(emotion, 22)}${expr}): ${trimWords(p.scene, sceneCap)} Framing: ${trimWords(framing, framingCap)}. Outfit: ${trimWords(p.outfit, outfitCap)}.${body}`;
+      return `${i + 1} ${kind} (${stageShort}; EMOTION: ${trimWords(emotion, 22)}${expr}): ${trimWords(cleanSceneForPrompt(p.scene), sceneCap)} Framing: ${trimWords(framing, framingCap)}. Outfit: ${trimWords(p.outfit, outfitCap)}.${body}`;
     });
     return `${header}\n${lines.join('\n')}`;
   };
   // Trim panel text by design until safely under the cap.
   for (const [sceneCap, outfitCap, exprCap, framingCap] of [
-    [240, 110, 30, 32], [190, 90, 30, 32], [150, 75, 28, 30],
+    [175, 78, 22, 28], [145, 68, 20, 26], [120, 58, 18, 24],
     [115, 60, 25, 28], [85, 48, 22, 26], [65, 40, 18, 24],
-    [50, 32, 14, 24], [40, 26, 10, 22], [32, 22, 8, 21], [26, 18, 0, 20], [22, 15, 0, 20], [18, 12, 0, 20], [15, 10, 0, 20], [12, 9, 0, 20], [10, 8, 0, 20],
+    [50, 32, 14, 24], [40, 26, 10, 22], [32, 22, 8, 21], [26, 18, 0, 20], [22, 15, 0, 20], [18, 12, 0, 20], [15, 10, 0, 20], [12, 9, 0, 20], [10, 8, 0, 20], [8, 6, 0, 16], [6, 5, 0, 14],
   ] as const) {
     const prompt = build(sceneCap, outfitCap, exprCap, framingCap);
     if (prompt.length <= STORYBOARD_PROMPT_MAX) return prompt;
@@ -910,6 +910,73 @@ export const remainingUltraHdIndexes = (
 ): number[] => Array.from({ length: ultraHdPanelCount(storyPages) }, (_, i) => i)
   .filter((i) => !existing[i]);
 
+
+/** Story-fit helpers (sir, 24 Dec 2026: "this didn't fit the
+ * story" on ALL pages). Root causes: every chapter scene carried
+ * the hero prop (hammer in Ch1), a generic invented reply bubble
+ * + invented person every page, an unspecified bottom "detail
+ * panel" the model filled with a hammer close-up, and dialogue
+ * with attribution baked in. Now each comic page is built ONLY
+ * from its own chapter title/paragraph/scene/dialogue. */
+export const cleanSceneForPrompt = (scene: string): string =>
+  scene.replace(/;\s*prop:[^;]*/gi, '')
+    .replace(/;\s*same face identity[^;]*/gi, '')
+    .replace(/;\s*(?:age stage \d+|same child age throughout)/gi, '')
+    .replace(/\s+/g, ' ').trim();
+
+export const spokenLineOnly = (dialogue: string): string => {
+  const quoted = dialogue.match(/"([^"]+)"/);
+  return (quoted ? quoted[1] : dialogue.replace(/\s*,?\s*\w+ (?:said|whispered|gasped|laughed|asked|shouted|smiled|called out|promised)\.?$/i, ''))
+    .replace(/^"+|"+$/g, '').replace(/,$/, '').trim();
+};
+
+const OTHER_PEOPLE: [RegExp, string, string][] = [
+  [/old neighbour|elderly neighbour/i, 'the old neighbour', 'Thank you, dear. You are so kind.'],
+  [/neighbour/i, 'a neighbour', 'Thank you! That helped so much.'],
+  [/small friend|friend/i, 'the friend', 'Thank you! You found it!'],
+  [/mother|mom/i, 'the mother', 'I am so proud of you.'],
+  [/father|dad/i, 'the father', 'Well done. Keep going.'],
+  [/teacher|mentor/i, 'the teacher', 'Keep going. You are learning well.'],
+  [/trickster|villain|guardian/i, 'the other character', 'Hmm... kindness is stronger than tricks.'],
+  [/kitten|cat/i, 'nobody', ''],
+  [/people|everyone|town|market|crowd|family|friends/i, 'a grateful person nearby', 'Thank you! We are safe now.'],
+];
+export function chapterReply(panel: StoryboardPanel): { speaker: string; line: string } | null {
+  const text = `${panel.paragraph} ${cleanSceneForPrompt(panel.scene)}`;
+  for (const [re, speaker, line] of OTHER_PEOPLE) {
+    if (re.test(text)) return line ? { speaker, line } : null;
+  }
+  return null; // solo chapter: NO invented person, NO generic reply
+}
+
+/** Five ordered panel beats from THIS chapter only. */
+export function chapterPanelBeats(panel: StoryboardPanel, childName: string): string[] {
+  const sentences = (panel.paragraph.match(/[^.!?]+[.!?]+/g) || [panel.paragraph]).map((x) => x.trim());
+  const scene = cleanSceneForPrompt(panel.scene);
+  const first = sentences[0] || panel.title;
+  const middle = sentences[Math.floor(sentences.length / 2)] || first;
+  const last = sentences[sentences.length - 1] || middle;
+  const reply = chapterReply(panel);
+  return [
+    `Panel 1 (wide opening): ${first} Setting: ${scene.slice(0, 280)}.`,
+    `Panel 2 (action): the main event of this chapter happening - ${middle}`,
+    reply
+      ? `Panel 3 (conversation): ${childName} speaks to ${reply.speaker} in this same place; both faces visible, bubble tails to the correct speakers.`
+      : `Panel 3 (conversation close view): ${childName} alone in this same place, speaking/thinking the line below; no other person invented.`,
+    `Panel 4 (close view reaction panel): ${childName}'s face reacting to this chapter's event (${panel.emotion || 'the chapter feeling'}), same place behind, no new objects.`,
+    `Panel 5 (ending detail): a close detail from THIS chapter only - hands/face/object named in the story text above, ending on: ${last}`,
+  ];
+}
+
+const COMIC_LAYOUTS = [
+  'LAYOUT A: one wide establishing panel across the top, two conversation panels side by side in the middle, three smaller panels along the bottom (6 panels), thin black borders, white gutters, panels fill whole page.',
+  'LAYOUT B: one wide panel across the top, one tall panel left + two stacked panels right in the middle, two panels along the bottom (6 panels), thin black borders, white gutters, panels fill whole page.',
+  'LAYOUT C: two panels across the top, one wide panel in the middle, three smaller panels along the bottom (6 panels), thin black borders, white gutters, panels fill whole page.',
+  'LAYOUT D: one wide panel across the top, three panels side by side in the middle, one wide closing panel at the bottom (5 panels), thin black borders, white gutters, panels fill whole page.',
+];
+export const comicLayoutForChapter = (chapterIdx: number): string =>
+  COMIC_LAYOUTS[Math.abs(chapterIdx) % COMIC_LAYOUTS.length];
+
 /** Prompt for ONE Ultra HD panel. References sent with it:
  * 1 = original uploaded photo (primary face), 2 = that panel's
  * storyboard crop (scene/emotion/composition lock), 3 = face
@@ -923,6 +990,7 @@ export function ultraHdPanelPrompt(args: {
   world?: string;
 }): string {
   const { panel, ultraIndex, storyPages, childName, gender, world } = args;
+  void world; // chapter place only - world props broke story fit
   void gender; // generation wording stays character-neutral (safety)
   const chapterIdx = ultraIndex - 1;
   let emotionLabel = panel.emotion || '';
@@ -943,27 +1011,33 @@ export function ultraHdPanelPrompt(args: {
     framing = panel.framing || framing;
   }
   const isChapter = panel.kind === 'chapter';
-  const heroLine = shortBubbleDialogue(safetySafeGenerationText(panel.dialogue || comicDialogue(emotionLabel)));
-  const otherLine = /help|safe|rescue|victory|grateful|relief/i.test(emotionLabel)
-    ? 'Thank you! You saved us!' : 'Look at that! Amazing!';
-  const narration = shortBubbleDialogue(safetySafeGenerationText(comicNarration(panel.paragraph || panel.scene, 18)), 18);
+  const heroLine = shortBubbleDialogue(spokenLineOnly(safetySafeGenerationText(panel.dialogue || comicDialogue(emotionLabel))));
+  const reply = isChapter ? chapterReply(panel) : null;
+  const narration = comicNarration(safetySafeGenerationText(panel.paragraph || panel.scene), 22);
+  const beats = isChapter ? chapterPanelBeats(panel, childName) : [];
+  const normalDress = /normal|everyday/i.test(panel.outfit) && !/armour|armor|cape|uniform|coat|suit/i.test(panel.outfit.replace(/normal everyday clothes only[^.]*/i, ''));
+  const outfitRule = normalDress
+    ? `OUTFIT STATE - BEFORE THE POWER: fully clothed, modest outfit - ${safetySafeGenerationText(panel.outfit)} - normal everyday clothes in EVERY panel. Absolutely NO hero suit, NO cape, NO armour, NO emblem early, NO hammer, NO glowing power object, NO lightning powers anywhere on this page - not in the background, not in a detail panel. Those belong to later chapters only.`
+    : `OUTFIT STATE - EARNED OUTFIT: fully clothed, modest outfit, the exact same outfit every panel: ${safetySafeGenerationText(panel.outfit).slice(0,210)}. Never a red-and-blue suit, never an S emblem, never another hero's colours, symbol or prop. If armour+cape+hammer are named, draw silver armour, red cape and that hammer exactly, in every panel.`;
   return [
     isChapter
       ? `Create ONE Ultra HD full portrait multi-panel COMIC PAGE (4-6 bordered panels, white gutters) for this chapter of a wholesome fictional family storybook, semi-realistic cinematic people photographed like real life, NOT cartoonish, showing ${lifeStageWording(panel.age)} in every panel. Fully clothed, modest outfit, family-friendly, original costume design with no copyrighted character likeness, logo or brand.`
       : `Create ONE Ultra HD semi-realistic cinematic comic picture, full-bleed edge to edge, for a wholesome fictional family storybook photographed like real life, showing ${lifeStageWording(panel.age)}. Fully clothed, modest outfit, family-friendly, original costume design with no copyrighted character likeness, logo or brand.`,
     panel.age
-      ? `CHARACTER: reference image 1 is the family-provided reference photo that inspired this fictional story character; reference image 2 is the approved storyboard panel for this exact scene; reference image 3 (when present) is a second character reference. ${MASTER_FACE_IDENTITY} Shown at exactly this panel's life stage: child panels small with round young face, teenage panels tall and slim, adult panels clearly a grown adult in their thirties with mature face and broader build, never teenage-looking. Never invent a different character. Keep the same story moment and emotion as reference image 2, expanded into the comic panels below, rendered sharper and more detailed.`
-      : `CHARACTER - SAME AGE IDENTITY: reference image 1 is the family-provided reference photo; reference image 2 is the approved storyboard panel. ${MASTER_FACE_IDENTITY} Exactly the same age and size as in the reference photo - never older, never younger, never an adult. Never invent a different character. Keep the same story moment and emotion as reference image 2, expanded into the comic panels below, rendered sharper and more detailed.`,
-    MASTER_VISUAL,
-    isChapter ? 'NATURAL EXPRESSIONS: expression changes with the story moment, clearly readable in every panel; never the same neutral expression twice.' : MASTER_EXPRESSIONS,
-    `EMOTION: ${safetySafeGenerationText(emotionLabel)}. Expression: ${safetySafeGenerationText(expression)}. The face must show exactly this emotion, clearly readable; do not grin unless this emotion is joyful. Framing: ${safetySafeGenerationText(framing)}.${panel.bodyLanguage ? ` Posture and gestures: ${safetySafeGenerationText(panel.bodyLanguage)}.` : ''}${panel.reaction ? ` REACTION: show the visible trigger in the picture and the face and posture responding to it, feeling it.` : ''}`,
-    `SCENE: ${safetySafeGenerationText(panel.scene)}. Outfit: fully clothed, modest outfit — ${safetySafeGenerationText(panel.outfit)}. SUIT ACCURACY: exact outfit only. DRESS CONTINUITY STRICT: normal everyday dress only before the power/hammer reaches the hand - NO hero suit, NO cape, NO armour, NO emblem early; the exact same suit only after the power comes. Occupations: uniform only after earned.${world ? ` World: ${safetySafeGenerationText(world)}.` : ''}`,
+      ? `CHARACTER: reference image 1 is the family-provided reference photo that inspired this fictional story character; reference image 2 is the approved storyboard panel for this exact scene; reference image 3 (when present) is a second character reference. ${MASTER_FACE_IDENTITY} At exactly this panel's life stage (child small/round face, teen tall/slim, adult thirties mature/broader). Never a different character. Keep reference image 2's story moment/emotion, expanded into the panels below, sharper.`
+      : `CHARACTER - SAME AGE IDENTITY: reference image 1 is the family-provided reference photo; reference image 2 is the approved storyboard panel. ${MASTER_FACE_IDENTITY} Exactly the same age and size as in the reference photo - never older, never younger, never an adult. Never invent a different character. Keep reference image 2's story moment/emotion, expanded into the panels below, sharper.`,
+    isChapter ? '' : MASTER_VISUAL,
+    isChapter ? 'NATURAL EXPRESSIONS: changes with story moment, readable every panel, never same twice.' : MASTER_EXPRESSIONS,
+    `EMOTION: ${safetySafeGenerationText(emotionLabel)}. Expression: ${safetySafeGenerationText(expression).slice(0,190)}. Face shows exactly this emotion; do not grin unless joyful. Framing: ${safetySafeGenerationText(framing).slice(0,150)}.${panel.bodyLanguage ? ` Posture and gestures: ${safetySafeGenerationText(panel.bodyLanguage)}.` : ''}${panel.reaction ? ` REACTION: show the visible trigger in the picture and the face and posture responding to it, feeling it.` : ''}`,
     isChapter
-      ? `STYLE: premium semi-realistic cinematic comic, real skin/hair/fabric, realistic anatomy/emotion, NOT cartoonish, NOT illustrated comic art, NOT cheap cartoon, NOT anime, NOT chibi. ${COMIC_COMPOSITION} Background, materials, tools and props specific to this hero/job world. Everyone safe and comfortable; early chapters safe at home by a bright window.`
-      : `STYLE: ${STORYBOOK_IMAGE_STYLE}. Semi-realistic cinematic single scene, NOT cartoonish, NOT anime, NOT chibi. Background, materials, tools and props detailed and specific to this hero/job world, never generic. Everyone safe and comfortable.`,
+      ? `STORY FIT - HIGHEST PRIORITY AFTER FACE: this page illustrates ONLY chapter "${safetySafeGenerationText(panel.title)}". Chapter story text: "${safetySafeGenerationText(panel.paragraph).slice(0, 390)}" Draw ONLY the events, place, people and objects named in that text and these beats, in this order:\n${beats.map((b) => safetySafeGenerationText(b).slice(0, 300)).join('\n')}\nNothing from other chapters/future; no invented villain/crowd/vehicle/prop unless named. ${outfitRule}`
+      : `SCENE: ${safetySafeGenerationText(cleanSceneForPrompt(panel.scene))}. Outfit: fully clothed, modest outfit - ${safetySafeGenerationText(panel.outfit)}. ${outfitRule}`,
+    isChapter
+      ? `STYLE + DESIGN (reference comic page): COMIC PAGE COMPOSITION: Background, materials, tools and props from this chapter only, specific to this hero/job world. premium semi-realistic cinematic comic, real skin/hair/fabric, NOT cartoonish/anime/chibi. ${comicLayoutForChapter(chapterIdx)} One consistent warm palette/lighting; chapter's own place only. Everyone safe and comfortable; early chapters safe at home by a bright window when set there.`
+      : `STYLE: ${STORYBOOK_IMAGE_STYLE}. Semi-realistic cinematic single scene, NOT cartoonish, NOT anime, NOT chibi. Background, materials, tools and props detailed and specific to this hero/job world, never generic. Everyone safe and comfortable; early chapters safe at home by a bright window when set there.`,
     'NO COUNTRY: never show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign. Generic settings only.',
     isChapter
-      ? `COMIC PAGE LAYOUT + EXACT TEXT: Top wide establishing panel with one narration caption box containing exactly: "${narration}". Middle conversation panels: the hero speaks in a white speech bubble whose tail points to the hero's head, exact words: "${heroLine}". Another person in the scene replies in a white speech bubble whose tail points to that person's head, exact words: "${otherLine}". Bottom row: close view reaction panel of the hero and one detail panel. Words must come out from the respective people - never swap bubbles, never point a tail at the wrong person. Render ONLY those three exact texts, large clear readable English lettering inside the boxes/bubbles; absolutely no other words, letters, numbers, title, banner, sound-effect words, gibberish or watermark. Same child face once per panel, whole heads inside panels, correct hands with five fingers, only the people the scene mentions.`
+      ? `BUBBLES + EXACT TEXT: Panel 1 top-left has one white rounded-rectangle narration caption box, thin black border, containing exactly: "${narration}". The hero speaks in ONE white rounded-rectangle speech bubble, thin black border, in empty sky/wall space, never covers any face, speech bubble whose tail points to the hero's head (${safetySafeGenerationText(childName)}), exact words only: "${heroLine}"${reply ? `. ${reply.speaker} replies in a second matching bubble, speech bubble whose tail points to that person's head (${reply.speaker}), exact words only: "${reply.line}"` : '. No second bubble and no other person - this chapter is the hero alone'}. Words come out from respective people; never swap bubbles/tails or add name-said attribution. Render ONLY those ${reply ? 'three' : 'two'} exact texts, large clear readable English lettering; no other words/letters/numbers/title/banner/gibberish/watermark. Same face once per panel, whole heads inside, five fingers, only named people.`
       : 'SINGLE SCENE ONLY: one clean scene, exactly one character appearance and one face - no collage, montage, inset, sub-panel, split screen, duplicate character or duplicate face. IMAGE ONLY: absolutely no text, no banner, no title, no paragraph, no caption, no speech bubbles, no sound-effect words, no words, no letters, no numbers, no watermark anywhere. Correct hands with five fingers. Only the people the scene mentions. Keep the whole head and face inside the picture with space above the head.',
     `The hero of the book is ${safetySafeGenerationText(childName)}.`,
   ].join('\n');

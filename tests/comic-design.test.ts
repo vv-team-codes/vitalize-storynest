@@ -9,8 +9,8 @@ import { comicPage, comicStyle, COMIC_PALETTES } from '../src/engines/comicPdf';
 import { storyboardPrompt, storyboardPlan, ultraHdPanelPrompt, storyboardButtonLabel, ultraHdButtonLabel } from '../src/data/storyboardFlow';
 
 describe('comic design', () => {
-  it('landscape page, banner, dialogue, narration complete sentences', () => {
-    expect(COMIC_PAGE.w).toBeGreaterThan(COMIC_PAGE.h);
+  it('portrait page, banner, dialogue, narration complete sentences', () => {
+    expect(COMIC_PAGE.h).toBeGreaterThan(COMIC_PAGE.w); // portrait A4, reference page
     expect(comicBanner(1, 'A Curious Boy')).toBe('1. A CURIOUS BOY');
     expect(comicDialogue('Surprised Discovery')).toContain('Wow');
     expect(comicDialogue('Joy of Victory')).toContain('We did it');
@@ -43,8 +43,8 @@ describe('comic design', () => {
 
   it('per-page design variation is seeded, varied, stable', () => {
     const styles = Array.from({ length: 12 }, (_, i) => comicStyle(`Thor-chapter-${i + 1}`));
-    expect(new Set(styles.map((s) => s.palette.name)).size).toBeGreaterThan(3);
-    expect(COMIC_PALETTES.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(styles.map((s) => s.palette.name)).size).toBeGreaterThan(2); // muted professional palettes, one per book
+    expect(COMIC_PALETTES.length).toBeGreaterThanOrEqual(4);
     expect(comicStyle('Thor-chapter-1')).toEqual(comicStyle('Thor-chapter-1'));
     expect(new Set(styles.map((s) => s.bannerShape)).size).toBeGreaterThan(1);
     expect(new Set(styles.map((s) => s.bubbleShape)).size).toBeGreaterThan(1);
@@ -135,11 +135,11 @@ describe('panel layout (user 19:31 IST)', () => {
     expect(cover).not.toContain('STORYBOOK ADVENTURE');
     expect(cover).toContain('THOR THE');
     // image clip is panel box, not 0 0 full page
-    expect(cover).not.toContain('0.00 0.00 841.89 595.28 re W n');
-    expect(cover).toContain('391.00 23.00'); // photo panel contained beside widened title panel (perfect-Thor fix)
+    expect(cover).not.toContain('0.00 0.00 595.28 841.89 re W n');
+    expect(cover).toContain('/Im1 Do'); // portrait cover: title block top, photo panel below, contained
     const ch = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'A Normal Day', chapterNumber: 1, paragraph: 'Thor was kind and curious in normal dress.', emotion: 'Wonder' }, 3);
     expect(ch).not.toContain('STORYBOOK ADVENTURE');
-    expect(ch).not.toContain('0.00 0.00 841.89 595.28 re W n');
+    expect(ch).not.toContain('0.00 0.00 595.28 841.89 re W n');
     expect(ch).toContain('PAGE 3');
   });
 });

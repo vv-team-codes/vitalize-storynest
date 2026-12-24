@@ -334,7 +334,7 @@ async function composeStoryboardPdf(
   meta: StoryboardPdfMeta,
 ): Promise<Blob> {
   const names = images.map((_, i) => `Im${i + 1}`);
-  // Comic design (user reference 18 Dec 2026): landscape pages,
+  // Comic design (24 Dec 2026): PORTRAIT pages,
   // yellow banner + narration box + speech bubble + PAGE tag,
   // all native text over image-only realistic panels.
   const child = meta.childName?.trim() || title;
@@ -367,7 +367,7 @@ async function composeStoryboardPdf(
       }, pageNumber);
     }
     return comicPage(names, i, images[i], {
-      kind: 'chapter', seed: `${title}-chapter-${page.chapterNumber}-${page.emotion || ''}`, title: page.titleLines[0], paragraph: page.paragraph,
+      kind: 'chapter', seed: `${title}-book`, title: page.titleLines[0], paragraph: page.paragraph,
       emotion: page.emotion, chapterNumber: page.chapterNumber, role: title,
       dialogue: panels[i]?.dialogue, language: meta.language,
     }, pageNumber);
