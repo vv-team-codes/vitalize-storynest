@@ -22,11 +22,13 @@ export const NO_GARLAND_RULE =
 // Audit (11 Dec 2026 test film): the model added a superhero eye mask,
 // hiding the child's face, and drew the rescued children as small
 // copies of the hero. Both rules are now fixed parts of every prompt.
+export const OCCUPATION_LOGIC_RULE =
+  'OCCUPATION LOGIC: Doctor treats HUMAN patients only, NEVER animal patients; Veterinarian treats animal patients; Teacher teaches human students; Police/Firefighter help the public; animals only where logically fitting, never illogical patient/client/student.';
 export const FACE_RULE =
-  "FACE LOCK: same child as the original photo at ANY angle (front, side profile, three-quarter view, turned head) — same face shape, eyes, nose, skin tone and hair, recognisably the same person in every frame, never a different or generic face. Hero's face fully visible and uncovered: no mask, no eye mask, no helmet, no visor. Any other people have their own clearly different faces, hair and clothes — never copies of the hero. " + NO_GARLAND_RULE;
+  "FACE LOCK: same child as the original photo at ANY angle (front, side profile, three-quarter view, turned head) — same face shape, eyes, nose, skin tone and hair, recognisably the same person in every frame, never a different or generic face. Hero's face fully visible and uncovered: no mask, no eye mask, no helmet, no visor. Any other people have their own clearly different faces, hair and clothes — never copies of the hero. " + NO_GARLAND_RULE + " " + OCCUPATION_LOGIC_RULE;
 
 export const REFERENCE_STYLE_RULE =
-  'Cartoonistic animation illustration like the reference storybook: hand-painted animated-film art, NOT semi-realistic/photorealistic/anime/chibi; rich lush magical background (flowers, lanterns, waterfalls, golden light), humans and friendly talking animals together in scene/background, vertical portrait. Same child, same face and same outfit every scene.';
+  'Cartoonistic animation illustration like the reference storybook: hand-painted animated-film art, NOT semi-realistic/photorealistic/anime/chibi; rich lush magical background (flowers, lanterns, waterfalls, golden light), people/animals only where logically fitting for the job/story (Doctor=HUMAN patients only, never animal patients; Veterinarian=animal patients), vertical portrait. Same child, same face and same outfit every scene.';
 
 export interface PromptPart {
   text: string;
@@ -109,7 +111,7 @@ export function buildStillPrompt(input: {
 }): string {
   return assemble([
     {
-      text: `Cartoonistic animation illustration still, hand-painted, NOT semi-realistic/photorealistic, lush magical background, humans + talking animals together. Main character IS the exact person in reference image 1 (same face, eyes, nose, skin, hair, age, any angle; reference 1 is the only face authority, never copy a different face).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`,
+      text: `Cartoonistic animation illustration still, hand-painted, NOT semi-realistic/photorealistic, lush magical background, people/animals only where logically fitting (Doctor=human patients only, never animal patients). Main character IS the exact person in reference image 1 (same face, eyes, nose, skin, hair, age, any angle; reference 1 is the only face authority, never copy a different face).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`,
       priority: 0,
       fixed: true,
     },

@@ -19,7 +19,7 @@
 //   the cover; a finished old book still opens/downloads.
 
 import { emotionForChapter } from './storyboardFlow';
-import { NO_GARLAND_RULE } from './comicDesign';
+import { NO_GARLAND_RULE, OCCUPATION_LOGIC_RULE } from './comicDesign';
 
 export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-hybrid-english-31';
 
@@ -34,10 +34,10 @@ export const FACE_FIRST =
   'Use reference 1 (original photo) + 2 (face close-up) for identity, 3 (cover) for drawn face: exact child, same face/eyes/brows/nose/smile/skin/hair, same age as the photo, never older/younger, instantly recognisable, never a generic cartoon face, face fully visible.';
 
 export const PICTURE_RULES =
-  'Style: cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic; lush magical background, humans + talking animals together, same face/outfit. ' +
-  'Correct anatomy, five fingers each. Only named people + animal companions; no extra child. ' +
+  'Style: cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic; lush magical background, people/animals only where logically fitting (Doctor=human patients only, never animal patients), same face/outfit. ' +
+  'Correct anatomy, five fingers each. Only named people; animals only where logically fitting; no extra child. ' +
   'Weather/time/light must match the scene. Different pose/framing from every other page. ' +
-  'No text, letters, watermark, speech bubble, blank box, frame or banner. Modest, child-safe. ' + NO_GARLAND_RULE;
+  'No text, letters, watermark, speech bubble, blank box, frame or banner. Modest, child-safe. ' + OCCUPATION_LOGIC_RULE + ' ' + NO_GARLAND_RULE;
 
 export interface ShortPromptInput {
   /** Exact story beat that must be visibly happening. */

@@ -17,7 +17,7 @@ describe('cartoonistic reference style (25 Dec 2026)', () => {
   it('style is cartoonistic animation illustration, not semi-realistic', () => {
     for (const w of ['cartoonistic animation illustration',
       'hand-painted', 'NOT semi-realistic', 'photorealistic',
-      'rich lush magical backgrounds', 'humans and friendly talking animals together',
+      'rich lush magical backgrounds', 'OCCUPATION LOGIC','Doctor treats HUMAN patients only','NEVER animal patients','Veterinarian treats animal patients',
       'anime', 'chibi',
       'same outfit every page']) {
       expect(STORYBOOK_IMAGE_STYLE).toContain(w);

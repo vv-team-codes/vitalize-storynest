@@ -912,7 +912,7 @@ export const heroCoverSafePrompt = (hero: Superhero, gender: HeroGender, kind: '
   kind === 'cover' ? heroCoverPrompt(hero, gender) : heroBackCoverPrompt(hero, gender);
 
 const ILLUSTRATION_STYLE =
-  'Vibrant cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic/anime/chibi; lush magical backgrounds, humans + talking animals together; same recognisable face/outfit/age from references 1 and 2';
+  'Vibrant cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic/anime/chibi; lush magical backgrounds, people/animals only where logically fitting (Doctor=human patients only, never animal patients); same recognisable face/outfit/age from references 1 and 2';
 
 export const SINGLE_HERO_RULE =
   'SINGLE HERO ONLY: draw this child hero EXACTLY ONCE in this picture — never draw two versions or any duplicate of the child.';
