@@ -54,8 +54,6 @@ export interface RenderInput {
   /** Painted storybook title over the opening and a closing "The End" card. */
   cards?: { title: TitleLine[]; titleUntil: number; endSec: number };
   fps?: number;
-  /** Stop with the error 'covered' when the browser slows this page down, instead of recording a choppy film. */
-  stopIfCovered?: boolean;
   onProgress: (pct: number) => void;
   isCancelled: () => boolean;
 }
@@ -236,10 +234,40 @@ function grab(src: CanvasImageSource, w: number, h: number): FrameLike {
   return { data: d.data, width: sw, height: sh };
 }
 
+/** Title card, end card, on-screen story text and captions for the moment `t`. */
+export function drawOverlays(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, endStill: HTMLCanvasElement, input: RenderInput, t: number) {
+  const { width: w, height: h } = input;
+  const filmSec = filmDuration(input.timings);
+  const style = input.storyTextStyle || DEFAULT_STORY_TEXT_STYLE;
+  if (input.cards) {
+    if (t < input.cards.titleUntil + 0.4) drawPaintedTitle(ctx, input.cards.title, w, h * 0.03, Math.min(1, (t - 0.2) / 0.6, (input.cards.titleUntil + 0.4 - t) / 0.4));
+    if (t >= filmSec) {
+      if (!endStill.width || !endStill.dataset.ready) {
+        // Tiny copy scaled back up = a soft blur in every browser.
+        endStill.width = 36; endStill.height = Math.round((36 * h) / w);
+        endStill.getContext('2d')!.drawImage(canvas, 0, 0, endStill.width, endStill.height);
+        endStill.dataset.ready = '1';
+      }
+      const k = Math.min(1, (t - filmSec) / 0.6);
+      ctx.save();
+      ctx.globalAlpha = k; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(endStill, 0, 0, w, h);
+      ctx.globalAlpha = 0.18 * k; ctx.fillStyle = '#1A1030'; ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+      drawPaintedTitle(ctx, [{ text: 'The End', tone: 'gold', size: 0.95 }], w, h * 0.3, k);
+      drawPaintedTitle(ctx, input.cards.title.map((l) => ({ ...l, size: l.size * 0.55 })), w, h * 0.44, k);
+    }
+  }
+  if (style.enabled) for (const it of storyTextAt(input.storyText, t)) drawStoryText(ctx, it, t, w, h, style);
+  if (input.captionStyle.enabled) {
+    const cue = cueAt(input.cues, t);
+    if (cue) drawCaption(ctx, cue, w, h, input.captionStyle);
+  }
+}
+
 export async function renderFilm(input: RenderInput): Promise<RenderOutput | { error: string }> {
   const { width: w, height: h } = input;
   const fps = input.fps || 24;
-  const style = input.storyTextStyle || DEFAULT_STORY_TEXT_STYLE;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -334,17 +362,12 @@ export async function renderFilm(input: RenderInput): Promise<RenderOutput | { e
     const started = new Set<number>();
     let nextSampleAt = 0;
     let frameNo = 0;
-    let covered = false;
-    let lastTick = 0;
 
     await new Promise<void>((resolve) => {
       const tick = () => {
         if (input.isCancelled()) { resolve(); return; }
         const t = actx.currentTime - t0;
         if (t < 0) { window.setTimeout(tick, 5); return; }
-        // A hidden or covered window gets about one frame a second.
-        if (input.stopIfCovered && (document.hidden || t - lastTick > 0.7)) { covered = true; resolve(); return; }
-        lastTick = t;
         // Start / stop clips on the master clock.
         for (const tm of input.timings) {
           const v = videos.get(tm.sceneIndex);
@@ -371,30 +394,7 @@ export async function renderFilm(input: RenderInput): Promise<RenderOutput | { e
           if (t >= tm.filmEnd - 0.12) e.last = grab(v, w, h);
           edges.set(tm.sceneIndex, e);
         });
-        if (input.cards) {
-          if (t < input.cards.titleUntil + 0.4) drawPaintedTitle(ctx, input.cards.title, w, h * 0.03, Math.min(1, (t - 0.2) / 0.6, (input.cards.titleUntil + 0.4 - t) / 0.4));
-          if (t >= filmSec) {
-            if (!endStill.width || !endStill.dataset.ready) {
-              // Tiny copy scaled back up = a soft blur in every browser.
-              endStill.width = 36; endStill.height = Math.round((36 * h) / w);
-              endStill.getContext('2d')!.drawImage(canvas, 0, 0, endStill.width, endStill.height);
-              endStill.dataset.ready = '1';
-            }
-            const k = Math.min(1, (t - filmSec) / 0.6);
-            ctx.save();
-            ctx.globalAlpha = k; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(endStill, 0, 0, w, h);
-            ctx.globalAlpha = 0.18 * k; ctx.fillStyle = '#1A1030'; ctx.fillRect(0, 0, w, h);
-            ctx.restore();
-            drawPaintedTitle(ctx, [{ text: 'The End', tone: 'gold', size: 0.95 }], w, h * 0.3, k);
-            drawPaintedTitle(ctx, input.cards.title.map((l) => ({ ...l, size: l.size * 0.55 })), w, h * 0.44, k);
-          }
-        }
-        if (style.enabled) for (const it of storyTextAt(input.storyText, t)) drawStoryText(ctx, it, t, w, h, style);
-        if (input.captionStyle.enabled) {
-          const cue = cueAt(input.cues, t);
-          if (cue) drawCaption(ctx, cue, w, h, input.captionStyle);
-        }
+        drawOverlays(ctx, canvas, endStill, input, t);
         try { track.requestFrame?.(); } catch { /* ignore */ }
         if (t >= nextSampleAt) { samples.push({ t, frame: grab(canvas, w, h) }); nextSampleAt += 0.25; }
         input.onProgress(Math.min(99, Math.round((t / total) * 100)));
@@ -409,7 +409,6 @@ export async function renderFilm(input: RenderInput): Promise<RenderOutput | { e
     recorder.stop();
     const blob = await stopped;
     if (input.isCancelled()) return { error: 'cancelled' };
-    if (covered) return { error: 'covered' };
     input.onProgress(100);
     return { blob, extension, mimeType, durationSec: total, samples, edges: [...edges.values()], voiceSamples };
   } catch (e) {

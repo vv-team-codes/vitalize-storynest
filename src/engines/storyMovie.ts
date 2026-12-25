@@ -7,6 +7,7 @@
 // The narrator is recorded first, so each scene is exactly as long as its
 // words need. Muse Video 2 makes the characters speak inside the clip (moving
 // lips); the narrator, captions, title and end card are added here.
+import type { RenderInput } from './film/filmRenderer';
 import { heroFilmSpecFor } from '../data/heroFilmSpecs';
 import type { ThemeStoryPage } from '../data/heroThemeStories';
 import type { ThemeBook } from './heroThemeBook';
@@ -279,8 +280,7 @@ export async function joinStoryMovie(clipUrls: string[], narrationUrls: (string 
     onProgress(Math.round((8 * (i + 1)) / plan.shots.length));
   }
   const timings = movieTimings(plan, clipSecs, voiceSecs);
-  const render = (stopIfCovered: boolean) => renderFilm({
-    stopIfCovered,
+  const input: RenderInput = {
     width: 720, height: 1280, timings, // Muse's own upright size
     clips: clipUrls.map((url, i) => ({ sceneIndex: i, url })),
     voices: blobs.flatMap((blob, i) => (blob ? [{ sceneIndex: i, blob }] : [])),
@@ -292,17 +292,11 @@ export async function joinStoryMovie(clipUrls: string[], narrationUrls: (string 
     cards: { title: titleLines(plan.title), titleUntil: timings[0].filmEnd - 0.4, endSec: END_CARD_SEC },
     onProgress: (p) => onProgress(8 + Math.round(p * 0.92)),
     isCancelled,
-  });
-  // The film is recorded in real time, so the window must stay in view. If it
-  // was covered, wait until it is back and record again (nothing is paid twice).
-  const inView = async () => { while (document.hidden && !isCancelled()) await new Promise((r) => setTimeout(r, 1000)); };
-  await inView();
-  let out = await render(true);
-  for (let slow = 0; 'error' in out && out.error === 'covered' && !isCancelled();) {
-    const wasHidden = document.hidden;
-    await inView();
-    if (!wasHidden) slow++; // in view but slow: a slow computer gets its film in the end
-    out = await render(slow < 4);
-  }
+  };
+  // Frame by frame when the browser can: smooth even while the window is covered.
+  // Otherwise the film is recorded in real time.
+  const { renderFilmOffline } = await import('./film/offlineRenderer');
+  const offline = await renderFilmOffline(input);
+  const out = offline || (await renderFilm(input));
   return 'error' in out ? { error: out.error } : { blob: out.blob, extension: out.extension };
 }
