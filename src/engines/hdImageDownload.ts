@@ -115,8 +115,11 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   const a = document.createElement('a');
   a.href = url;
   a.download = fileName;
+  a.rel = 'noopener';
+  document.body.appendChild(a); // WebViews ignore detached anchors
   a.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 120000);
 }
 
 export function downloadHdImagesZip(images: (string | null | undefined)[], childName: string): boolean {

@@ -98,8 +98,9 @@ export const ProjectsPage: React.FC = () => {
     const a = document.createElement('a');
     a.href = url;
     a.download = dreamBookFileName(p.dreamJob.childName);
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 120000);
   };
 
   const handleExportProject = (p: EkiddyProject) => {

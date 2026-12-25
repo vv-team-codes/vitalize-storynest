@@ -45,6 +45,8 @@ import {
 import { buildStoryboardPdf, buildUltraHdStoryboardPdf, storyboardPictureCropUrls, type StoryboardPdfMeta } from '../engines/storyboardPdf';
 import { generateUltraHdPanels } from '../engines/ultraHd';
 import { HdImageDownloads } from '../components/common/HdImageDownloads';
+import { ReadyFileDownload } from '../components/common/ReadyFileDownload';
+import { prepareDownload, triggerDownload, type PreparedDownload } from '../engines/fileDownload';
 import { GenerationProgress } from '../components/common/GenerationProgress';
 import { generateStoryboardWithRetry } from '../engines/storyboardGenerate';
 import { buildDreamJobProject } from '../engines/dreamJobProject';
@@ -133,6 +135,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
   const [error, setError] = useState('');
   const [page, setPage] = useState(0); // 0 front cover, 1-10 story, 11 back cover
   const [downloading, setDownloading] = useState(false);
+  const [pdfReady, setPdfReady] = useState<PreparedDownload | null>(null);
   const [ultraHdImages, setUltraHdImages] = useState<(string | null)[]>([]);
   const [ultraMaking, setUltraMaking] = useState(false);
   const [ultraProgress, setUltraProgress] = useState(0);
@@ -610,12 +613,9 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
         result.images, storyboardPlanState, dreamBookTitle(job),
         ultraHdPanels(storyboardPanelsState, PAGES), storyboardMeta,
       );
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = dreamBookFileName(childName);
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      const prepared = prepareDownload(blob, dreamBookFileName(childName));
+      setPdfReady(prepared);
+      triggerDownload(prepared);
       pushToast({ type: 'success', title: 'PDF ready with HD pictures', description: 'Re-download is free — the HD pictures are saved in My Creations.' });
     } catch {
       setUltraError('PDF could not be made. Finished HD pictures are saved — tap Resume Create PDF to retry only the remaining ones.');
@@ -638,12 +638,9 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
         pathId: resolvedPathId || pathChoice || undefined,
         pathIdea: pathChoice === CUSTOM_JOB_PATH_ID ? sanitizeCustomJobPathIdea(customIdea) : undefined,
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = dreamBookFileName(childName);
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      const prepared = prepareDownload(blob, dreamBookFileName(childName));
+      setPdfReady(prepared);
+      triggerDownload(prepared);
     } catch {
       pushToast({ type: 'error', title: 'PDF could not be made', description: 'Please try the download again.' });
     } finally {
@@ -869,6 +866,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           )}
         </div>
 
+        {pdfReady && <ReadyFileDownload prepared={pdfReady} label="PDF" />}
         {storyboardImage && pdfButtonHint(true, Boolean(photo), ultraDoneCount === PAGES + 2) && (
           <p className="field-hint" role="status" style={{ margin: 0 }}>{pdfButtonHint(true, Boolean(photo), ultraDoneCount === PAGES + 2)}</p>
         )}

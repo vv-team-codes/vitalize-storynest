@@ -55,6 +55,8 @@ import {
 import { buildStoryboardPdf, buildUltraHdStoryboardPdf, storyboardPictureCropUrls, storyboardPictureCropUrlsByKinds, type StoryboardPdfMeta } from '../engines/storyboardPdf';
 import { generateUltraHdPanels } from '../engines/ultraHd';
 import { HdImageDownloads } from '../components/common/HdImageDownloads';
+import { ReadyFileDownload } from '../components/common/ReadyFileDownload';
+import { prepareDownload, triggerDownload, type PreparedDownload } from '../engines/fileDownload';
 import { GenerationProgress } from '../components/common/GenerationProgress';
 import { generateStoryboardWithRetry } from '../engines/storyboardGenerate';
 import { buildSuperheroProject } from '../engines/superheroProject';
@@ -162,6 +164,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
   const [error, setError] = useState('');
   const [page, setPage] = useState(0); // 0 front cover, 1..story, story+1 back cover
   const [downloading, setDownloading] = useState(false);
+  const [pdfReady, setPdfReady] = useState<PreparedDownload | null>(null);
   // Ultra HD per-panel pictures (approved cost 18 Dec 2026).
   const [ultraHdImages, setUltraHdImages] = useState<(string | null)[]>([]);
   const [ultraMaking, setUltraMaking] = useState(false);
@@ -856,13 +859,10 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
         result.images, storyboardPlanState, pdfTitle,
         ultraHdPanels(storyboardPanelsState, storyPages), storyboardMeta,
       );
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = heroBookFileName(childName);
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-      pushToast({ type: 'success', title: 'PDF ready with HD pictures', description: 'Re-download is free — the HD pictures are saved in My Creations.' });
+      const prepared = prepareDownload(blob, heroBookFileName(childName));
+      setPdfReady(prepared);
+      triggerDownload(prepared);
+      pushToast({ type: 'success', title: 'PDF ready — tap Download below', description: 'If it does not start, tap the green Download link. Re-download is free.' });
     } catch {
       setUltraError('PDF could not be made. Finished HD pictures are saved — tap Resume Create PDF to retry only the remaining ones.');
     } finally {
@@ -880,12 +880,9 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
       const blob = storyboardImage && storyboardPlanState && storyboardPanelsState && storyboardMeta
         ? await buildStoryboardPdf(storyboardImage, storyboardPlanState, pdfTitle, storyboardPanelsState, storyboardMeta)
         : await buildSuperheroPdf(hero!, childName.trim(), gender, resolvedPowerPath || powerPath, images as string[], storyPages, sanitizeCustomPowerIdea(customIdea), { coverImage, backCoverImage }, customStoryPages.length ? { chapters: customStoryPages, backBlurb: customBackBlurb || undefined } : undefined);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = heroBookFileName(childName);
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      const prepared = prepareDownload(blob, heroBookFileName(childName));
+      setPdfReady(prepared);
+      triggerDownload(prepared);
     } catch {
       pushToast({ type: 'error', title: 'PDF could not be made', description: 'Please try the download again.' });
     } finally {
@@ -1062,6 +1059,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
                 )}
               </div>
               {!storyApproved && <span className="field-hint">Preview and approve the story to enable Create storyboard.</span>}
+              {pdfReady && <ReadyFileDownload prepared={pdfReady} label="PDF" />}
               {storyboardImage && (
                 <div>
                   <strong>Storyboard — check every panel, then Create PDF.</strong>
