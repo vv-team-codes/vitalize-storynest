@@ -62,10 +62,12 @@ export interface FilmThemeSpec {
 }
 
 export interface FilmPromptSpecs {
-  Ref: { style: string; HERO: string; THREAT: string; LOCATION: string; frame_rate: string; aspect_ratio: string; resolution: string };
+  Ref: { style: string; cartoon_style: string; HERO: string; THREAT: string; LOCATION: string; frame_rate: string; aspect_ratio: string; resolution: string };
   total_length_sec: number;
   identity_lock: string;
   motion_rules: string[];
+  /** Asks the video model for its best work; sent with every clip. */
+  quality: string;
   safety: string;
   audio: string;
   Negative: string;

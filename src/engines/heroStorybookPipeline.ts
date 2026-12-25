@@ -28,6 +28,14 @@ export const CINEMA =
   'NOT a cartoon, NOT 3D animation, NOT Pixar or Disney style, NOT anime, NOT an illustration or painting, ' +
   'no plastic or doll-like skin, no big cartoon eyes.';
 
+/** Cartoon look for the Superhero Movie pictures (user, 25 Dec 2026: "keep cartoon look"). */
+export const CARTOON_LOOK =
+  'Hand-painted cartoon animation still from a top-quality animated family feature film: rich magical colours, soft painted light, ' +
+  'lush detailed background, clean expressive character design, natural child proportions. The cartoon child keeps the real face from the photo, ' +
+  'only lightly stylised and instantly recognisable. NOT photorealistic, NOT live action, NOT anime, NOT chibi, not flat or cheap-looking.';
+export const CARTOON_NEGATIVE =
+  'photorealism, live-action look, anime, chibi, generic cartoon face, extra limbs, distorted hands, duplicate faces, text, watermark, logo, blurry face';
+
 export const SAFETY =
   'Kid-safe heroic tone: nobody is hurt, no blood, no weapons, no villains, danger only from nature. ' +
   'No text, words, letters, numbers, logos, emblems, badges or watermarks anywhere in the picture; the chest light is a plain round light. ' +

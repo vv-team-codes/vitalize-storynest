@@ -8,7 +8,7 @@
 import type { HeroGender } from '../data/superheroes';
 import type { PictureOutfit, ThemePicture, ThemeStory, ThemeStoryPage } from '../data/heroThemeStories';
 import { HERO_THEMES, type HeroTheme } from '../data/heroThemes';
-import { CINEMA, HERO_PROMPT_CAP, SAFETY, softenHeroPrompt, type HeroImageGenerator } from './heroStorybookPipeline';
+import { CARTOON_LOOK, CARTOON_NEGATIVE, CINEMA, HERO_PROMPT_CAP, SAFETY, softenHeroPrompt, type HeroImageGenerator } from './heroStorybookPipeline';
 import { adaptPalette, adaptSpecText, effectiveBeat, keyMomentsFor, specForPicture, type SpecPicture } from './heroPromptSpec';
 import { heroPromptSpecFor } from '../data/heroPromptSpecs';
 import { checkThemeStory, qcSummary } from './heroStoryQc';
@@ -52,6 +52,7 @@ export interface ThemeBookOptions {
   suitColours?: string;
   /** Optional dedication printed on the Meet the Hero page. */
   dedication?: string;
+  look?: PictureLook;
 }
 
 export interface ThemeBook {
@@ -64,7 +65,11 @@ export interface ThemeBook {
   colours: string;
   title: string;
   dedication?: string;
+  /** 'cartoon' = hand-painted animated look (the movie). Default: the book's realistic look. */
+  look?: PictureLook;
 }
+
+export type PictureLook = 'realistic' | 'cartoon';
 
 export const originalSuit = (colours: string) =>
   `an original sleek superhero suit in ${colours}: fitted lightly armoured bodysuit with glowing panel lines, a short cape, gloves and boots, ` +
@@ -97,7 +102,7 @@ export function prepareThemeBook(story: ThemeStory, opts: ThemeBookOptions): The
     })),
   };
   return {
-    story: filled, childName, suit, colours, title: filled.title,
+    story: filled, childName, suit, colours, title: filled.title, look: opts.look,
     dedication: (opts.dedication || '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[^\x20-\x7E]/g, '').trim().slice(0, 220) || undefined,
     gender: opts.gender === 'girl' ? 'girl' : 'boy',
     age: Math.min(15, Math.max(2, Math.round(opts.age || 7))),
@@ -109,6 +114,7 @@ type Anchor = 'cover' | 'everyday';
 function wardrobe(book: ThemeBook, o: PictureOutfit, sp?: SpecPicture | null): string {
   if (o === 'suit' && sp) {
     const wear = sp.wear ? ` Theme wear on the suit: ${adaptSpecText(sp.spec.suitWear, book.colours, 'the hero')}.` : '';
+    if (book.look === 'cartoon') return `Wardrobe: the hero suit, identical in every suit frame: ${book.suit}.${wear}`;
     return `Wardrobe: the hero suit, identical in every suit frame: ${book.suit}; material: matte tactical armour plates over a carbon-fibre underweave with realistic fabric creases, in ${book.colours}.${wear}`;
   }
   if (o === 'everyday') return 'Wardrobe: the same everyday clothes the child wears in reference photo 1 (same colours and style); no costume.';
@@ -168,11 +174,12 @@ export function themePicturePrompt(book: ThemeBook, p0: ThemePicture, anchors: A
   // Hand-written chapters already stage their own key moments: the spec's
   // scene must not replace the chapter (the Rithvik book's mismatch).
   const keyBeat = sp?.key && !calm && book.story.source !== 'hand' ? sp.beat : null;
+  const cartoon = book.look === 'cartoon';
   const prompt = [
-    CINEMA,
-    sp ? `CINEMATIC STYLE: ${sp.spec.style}.` : '',
+    cartoon ? CARTOON_LOOK : CINEMA,
+    sp && !cartoon ? `CINEMATIC STYLE: ${sp.spec.style}.` : '',
     identity(book, anchors, close),
-    sp ? `The hero is ${book.childName}, a real ${book.age}-year-old child with a child's natural face and body proportions, even in the most epic moment.` : '',
+    sp ? `The hero is ${book.childName}, a ${cartoon ? '' : 'real '}${book.age}-year-old child with a child's natural face and body proportions, even in the most epic moment.` : '',
     wardrobe(book, p.outfit, sp),
     `SCENE: ${p.scene}.`,
     keyBeat && !p.scene.includes(keyBeat.scene.slice(20, 80)) ? `KEY MOMENT "${keyBeat.title}" (${keyBeat.stage}), stage it exactly like this: ${adaptSpecText(keyBeat.scene, book.colours, hero)}` : '',
@@ -183,7 +190,7 @@ export function themePicturePrompt(book: ThemeBook, p0: ThemePicture, anchors: A
     sp && !calm && (p.outfit !== 'everyday' || sp.key) ? `PALETTE: ${adaptPalette(sp.beat.palette, book.colours)}.` : '',
     'Action may be dramatic and epic, like a family superhero film, but nobody is ever hurt and there is no blood.',
     SAFETY,
-    sp ? `AVOID: ${sp.spec.negative}.` : '',
+    sp ? `AVOID: ${cartoon ? CARTOON_NEGATIVE : sp.spec.negative}.` : '',
     calm ? CALM_SUFFIX : '',
   ].filter(Boolean).join(' ').replace(/\s+/g, ' ');
   return prompt.length <= HERO_PROMPT_CAP ? prompt : prompt.slice(0, HERO_PROMPT_CAP - 1).replace(/\s+\S*$/, '') + '.';

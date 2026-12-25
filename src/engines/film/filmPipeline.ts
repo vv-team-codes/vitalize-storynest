@@ -95,7 +95,7 @@ export function fitLine(line: string, maxSec: number): string {
 function safeRewrite(prompt: string, attempt: number): string {
   if (attempt === 0) return prompt;
   const p = prompt.replace(/\b(kill|blood|weapon|gun|knife|fight|attack|war|dead|death|horror|superman|batman|spider-?man|iron man|marvel|dc comics)\b/gi, 'hero');
-  return `${p} Safe, family-friendly, gentle action. Original outfit, no emblems or logos.`.slice(0, 1150);
+  return `${p} Safe, family-friendly, gentle action. Original outfit, no emblems or logos.`.slice(0, 3000);
 }
 
 async function clipDuration(url: string, fallback: number): Promise<number> {
@@ -210,7 +210,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     job.onScene(i, 'clip');
     job.onStatus(`Scene ${i + 1}/${N}: filming…`);
     const clipPrompt = buildClipPrompt({
-      styleLine: `Cinematic live-action film look, ${style.label.toLowerCase()} style, natural skin texture, realistic motion.`,
+      styleLine: `Feature-quality cartoon animation, ${style.label.toLowerCase()} mood, expressive faces, fluid natural movement with weight.`,
       identityLock: '',
       continuity: directive,
       scene: sc.visual,

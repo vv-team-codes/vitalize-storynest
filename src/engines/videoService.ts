@@ -11,6 +11,8 @@ export interface VideoCapabilities {
   hasAudio: boolean;
   durations: number[];
   frameTypes: string[];
+  /** False when the server says the video key is missing or refused. */
+  ready?: boolean;
 }
 
 // Conservative defaults = the current model (first frame only, no audio).
@@ -28,6 +30,7 @@ export async function getVideoCapabilities(): Promise<VideoCapabilities> {
         hasAudio: d.has_audio === true,
         durations: d.durations.filter((n: unknown) => typeof n === 'number'),
         frameTypes: Array.isArray(d.frame_types) ? d.frame_types : ['first_frame'],
+        ready: d.ready === true,
       };
       return capsCache;
     }
@@ -51,10 +54,13 @@ export interface VideoClipRequest {
   seed?: number;
   /** Structured per-character lock text (Character Identity Profile). */
   characterLock?: string;
+  /** Clear picture of the hero (same art style), so the face holds in wide shots. */
+  characterImage?: string | null;
 }
 
 export async function submitVideoClip(
-  req: VideoClipRequest
+  req: VideoClipRequest,
+  spacingRetries = 8
 ): Promise<{ jobId: string } | { error: VideoServiceError }> {
   try {
     const res = await fetch(VIDEO_SERVICE_URL, {
@@ -69,9 +75,15 @@ export async function submitVideoClip(
         ...(req.identityLock ? { identity_lock: true } : {}),
         ...(typeof req.seed === 'number' ? { seed: req.seed } : {}),
         ...(req.characterLock ? { character_lock: req.characterLock } : {}),
+        ...(req.characterImage ? { character_image: req.characterImage } : {}),
       }),
     });
     const data = await res.json().catch(() => null);
+    // The service asks for a short gap between clips: that is a wait, not the daily limit.
+    if (res.status === 429 && typeof data?.retry_after_ms === 'number' && spacingRetries > 0) {
+      await new Promise((r) => setTimeout(r, Math.min(15000, data.retry_after_ms) + 300 + Math.random() * 700));
+      return submitVideoClip(req, spacingRetries - 1);
+    }
     if (res.status === 503) return { error: 'not-configured' };
     if (res.status === 402) return { error: 'paid-plan' };
     if (res.status === 429) return { error: 'limit' };
@@ -113,21 +125,48 @@ async function pollOnce(jobId: string): Promise<ClipPollResult | { error: VideoS
   }
 }
 
+/**
+ * Percent to show while a clip renders. Muse reports 0 until it is done, so
+ * this is an estimate from the usual render time (1 to 4 minutes): it always
+ * moves, slows down near the end and only reaches 100 when the clip is ready.
+ */
+export function estimateClipPercent(elapsedMs: number, reported?: number): number {
+  const est = 96 * (1 - Math.exp(-elapsedMs / 80000));
+  return Math.round(Math.min(98, Math.max(est, reported && reported < 100 ? reported : 0)));
+}
+
+const POLL_MS = 10000; // Meta asks for 10 to 20 s between checks
+const TICK_MS = 1000;
+
 export async function waitForVideoClip(
   jobId: string,
   onProgress: (pct: number) => void,
   isCancelled: () => boolean,
-  timeoutMs = 360000
+  timeoutMs = 900000
 ): Promise<{ videoUrl: string } | { error: VideoServiceError | 'failed' }> {
   const started = Date.now();
+  let misses = 0;
+  let reported = 0;
+  let shown = 0;
   while (Date.now() - started < timeoutMs) {
     if (isCancelled()) return { error: 'cancelled' };
     const r = await pollOnce(jobId);
-    if ('error' in r) return { error: r.error };
-    if (r.status === 'completed' && r.videoUrl) return { videoUrl: r.videoUrl };
-    if (r.status === 'failed') return { error: 'failed' };
-    onProgress(r.progress ?? 0);
-    await new Promise((resolve) => window.setTimeout(resolve, 5000));
+    if ('error' in r) {
+      // One bad check must not throw away a clip that is already paid for.
+      if (r.error === 'not-configured' || r.error === 'paid-plan' || ++misses > 5) return { error: r.error };
+    } else {
+      misses = 0;
+      if (r.status === 'completed' && r.videoUrl) { onProgress(100); return { videoUrl: r.videoUrl }; }
+      if (r.status === 'failed') return { error: 'failed' };
+      reported = r.progress ?? reported;
+    }
+    const next = Date.now() + POLL_MS;
+    while (Date.now() < next) {
+      if (isCancelled()) return { error: 'cancelled' };
+      shown = Math.max(shown, estimateClipPercent(Date.now() - started, reported));
+      onProgress(shown);
+      await new Promise((resolve) => setTimeout(resolve, TICK_MS));
+    }
   }
   return { error: 'unavailable' };
 }

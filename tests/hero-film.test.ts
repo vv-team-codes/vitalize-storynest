@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_THEMES } from '../src/data/heroThemes';
 import { FILM_PROMPTS, HERO_FILM_CONFIG } from '../src/data/heroFilmSpecs';
-import { outlineThemeStory, prepareThemeBook } from '../src/engines/heroThemeBook';
+import { outlineThemeStory, prepareThemeBook, themeImageJobs } from '../src/engines/heroThemeBook';
 import { FILM_PROMPT_CAP, generateThemeFilm, movieSlotsFor, planThemeFilm, type ThemeFilmDeps } from '../src/engines/heroThemeFilm';
 import { generateThemeBookImages } from '../src/engines/heroThemeBook';
 
@@ -76,8 +76,43 @@ describe('superhero animated movie', () => {
       expect(s.motionPrompt).toMatch(/Sound: .*no speech/);
     }
     expect(new Set(plan.shots.map((s) => s.role)).size).toBe(14);
-    expect(plan.negativePrompt).toMatch(/morphing/);
+    for (const s of plan.shots) expect(s.motionPrompt).toMatch(/Best possible animation quality.*Look: /);
     expect(planThemeFilm(bookFor('storm'), { withSound: false }).shots[0].motionPrompt).not.toMatch(/Sound:/);
+  });
+
+  it('standalone movie is cartoon in the pictures and in the clips', () => {
+    const story = outlineThemeStory(HERO_THEMES.find((t) => t.id === 'storm')!);
+    const book = prepareThemeBook(story, { childName: 'Aarav', gender: 'boy', age: 8, look: 'cartoon' });
+    for (const j of themeImageJobs(book)) {
+      expect(j.prompt).toMatch(/Hand-painted cartoon animation/);
+      expect(j.prompt).not.toMatch(/Ultra-realistic|NOT a cartoon|AVOID: cartoon/);
+    }
+    for (const s of planThemeFilm(book).shots) {
+      expect(s.motionPrompt).toMatch(/hand-painted cartoon feature animation/);
+      expect(s.motionPrompt).not.toMatch(/photorealistic/);
+    }
+    expect(themeImageJobs(bookFor('storm'))[0].prompt).toMatch(/Ultra-realistic/);
+  });
+
+  it('percent moves while clips render, and a spent limit stops the movie', async () => {
+    const plan = planThemeFilm(bookFor('meteor'));
+    const images = Object.fromEntries(plan.shots.map((s) => [s.frameSlot, 'data:image/jpeg;base64,AA']));
+    const pcts: number[] = []; let submits = 0; let limitAt = 99;
+    const deps: ThemeFilmDeps = {
+      capabilities: async () => ({ durations: [4, 5, 6, 8], hasAudio: true }),
+      submitClip: async (req) => { submits++; expect([4, 6]).toContain(req.duration); return submits >= limitAt ? { error: 'limit' as const } : { jobId: 'j' }; },
+      waitClip: async (_id, onP) => { onP(30); onP(60); return { videoUrl: 'u' }; },
+      voice: async () => new Blob(['v']), fetchBlob: async () => new Blob(['c']),
+      join: async (_c, _v, _p, onP) => { onP(50); return { blob: new Blob(['m']), extension: 'mp4' }; },
+    };
+    await generateThemeFilm({ plan, images, cache: { clips: {}, voices: {} }, deps, onProgress: (p) => pcts.push(p) });
+    expect(pcts).toEqual([...pcts].sort((a, b) => a - b));
+    expect(new Set(pcts).size).toBeGreaterThan(30);
+    expect(pcts[pcts.length - 1]).toBe(100);
+    submits = 0; limitAt = 3;
+    const out = await generateThemeFilm({ plan, images, cache: { clips: {}, voices: {} }, deps });
+    expect('error' in out && out.error).toBe('limit');
+    expect(submits).toBeLessThan(6);
   });
 
   it('fal.ai video service: inputs match each model, and it waits for a key', async () => {

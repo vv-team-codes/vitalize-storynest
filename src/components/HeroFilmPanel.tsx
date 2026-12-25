@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clapperboard, Download, Loader2 } from 'lucide-react';
 import { HERO_FILM_CONFIG } from '../data/heroFilmSpecs';
 import { heroThemeBookFor, type HeroThemeSave } from '../engines/heroThemeProject';
-import { falVideoClient, generateThemeFilm, planThemeFilm, type FilmShotState, type ThemeFilmCache } from '../engines/heroThemeFilm';
+import { generateThemeFilm, movieMakerReady, planThemeFilm, type FilmShotState, type ThemeFilmCache } from '../engines/heroThemeFilm';
 
 const VOICES = [
   { id: 'narrator', label: 'Warm storyteller (man)' },
@@ -28,7 +28,7 @@ export function HeroFilmPanel(props: { save: HeroThemeSave; onFilm?: (film: { vi
 
   useEffect(() => {
     let alive = true;
-    falVideoClient.capabilities().then((c) => { if (alive) setReady(c.ready); });
+    movieMakerReady().then((ok) => { if (alive) setReady(ok); });
     return () => { alive = false; };
   }, []);
   useEffect(() => { cache.current.voices = {}; }, [voice]);
@@ -56,6 +56,7 @@ export function HeroFilmPanel(props: { save: HeroThemeSave; onFilm?: (film: { vi
     if ('error' in out) {
       setError(out.error === 'cancelled' ? 'Stopped. Finished scenes are kept, so you can carry on later.'
         : out.error === 'not-configured' ? 'The movie maker is not switched on yet. Please try again soon.'
+        : out.error === 'paid-plan' ? 'The video service is out of credits. Finished scenes are kept.'
         : out.error === 'limit' ? 'Today\'s movie limit is reached. Finished scenes are kept; please try again tomorrow.'
         : out.error);
       return;
@@ -82,10 +83,11 @@ export function HeroFilmPanel(props: { save: HeroThemeSave; onFilm?: (film: { vi
         </>
       ) : busy ? (
         <>
-          <div style={{ height: 10, background: 'var(--surface-2, #eee)', borderRadius: 6, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}><strong>Making your movie</strong><span style={{ fontSize: '1.6rem', fontWeight: 800 }}>{pct}%</span></div>
+          <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} style={{ height: 14, background: 'var(--surface-2, #eee)', borderRadius: 99, overflow: 'hidden' }}>
             <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent, #7c3aed)', transition: 'width .4s' }} />
           </div>
-          <p className="field-hint" style={{ margin: 0 }}><Loader2 size={14} className="spin" /> {pct}% · {okCount} of {plan.shots.length} scenes ready. Please keep this page open.</p>
+          <p className="field-hint" style={{ margin: 0 }}><Loader2 size={14} className="spin" /> {okCount} of {plan.shots.length} scenes ready. Please keep this page open.</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             {plan.shots.map((s) => (
               <span key={s.id} title={s.heading} style={{ fontSize: 12, padding: '2px 6px', borderRadius: 6, background: shots[s.id] === 'ok' ? 'var(--success-bg, #d1fae5)' : shots[s.id] === 'fail' ? 'var(--danger-bg, #fee2e2)' : 'var(--surface-2, #eee)' }}>
@@ -106,7 +108,7 @@ export function HeroFilmPanel(props: { save: HeroThemeSave; onFilm?: (film: { vi
           </label>
           <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
             <input type="checkbox" required checked={keepOpen} onChange={(e) => setKeepOpen(e.target.checked)} />
-            <span>I'll keep this page open while the movie is made (about 10 to 15 minutes). <span aria-hidden="true">*</span></span>
+            <span>I'll keep this page open and in front while the movie is made (about 20 to 30 minutes). <span aria-hidden="true">*</span></span>
           </label>
           <button type="button" className="btn btn-accent" disabled={ready === null} onClick={make}>
             <Clapperboard size={18} /> {okCount ? 'Finish the movie' : 'Make the movie'}

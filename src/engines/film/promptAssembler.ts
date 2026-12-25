@@ -1,4 +1,4 @@
-// Assembles provider prompts within the 1200-character service limit,
+// Assembles provider prompts within the service limit (Muse Video 2),
 // by priority, so the important parts are never the ones cut off.
 //
 // ROOT CAUSE this fixes (captions with spelling mistakes): clip prompts
@@ -9,7 +9,9 @@
 // speech is produced by the narration service and captions are
 // rendered by our own engine from the approved script.
 
-export const PROMPT_LIMIT = 1150;
+// 25 Dec 2026: was 1150. The fixed rules alone filled that, so the scene, the
+// continuity and the camera plan were cut from EVERY clip and still prompt.
+export const PROMPT_LIMIT = 2900;
 
 export const NO_TEXT_RULE =
   'No on-screen text, no subtitles, no captions, no letters, no signs with writing, no logos, no watermarks.';
@@ -28,12 +30,14 @@ export const FACE_RULE =
   "FACE LOCK: same child as the original photo at ANY angle (front, side profile, three-quarter view, turned head) — same face shape, eyes, nose, skin tone and hair, recognisably the same person in every frame, never a different or generic face. Hero's face fully visible and uncovered: no mask, no eye mask, no helmet, no visor. Any other people have their own clearly different faces, hair and clothes — never copies of the hero. " + NO_GARLAND_RULE + " " + OCCUPATION_LOGIC_RULE;
 
 export const REFERENCE_STYLE_RULE =
-  'Cartoonistic animation illustration like the reference storybook: hand-painted animated-film art, NOT semi-realistic/photorealistic/anime/chibi; rich lush magical background (flowers, lanterns, waterfalls, golden light), people/animals only where logically fitting for the job/story (Doctor=HUMAN patients only, never animal patients; Veterinarian=animal patients), vertical portrait. Same child, same face and same outfit every scene.';
+  'Cartoonistic animation illustration like the reference storybook: hand-painted animated-film art, NOT semi-realistic/photorealistic/anime/chibi; rich lush magical background (flowers, lanterns, waterfalls, golden light), people/animals only where logically fitting for the job/story (Doctor=HUMAN patients only, never animal patients; Veterinarian=animal patients). Same child, same face and same outfit every scene.';
 
 export interface PromptPart {
   text: string;
   /** Lower = more important. Parts are cut from the highest number first. */
   priority: number;
+  /** Position in the text (defaults to priority): video models follow the start best. */
+  order?: number;
   /** Never shortened (identity lock, safety). */
   fixed?: boolean;
 }
@@ -69,7 +73,7 @@ export function assemble(parts: PromptPart[], limit = PROMPT_LIMIT): string {
     p.text = target < 40 ? '' : cutAtBoundary(p.text, target);
   }
   const out = items
-    .sort((a, b) => a.priority - b.priority)
+    .sort((a, b) => (a.order ?? a.priority) - (b.order ?? b.priority))
     .map((p) => p.text)
     .filter(Boolean)
     .join(' ');
@@ -85,17 +89,19 @@ export function buildClipPrompt(input: {
   hasAudio: boolean;
 }): string {
   return assemble([
-    { text: input.identityLock, priority: 0, fixed: true },
-    { text: NO_TEXT_RULE, priority: 0, fixed: true },
-    { text: FACE_RULE, priority: 0, fixed: true },
-    { text: REFERENCE_STYLE_RULE, priority: 1, fixed: true },
-    { text: stripDialogue(input.scene), priority: 1 },
-    { text: input.continuity, priority: 2 },
-    { text: input.shot, priority: 3 },
-    { text: input.styleLine, priority: 4 },
+    // Written like a shot: what happens, camera, place, look, sound, then the locks.
+    { text: `ACTION: ${stripDialogue(input.scene)}`, priority: 1, order: 1 },
+    { text: `CAMERA: ${input.shot}`, priority: 3, order: 2 },
+    { text: input.continuity, priority: 2, order: 3 },
+    { text: input.styleLine, priority: 4, order: 4 },
+    { text: REFERENCE_STYLE_RULE, priority: 1, order: 5, fixed: true },
+    { text: input.identityLock, priority: 0, order: 7, fixed: true },
+    { text: FACE_RULE, priority: 0, order: 8, fixed: true },
+    { text: NO_TEXT_RULE, priority: 0, order: 9, fixed: true },
     {
+      order: 6,
       text: input.hasAudio
-        ? 'Ambient sound and soft score only; characters do not speak in this clip (dialogue is added separately).'
+        ? 'Sound: natural ambience and effects that match the action, with a soft score. No speech.'
         : 'Natural, smooth cartoon animation motion; no morphing; face and outfit stay clearly visible and unchanged.',
       priority: 5,
     },

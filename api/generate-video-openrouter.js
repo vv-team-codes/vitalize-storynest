@@ -51,6 +51,7 @@
  * private repo and deploy the function from there.
  */
 'use strict';
+const { Readable } = require('stream');
 
 const PROVIDER_URL = 'https://openrouter.ai/api/v1/videos';
 // Testing phase (user, 5 Dec 2026): cheapest workable model. Mischief-1 is
@@ -87,7 +88,18 @@ const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 // only as fallback when META_API_KEY is absent.
 const META_VIDEO_URL = 'https://api.meta.ai/v1/videos';
 const META_VIDEO_MODEL = process.env.META_VIDEO_MODEL || 'muse-video-2.0';
-const META_DURATIONS = [4, 5, 8]; // caps list; submit clamps 4-30
+const META_DURATIONS = [4, 5, 6, 8]; // caps list; submit clamps 4-30
+const META_MODELS_URL = 'https://api.meta.ai/v1/models';
+// Prompt room: Muse needs the scene, camera, sound AND the locks.
+// The old 1200 cap forced the scene text out of the prompt.
+const META_MAX_PROMPT = 3600;
+const OPENROUTER_MAX_PROMPT = 1200;
+function maxPrompt() { return metaVideo() ? META_MAX_PROMPT : OPENROUTER_MAX_PROMPT; }
+// Asks Muse for its best finish. Meta has no quality setting (720p,
+// 24 fps is the only output), so quality is asked for in words.
+const META_QUALITY_SUFFIX = ' Highest-quality finish: crisp detail, fluid natural motion, stable faces and hands, consistent light, one continuous shot.';
+// Muse adds talking on its own unless told not to; the site adds the voice.
+const NO_SPEECH_SUFFIX = ' No speech, mouths stay closed or react silently.';
 function metaVideo() { return !!process.env.META_API_KEY; }
 const IMAGE_URL_RE = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
@@ -127,6 +139,7 @@ function parseBody(req) {
   return body && typeof body === 'object' ? body : null;
 }
 function upstreamErrorStatus(status) {
+  if (status === 401 || status === 403) return 503; // key refused
   // Clean error only, never the upstream body (it can name
   // providers/models). 402 = the account is out of credits.
   if (status === 402) return 402;
@@ -134,6 +147,7 @@ function upstreamErrorStatus(status) {
   return 502;
 }
 function upstreamErrorName(status) {
+  if (status === 401 || status === 403) return 'not-configured';
   if (status === 402) return 'paid_plan_required';
   if (status === 429) return 'limit';
   return 'unavailable';
@@ -143,7 +157,9 @@ async function handleSubmit(req, res, key) {
   const body = parseBody(req);
   if (!body) return send(res, 400, { error: 'bad-request' });
   let prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
-  if (!prompt || prompt.length > 1200) return send(res, 400, { error: 'bad-request' });
+  if (!prompt || prompt.length > META_MAX_PROMPT) return send(res, 400, { error: 'bad-request' });
+  const cap = maxPrompt();
+  prompt = prompt.slice(0, cap);
   // Identity lock: appended server-side so no caller can forget it.
   // Audit fix: the old lock said "the same boy" for EVERY film (wrong
   // for girls / adults). It is now gender-neutral, and the client may
@@ -158,9 +174,9 @@ async function handleSubmit(req, res, key) {
       ? ' ' + custom
       : ' IDENTITY LOCK: exactly the same person as in the first frame for the whole clip — same face, hair, skin tone and age,' +
         ' face fully uncovered (no mask, no helmet), wearing the exact same outfit in the same colours; no new outfit, no new accessories; other people never look like copies of the hero. Continue seamlessly from the first frame with no cut and no new character.';
-    if (prompt.indexOf(lock.trim().slice(0, 60)) < 0) prompt = prompt.slice(0, 1200 - lock.length) + lock;
+    if (prompt.indexOf(lock.trim().slice(0, 60)) < 0) prompt = prompt.slice(0, cap - lock.length) + lock;
   }
-  if (prompt.length + NO_TEXT_SUFFIX.length <= 1200 && !/no on-screen text/i.test(prompt)) prompt += NO_TEXT_SUFFIX;
+  if (prompt.length + NO_TEXT_SUFFIX.length <= cap && !/no on-screen text/i.test(prompt)) prompt += NO_TEXT_SUFFIX;
   const duration = metaVideo()
     ? Math.min(30, Math.max(4, Math.round(Number(body.duration) || 8)))
     : (DURATIONS.indexOf(body.duration) >= 0 ? body.duration : DURATIONS[DURATIONS.length - 1]);
@@ -191,13 +207,23 @@ async function handleSubmit(req, res, key) {
   let payload;
   if (metaVideo()) {
     const refs = [];
-    if (image) refs.push({ image_url: image });
+    let lead = '';
+    if (image) {
+      refs.push({ image_url: image });
+      lead = 'Open directly on @Image1 as the first frame. Keep the same child, face, outfit, colours and art style as @Image1 throughout. ';
+    }
+    // Optional clear picture of the hero, so the face holds in wide shots.
+    if (typeof body.character_image === 'string' && IMAGE_URL_RE.test(body.character_image) && body.character_image.length <= MAX_IMAGE_CHARS) {
+      refs.push({ image_url: body.character_image });
+      lead += '@Image' + refs.length + ' is only a character reference for the same hero\'s face and outfit; never show it as a shot. ';
+    }
     if (typeof body.last_image === 'string' && IMAGE_URL_RE.test(body.last_image) && body.last_image.length <= MAX_IMAGE_CHARS) {
       refs.push({ image_url: body.last_image });
+      lead += 'End on @Image' + refs.length + '. ';
     }
     payload = {
       model: META_VIDEO_MODEL,
-      prompt: refs.length ? 'Use @Image1 as the first frame and keep the same child, face and outfit throughout. ' + prompt : prompt,
+      prompt: lead + prompt + (/no speech/i.test(prompt) ? '' : NO_SPEECH_SUFFIX) + (withAudio ? '' : ' No music.') + META_QUALITY_SUFFIX,
       duration: duration,
       ratio: aspect,
       resolution: '720p',
@@ -307,7 +333,7 @@ async function handleStatus(req, res, key) {
       // proxy URL (absolute, same host that served this status).
       const host = req.headers && req.headers.host;
       const videoUrl = metaVideo()
-        ? (host ? 'https://' + host : '') + '/api/generate-video-openrouter?action=content&id=' + encodeURIComponent(id)
+        ? (host ? (req.headers['x-forwarded-proto'] === 'http' ? 'http://' : 'https://') + host : '') + '/api/generate-video-openrouter?action=content&id=' + encodeURIComponent(id)
         : (typeof urls[0] === 'string' ? urls[0] : '');
       if (videoUrl) {
         out.video_url = videoUrl;
@@ -322,7 +348,9 @@ async function handleStatus(req, res, key) {
       return send(res, 200, out);
     }
     if (status === 'failed' || status === 'cancelled') {
-      return send(res, 200, { status: 'failed' });
+      const err = data.error && typeof data.error === 'object' ? data.error : {};
+      console.error('video job failed', String(err.code || 'unknown').slice(0, 80));
+      return send(res, 200, { status: 'failed', reason: err.code === 'content_policy_violation' ? 'refused' : 'failed' });
     }
     if (status === 'expired') {
       return send(res, 200, { status: 'failed', error: 'expired' });
@@ -347,15 +375,40 @@ async function handleContent(req, res) {
       headers: { Authorization: 'Bearer ' + process.env.META_API_KEY },
     });
     if (!upstream.ok) return send(res, 502, { error: 'unavailable' });
-    const buf = Buffer.from(await upstream.arrayBuffer());
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Content-Type', 'video/mp4');
-    res.setHeader('Content-Length', String(buf.length));
-    res.status(200).send(buf);
+    const size = upstream.headers && upstream.headers.get('content-length');
+    if (size) res.setHeader('Content-Length', size);
+    // Streamed, not buffered: the host refuses buffered replies over
+    // 4.5 MB, which a 720p clip can exceed.
+    res.status(200);
+    await new Promise(function (resolve, reject) {
+      const body = Readable.fromWeb(upstream.body);
+      body.on('error', reject);
+      res.on('error', reject);
+      res.on('finish', resolve);
+      res.on('close', resolve);
+      body.pipe(res);
+    });
   } catch (e) {
     console.error('video content proxy error', e && e.name ? e.name : 'unknown');
+    if (res.headersSent) return res.destroy(e);
     return send(res, 502, { error: 'unavailable' });
   }
+}
+
+// Free check (lists models, makes nothing): is the Meta key accepted?
+// Only a clear refusal counts as "not ready"; a hiccup does not.
+let keyCheck = { at: 0, ok: true };
+async function metaKeyAccepted() {
+  if (Date.now() - keyCheck.at < 60000) return keyCheck.ok;
+  const controller = new AbortController();
+  const timer = setTimeout(function () { controller.abort(); }, 8000);
+  try {
+    const r = await fetch(META_MODELS_URL, { headers: { Authorization: 'Bearer ' + process.env.META_API_KEY }, signal: controller.signal });
+    keyCheck = { at: Date.now(), ok: r.status !== 401 && r.status !== 403 };
+  } catch (e) { return keyCheck.ok; } finally { clearTimeout(timer); }
+  return keyCheck.ok;
 }
 
 module.exports = async function handler(req, res) {
@@ -369,7 +422,7 @@ module.exports = async function handler(req, res) {
     if (url.searchParams.get('action') === 'content') return handleContent(req, res);
     if (url.searchParams.get('action') === 'capabilities') {
       if (metaVideo()) {
-        return send(res, 200, { has_audio: true, durations: META_DURATIONS, aspects: ASPECTS, frame_types: ['first_frame', 'last_frame'], max_prompt: 1200, ready: true });
+        return send(res, 200, { has_audio: true, durations: META_DURATIONS, aspects: ASPECTS, frame_types: ['first_frame', 'last_frame'], max_prompt: META_MAX_PROMPT, ready: await metaKeyAccepted() });
       }
       return send(res, 200, { has_audio: MODEL_HAS_AUDIO, durations: DURATIONS, aspects: ASPECTS, frame_types: FRAME_TYPES, max_prompt: 1200 });
     }

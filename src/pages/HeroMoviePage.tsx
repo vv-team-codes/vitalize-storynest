@@ -14,7 +14,8 @@ import { useEkiddy } from '../context/EkiddyContext';
 import type { HeroThemeSave } from '../engines/heroThemeProject';
 import { generateThemeBookImages, outlineThemeStory, prepareThemeBook, writeThemeStory } from '../engines/heroThemeBook';
 import { imageServiceGenerator } from '../engines/heroStorybookPipeline';
-import { falVideoClient, generateThemeFilm, movieSlotsFor, planThemeFilm, type FilmShotState, type ThemeFilmCache } from '../engines/heroThemeFilm';
+import { downscaleDataUrl } from '../engines/realImage';
+import { generateThemeFilm, movieMakerReady, movieSlotsFor, planThemeFilm, type FilmShotState, type ThemeFilmCache } from '../engines/heroThemeFilm';
 import type { EkiddyProject } from '../types/ekiddy';
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
@@ -67,6 +68,7 @@ export const HeroMoviePage: React.FC = () => {
   const [pics, setPics] = useState<Record<string, Row>>({});
   const [shots, setShots] = useState<Record<string, FilmShotState>>({});
   const [moviePct, setMoviePct] = useState(0);
+  const [shotPct, setShotPct] = useState<Record<string, number>>({});
   const [live, setLive] = useState<Record<string, string>>({});
   const [movie, setMovie] = useState<{ url: string; name: string } | null>(null);
   const stop = useRef(false);
@@ -75,7 +77,7 @@ export const HeroMoviePage: React.FC = () => {
 
   useEffect(() => {
     let alive = true;
-    falVideoClient.capabilities().then((c) => { if (alive) setReady(c.ready); });
+    movieMakerReady().then((ok) => { if (alive) setReady(ok); });
     return () => { alive = false; };
   }, []);
   useEffect(() => {
@@ -139,7 +141,7 @@ export const HeroMoviePage: React.FC = () => {
     if (!photo || !name.trim()) { setError('Add a clear photo of the child and the child\'s name.'); return; }
     if (!consent) { setError('Please confirm you are the parent or guardian and have permission to use this photo.'); return; }
     if (!keepOpen) { setError('Please tick the box to confirm you will keep this page open.'); return; }
-    setBusy(true); setError(''); setMovie(null); setMoviePct(0); setShots({}); stop.current = false;
+    setBusy(true); setError(''); setMovie(null); setMoviePct(0); setShots({}); setShotPct({}); stop.current = false;
     const theme = HERO_THEMES.find((t) => t.id === choice)!;
     const key = keyOf();
     if (cache.current.key !== key) {
@@ -158,7 +160,7 @@ export const HeroMoviePage: React.FC = () => {
       cache.current.story = story;
       save(story);
 
-      const book = prepareThemeBook(story, { childName: name, gender, age, suitColours: colours || undefined });
+      const book = prepareThemeBook(story, { childName: name, gender, age, suitColours: colours || undefined, look: 'cartoon' });
       const slots = movieSlotsFor(book);
       setPics(Object.fromEntries(slots.map((sl) => [sl, cache.current.images[sl] ? 'ok' : 'wait'])));
       setStage('pictures');
@@ -169,7 +171,9 @@ export const HeroMoviePage: React.FC = () => {
           const hit = cache.current.images[req.slot];
           if (hit) return hit;
           setPics((m) => ({ ...m, [req.slot]: 'work' }));
-          const img = await service(req);
+          // References over 1.4 MB are dropped by the picture service, which would lose the suit and face.
+          const extraReferences = await Promise.all(req.extraReferences.map((r) => downscaleDataUrl(r, 1280).catch(() => r)));
+          const img = await service({ ...req, extraReferences });
           cache.current.images[req.slot] = img;
           setLive((m) => ({ ...m, [req.slot]: img }));
           return img;
@@ -184,12 +188,14 @@ export const HeroMoviePage: React.FC = () => {
       const out = await generateThemeFilm({
         plan, images: cache.current.images, cache: cache.current.film, voice,
         onShot: (id, st) => setShots((s) => ({ ...s, [id]: st })),
+        onShotProgress: (id, p) => setShotPct((s) => ({ ...s, [id]: p })),
         onProgress: setMoviePct,
         isCancelled: () => stop.current,
       });
       if ('error' in out) {
         throw new Error(out.error === 'cancelled' ? 'Stopped. Finished scenes are kept, so you can carry on.'
           : out.error === 'not-configured' ? 'The movie maker is not switched on yet. Please try again soon.'
+          : out.error === 'paid-plan' ? 'The video service is out of credits. Finished scenes are kept, so you can carry on once it is topped up.'
           : out.error);
       }
       const fileName = `${name.trim()}-${theme.label}-movie.${out.extension}`.replace(/\s+/g, '-');
@@ -223,7 +229,7 @@ export const HeroMoviePage: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--section-gap)' }}>
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
         <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}><Clapperboard size={22} /> Superhero Movie</h2>
-        <p className="field-hint" style={{ margin: 0 }}>Upload your child's photo, pick an adventure, and get a cinematic animated movie (about 80 seconds) starring your child as a superhero, with a narrator telling the story.</p>
+        <p className="field-hint" style={{ margin: 0 }}>Upload your child's photo, pick an adventure, and get a cartoon-style animated movie (about 80 seconds) starring your child as a superhero, with a narrator telling the story.</p>
         {ready === false ? (
           <p style={{ margin: 0, padding: '0.6rem 0.8rem', borderRadius: 8, background: 'var(--surface-2, #f3f0ff)', fontWeight: 600 }}>
             Coming soon. The movie maker is being switched on. You can fill in the details now and come back shortly.
@@ -283,7 +289,7 @@ export const HeroMoviePage: React.FC = () => {
         </label>
         <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
           <input type="checkbox" required checked={keepOpen} onChange={(e) => setKeepOpen(e.target.checked)} disabled={busy} />
-          <span>I'll keep this page open while the movie is made (about 15 to 25 minutes). <span aria-hidden="true">*</span></span>
+          <span>I'll keep this page open and in front while the movie is made (about 30 to 45 minutes). <span aria-hidden="true">*</span></span>
         </label>
 
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
@@ -297,9 +303,12 @@ export const HeroMoviePage: React.FC = () => {
 
       {stage !== 'idle' ? (
         <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}><strong>Making the movie</strong><span>{pct}%</span></div>
-          <div style={{ height: 10, background: 'var(--surface-2, #eee)', borderRadius: 6, overflow: 'hidden' }}>
-            <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent, #7c3aed)', transition: 'width .4s' }} />
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+            <h2 style={{ margin: 0, fontSize: '1.15rem' }}>{stage === 'done' ? 'Your movie is ready!' : stage === 'error' ? 'Paused' : 'Making your movie'}</h2>
+            <span style={{ fontSize: '1.6rem', fontWeight: 800 }}>{pct}%</span>
+          </div>
+          <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} style={{ height: 14, borderRadius: 99, background: 'var(--color-surface-2, rgba(255,255,255,0.08))', overflow: 'hidden' }}>
+            <div style={{ width: `${pct}%`, height: '100%', borderRadius: 99, background: stage === 'error' ? 'var(--color-danger)' : 'linear-gradient(90deg, #7c6cff, #ffb347)', transition: 'width 0.6s ease' }} />
           </div>
           <StepRow state={row('story')} label="Writing the story" />
           <StepRow state={row('pictures')} label="Drawing the 14 scenes" detail={picSlots.length ? `${picsOk} of ${picSlots.length}` : undefined} />
@@ -307,7 +316,15 @@ export const HeroMoviePage: React.FC = () => {
           <StepRow state={row('done')} label="Movie ready" />
           {Object.keys(live).length ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: '0.4rem' }}>
-              {movieOrder(live).map((sl) => <img key={sl} src={live[sl]} alt={sl} style={{ width: '100%', borderRadius: 6, outline: shots[shotIdFor(sl)] === 'ok' ? '2px solid var(--color-success, #2bb673)' : 'none' }} />)}
+              {movieOrder(live).map((sl) => {
+                const id = shotIdFor(sl);
+                return (
+                  <div key={sl} style={{ position: 'relative' }}>
+                    <img src={live[sl]} alt={sl} style={{ width: '100%', display: 'block', borderRadius: 6, outline: shots[id] === 'ok' ? '2px solid var(--color-success, #2bb673)' : 'none' }} />
+                    {shots[id] === 'clip' ? <span style={{ position: 'absolute', right: 4, bottom: 4, padding: '1px 6px', borderRadius: 99, fontSize: '0.75rem', fontWeight: 700, color: '#fff', background: 'rgba(0,0,0,0.65)' }}>{shotPct[id] || 0}%</span> : null}
+                  </div>
+                );
+              })}
             </div>
           ) : null}
         </section>

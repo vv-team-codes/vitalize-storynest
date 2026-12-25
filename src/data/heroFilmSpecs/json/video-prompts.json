@@ -2,6 +2,7 @@
   "_about": "Superhero animated movie: JSON video prompt specs (19 Dec 2026), laid out like the person's Corefall sample: Ref, Scene_Setup, timed Beats (From/End), per-character Action/Body/Micro/VFX, Camera (degrees, orbit, distance, lens, target, movement), Sound, Negative. 14 scenes; each animates its book picture as the first frame. {who} = the child; {hero} = the child in the chosen suit. Clip lengths 4 s and 6 s work on both Kling 3 Turbo (3-10 s) and Veo 3.1 (4, 6, 8 s).",
   "Ref": {
     "style": "live-action family superhero film, photorealistic, natural film grain, shallow depth of field",
+    "cartoon_style": "hand-painted cartoon feature animation, exactly the art style of the first frame, rich magical colours, expressive faces, soft painted light; never live action",
     "HERO": "{name}, the {age}-year-old {gender} from the uploaded photo, in an original {colours} hero suit with a plain round chest light, gloves, boots and a short cape; face always uncovered",
     "THREAT": "set per theme (a force of nature or an accident; never a person hurt)",
     "LOCATION": "set per theme",
@@ -17,6 +18,7 @@
     "a strong camera move or strong action, never both",
     "steady face, no morphing, no sudden cuts"
   ],
+  "quality": "Best possible animation quality: fluid motion with real weight, cape and hair follow through, crisp detail, steady recognisable face, one smooth camera move.",
   "safety": "Kid-safe: nobody is hurt, no blood, no weapons. No text, subtitles or logos.",
   "audio": "music and background sound only, no speech or singing (the narrator is added afterwards)",
   "Camera_notes": "angle_deg: positive = camera below the subject looking up, negative = above looking down, 0 = eye level. orbit_deg: how far the camera circles the subject during the shot. distance_m: camera to subject.",
