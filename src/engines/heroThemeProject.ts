@@ -21,6 +21,8 @@ export interface HeroThemeSave {
   story: ThemeStory;
   /** Finished pictures by slot (cover, pNN-wide, pNN-close, back). */
   images: Record<string, string>;
+  /** Movie clips already ordered (scene id -> service job). */
+  clipJobs?: Record<string, string>;
 }
 
 export const heroThemeBookFor = (s: HeroThemeSave): ThemeBook =>

@@ -123,6 +123,19 @@ export function scenePrompt(book: ThemeBook, pg: ThemeStoryPage, layout: ReturnT
   ].filter(Boolean).join(' ').replace(/\s+/g, ' ').replace(/(?<!\.)\.\.(?!\.)/g, '.');
 }
 
+/** Second try for a scene the video service refused: same picture and lines, no action. */
+export function calmScenePrompt(book: ThemeBook, layout: ReturnType<typeof layoutScene>): string {
+  const { durationSec: D, windows } = layout;
+  return [
+    `${D}-second vertical animated storybook scene, one gentle continuous shot that opens directly on the first frame.`,
+    `The picture comes softly to life: ${book.childName} blinks, breathes and smiles, hair and clothes move in a light breeze, the light glows warmly.`,
+    ...windows.map((w) => `At about ${r1(w.start)}s ${w.speaker} says, in ${voiceOf(book, w.speaker)}, with matching lip movement: "${w.line}"`),
+    windows.length ? 'Only the named speaker talks, one at a time, each line once, word for word.' : 'No speech.',
+    'Camera: very slow push-in. Sound: soft magical chimes and a quiet warm score.',
+    'Look: exactly the art style of the first frame, never live action. Cheerful, calm and kid-safe. No text or logos in the picture.',
+  ].join(' ');
+}
+
 /** Plan the whole movie. Scene lengths are final only after `fit` (narrator recorded). */
 export function planStoryMovie(book: ThemeBook, opts: { withSound?: boolean } = {}): ThemeFilmPlan {
   const withSound = opts.withSound !== false;
@@ -148,9 +161,10 @@ export function planStoryMovie(book: ThemeBook, opts: { withSound?: boolean } = 
       characterSlot: pg.wide.outfit === 'suit' || (pg.wide.outfit === 'everyday' && book.story.cover.outfit === 'everyday') ? 'cover' : undefined,
       narration, lines: first.windows, durationSec: first.durationSec,
       motionPrompt: scenePrompt(book, pg, first, withSound),
+      calmPrompt: calmScenePrompt(book, first),
       fit: (sec) => {
         const l = layoutScene(sec, lines);
-        return { durationSec: l.durationSec, lines: l.windows, motionPrompt: scenePrompt(book, pg, l, withSound) };
+        return { durationSec: l.durationSec, lines: l.windows, motionPrompt: scenePrompt(book, pg, l, withSound), calmPrompt: calmScenePrompt(book, l) };
       },
     });
   }

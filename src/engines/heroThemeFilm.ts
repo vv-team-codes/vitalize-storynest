@@ -31,12 +31,14 @@ export interface ThemeFilmShot {
   role: ShotRole;
   durationSec: number;
   motionPrompt: string;
+  /** Quieter wording for a scene the video service refused. */
+  calmPrompt?: string;
   narration: string;
   keyMoment: boolean;
   /** Lines the characters speak inside the clip, with their planned times. */
   lines?: { speaker: string; line: string; start: number; end: number }[];
   /** Final length, lines and prompt once the narrator's real length is known. */
-  fit?: (narrationSec: number) => Pick<ThemeFilmShot, 'durationSec' | 'lines' | 'motionPrompt'>;
+  fit?: (narrationSec: number) => Pick<ThemeFilmShot, 'durationSec' | 'lines' | 'motionPrompt' | 'calmPrompt'>;
 }
 
 export interface ThemeFilmPlan {
@@ -198,6 +200,8 @@ export interface ThemeFilmDeps {
 export interface ThemeFilmCache {
   clips: Record<string, Blob>;
   voices: Record<string, Blob>;
+  /** Service job of each ordered clip, so a clip is fetched again instead of bought again. */
+  jobs?: Record<string, string>;
 }
 
 export type FilmShotState = 'wait' | 'voice' | 'clip' | 'ok' | 'fail';
@@ -257,6 +261,8 @@ export async function generateThemeFilm(args: {
   /** Percent done for one scene's clip. */
   onShotProgress?: (id: string, pct: number) => void;
   onProgress?: (pct: number) => void;
+  /** A clip was ordered, or its order was dropped: keep cache.jobs somewhere safe. */
+  onJobs?: (jobs: Record<string, string>) => void;
   isCancelled?: () => boolean;
 }): Promise<{ blob: Blob; extension: string } | { error: string; failed: string[] }> {
   const deps = args.deps || await defaultThemeFilmDeps();
@@ -264,6 +270,8 @@ export async function generateThemeFilm(args: {
   const caps = await deps.capabilities();
   const { plan, cache } = args;
   const failed: string[] = [];
+  const jobs = (cache.jobs = cache.jobs || {});
+  const setJob = (id: string, job?: string) => { if (job) jobs[id] = job; else delete jobs[id]; args.onJobs?.({ ...jobs }); };
   const N = plan.shots.length;
   // Whole movie: narrator 0-8%, clips 8-90% (each clip moves as it renders), joining 90-100%.
   const clipPct: Record<string, number> = {};
@@ -305,25 +313,34 @@ export async function generateThemeFilm(args: {
       const prep = async (img?: string) => (img && deps.prepareImage ? deps.prepareImage(img).catch(() => img) : img);
       const [firstFrameImage, characterImage] = await Promise.all([prep(frame), prep(shot.characterSlot ? args.images[shot.characterSlot] : undefined)]);
       let ok = false;
-      for (let attempt = 0; attempt < 2 && !ok; attempt++) {
-        const sub = await deps.submitClip({
-          prompt: attempt === 0 ? shot.motionPrompt : `${shot.motionPrompt} Gentle, calm, family-friendly motion.`.slice(0, 2900),
+      // Tries: as directed, then a calmer version, then calmer with only the first frame.
+      let resume = !!jobs[shot.id];
+      for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+        const sub = resume ? { jobId: jobs[shot.id] } : await deps.submitClip({
+          prompt: attempt === 0 ? shot.motionPrompt : shot.calmPrompt || `${shot.motionPrompt} Gentle, calm, family-friendly motion.`.slice(0, 2900),
           duration: lengthFor(shot.durationSec),
           aspectRatio: plan.ratio || HERO_FILM_CONFIG.aspectRatio,
           speech: !!shot.lines?.length,
           withAudio: caps.hasAudio && plan.withSound,
           firstFrameImage,
-          characterImage,
+          characterImage: attempt < 2 ? characterImage : undefined,
           identityLock: true,
           seed: 42,
           characterLock: plan.characterLock,
         });
         if ('error' in sub) { if (['not-configured', 'paid-plan', 'limit'].includes(sub.error)) { fatal = sub.error; failed.push(shot.id); args.onShot?.(shot.id, 'fail'); return; } continue; }
+        if (!resume) setJob(shot.id, sub.jobId);
         const res = await deps.waitClip(sub.jobId, (p) => setClip(shot.id, Math.min(98, p)), cancelled);
         if ('videoUrl' in res) {
           // A download problem must not order (and pay for) the same clip again.
           try { cache.clips[shot.id] = await deps.fetchBlob(res.videoUrl); ok = true; } catch { break; }
         } else if (cancelled()) return;
+        else if (res.error !== 'failed') break; // still rendering or unreachable: keep the order for next time
+        else {
+          setJob(shot.id);
+          if (resume) attempt--; // the old order is gone: start with the first wording
+        }
+        resume = false;
       }
       if (!ok) failed.push(shot.id);
       args.onShot?.(shot.id, ok ? 'ok' : 'fail');

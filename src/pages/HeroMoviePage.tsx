@@ -96,6 +96,9 @@ export const HeroMoviePage: React.FC = () => {
     return () => window.removeEventListener('beforeunload', warn);
   }, [busy]);
 
+  // Leaving the page pauses the movie; the ordered clips are saved and picked up again.
+  useEffect(() => () => { stop.current = true; }, []);
+
   // Reopened from My Creations: restore inputs, story and finished scene pictures.
   useEffect(() => {
     const saved = projects.find((p) => p.id === editingProjectId && p.heroMovie);
@@ -104,7 +107,7 @@ export const HeroMoviePage: React.FC = () => {
     projectRef.current = { id: saved.id, createdAt: saved.createdAt };
     setPhoto(saved.characterUploadDataUrl); setName(h.childName); setGender(h.gender); setAge(h.age);
     setColours(h.suitColours || ''); setChoice(h.themeId); setVoice(h.voice || 'narrator'); setSound(h.sound !== false); setConsent(true);
-    cache.current = { key: [saved.characterUploadDataUrl.length, saved.characterUploadDataUrl.slice(-64), h.childName.trim(), h.gender, h.age, h.suitColours || '', h.themeId].join('|'), story: h.story, images: { ...h.images }, film: { clips: {}, voices: {} } };
+    cache.current = { key: [saved.characterUploadDataUrl.length, saved.characterUploadDataUrl.slice(-64), h.childName.trim(), h.gender, h.age, h.suitColours || '', h.themeId].join('|'), story: h.story, images: { ...h.images }, film: { clips: {}, voices: {}, jobs: { ...h.clipJobs } } };
     setLive({ ...h.images });
     if (saved.film?.video) setMovie({ url: URL.createObjectURL(saved.film.video), name: `${h.childName}-${h.themeLabel}-movie.${saved.film.extension}`.replace(/\s+/g, '-') });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,7 +115,7 @@ export const HeroMoviePage: React.FC = () => {
 
   const save = (story: ThemeStory, film?: { video: Blob; extension: string }) => {
     const theme = HERO_THEMES.find((t) => t.id === choice)!;
-    const h: HeroThemeSave & { voice: string; sound: boolean } = { themeId: theme.id, themeLabel: theme.label, childName: name.trim(), gender, age, suitColours: colours || undefined, story, images: { ...cache.current.images }, voice, sound };
+    const h: HeroThemeSave & { voice: string; sound: boolean } = { themeId: theme.id, themeLabel: theme.label, childName: name.trim(), gender, age, suitColours: colours || undefined, story, images: { ...cache.current.images }, clipJobs: { ...cache.current.film.jobs }, voice, sound };
     const existing = projects.find((p) => p.id === projectRef.current.id);
     const now = new Date().toISOString();
     const proj: EkiddyProject = {
@@ -201,6 +204,7 @@ export const HeroMoviePage: React.FC = () => {
         onShot: (id, st) => setShots((s) => ({ ...s, [id]: st })),
         onShotProgress: (id, p) => setShotPct((s) => ({ ...s, [id]: p })),
         onProgress: setMoviePct,
+        onJobs: () => save(story!),
         isCancelled: () => stop.current,
       });
       if ('error' in out) {
