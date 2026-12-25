@@ -75,7 +75,20 @@ const MAX_LOCK_CHARS = 520;
 const NO_TEXT_SUFFIX = ' No on-screen text, subtitles, letters or logos.';
 const ASPECTS = ['16:9', '9:16'];
 const MAX_IMAGE_CHARS = 3000000; // ~2.2 MB of image bytes as a data URL
-const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+// Meta Muse Video 2 PRIMARY when META_API_KEY set (25 Dec 2026,
+// replaces OpenRouter/Veo — that key was deleted). POST
+// https://api.meta.ai/v1/videos JSON {model,prompt,duration
+// 4-30,ratio,resolution:'720p',reference_images:[{image_url}]},
+// poll GET /v1/videos/{id}, MP4 via GET /v1/videos/{id}/content
+// (auth required, so this endpoint proxies it as ?action=content).
+// Cost $0.08/sec output (4s=$0.32, 8s=$0.64, 10s=$0.80, 30s=$2.40),
+// audio + reference images included. OpenRouter path remains
+// only as fallback when META_API_KEY is absent.
+const META_VIDEO_URL = 'https://api.meta.ai/v1/videos';
+const META_VIDEO_MODEL = process.env.META_VIDEO_MODEL || 'muse-video-2.0';
+const META_DURATIONS = [4, 5, 8]; // caps list; submit clamps 4-30
+function metaVideo() { return !!process.env.META_API_KEY; }
 const IMAGE_URL_RE = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
 function todayKey() {
@@ -148,7 +161,9 @@ async function handleSubmit(req, res, key) {
     if (prompt.indexOf(lock.trim().slice(0, 60)) < 0) prompt = prompt.slice(0, 1200 - lock.length) + lock;
   }
   if (prompt.length + NO_TEXT_SUFFIX.length <= 1200 && !/no on-screen text/i.test(prompt)) prompt += NO_TEXT_SUFFIX;
-  const duration = DURATIONS.indexOf(body.duration) >= 0 ? body.duration : DURATIONS[DURATIONS.length - 1];
+  const duration = metaVideo()
+    ? Math.min(30, Math.max(4, Math.round(Number(body.duration) || 8)))
+    : (DURATIONS.indexOf(body.duration) >= 0 ? body.duration : DURATIONS[DURATIONS.length - 1]);
   const aspect = ASPECTS.indexOf(body.aspect_ratio) >= 0 ? body.aspect_ratio : '16:9';
   const withAudio = body.with_audio !== false;
   let image = null;
@@ -173,30 +188,37 @@ async function handleSubmit(req, res, key) {
   entry.lastAt = Date.now();
   perIp.set(ip, entry);
 
-  const payload = {
-    model: MODEL_ID,
-    prompt: prompt,
-    duration: duration,
-    resolution: RESOLUTION,
-    aspect_ratio: aspect,
-  };
-  if (MODEL_HAS_AUDIO) payload.generate_audio = withAudio;
-  // Model advertises seed support (GET /api/v1/videos/models): one fixed
-  // seed per film reduces face/costume drift between clips.
-  if (Number.isInteger(body.seed) && body.seed >= 0 && body.seed <= 2147483647) payload.seed = body.seed;
-  if (image) {
-    payload.frame_images = [
-      {
-        type: 'image_url',
-        image_url: { url: image },
-        frame_type: 'first_frame',
-      },
-    ];
-  }
-  // Optional end keyframe — only sent when the configured model really
-  // supports last_frame (VIDEO_FRAME_TYPES). Otherwise ignored.
-  if (typeof body.last_image === 'string' && FRAME_TYPES.indexOf('last_frame') >= 0 && IMAGE_URL_RE.test(body.last_image) && body.last_image.length <= MAX_IMAGE_CHARS) {
-    payload.frame_images = (payload.frame_images || []).concat([{ type: 'image_url', image_url: { url: body.last_image }, frame_type: 'last_frame' }]);
+  let payload;
+  if (metaVideo()) {
+    const refs = [];
+    if (image) refs.push({ image_url: image });
+    if (typeof body.last_image === 'string' && IMAGE_URL_RE.test(body.last_image) && body.last_image.length <= MAX_IMAGE_CHARS) {
+      refs.push({ image_url: body.last_image });
+    }
+    payload = {
+      model: META_VIDEO_MODEL,
+      prompt: refs.length ? 'Use @Image1 as the first frame and keep the same child, face and outfit throughout. ' + prompt : prompt,
+      duration: duration,
+      ratio: aspect,
+      resolution: '720p',
+    };
+    if (refs.length) payload.reference_images = refs;
+  } else {
+    payload = {
+      model: MODEL_ID,
+      prompt: prompt,
+      duration: duration,
+      resolution: RESOLUTION,
+      aspect_ratio: aspect,
+    };
+    if (MODEL_HAS_AUDIO) payload.generate_audio = withAudio;
+    if (Number.isInteger(body.seed) && body.seed >= 0 && body.seed <= 2147483647) payload.seed = body.seed;
+    if (image) {
+      payload.frame_images = [{ type: 'image_url', image_url: { url: image }, frame_type: 'first_frame' }];
+    }
+    if (typeof body.last_image === 'string' && FRAME_TYPES.indexOf('last_frame') >= 0 && IMAGE_URL_RE.test(body.last_image) && body.last_image.length <= MAX_IMAGE_CHARS) {
+      payload.frame_images = (payload.frame_images || []).concat([{ type: 'image_url', image_url: { url: body.last_image }, frame_type: 'last_frame' }]);
+    }
   }
   try {
     let upstream;
@@ -204,14 +226,16 @@ async function handleSubmit(req, res, key) {
     const controller = new AbortController();
     const timer = setTimeout(function () { controller.abort(); }, 60000);
     try {
-      upstream = await fetch(PROVIDER_URL, {
+      upstream = await fetch(metaVideo() ? META_VIDEO_URL : PROVIDER_URL, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + key,
-          'HTTP-Referer': 'https://ekiddy.com',
-          'X-Title': 'ekiddy',
-        },
+        headers: metaVideo()
+          ? { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.META_API_KEY }
+          : {
+              'Content-Type': 'application/json',
+              Authorization: 'Bearer ' + key,
+              'HTTP-Referer': 'https://ekiddy.com',
+              'X-Title': 'ekiddy',
+            },
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
@@ -227,7 +251,9 @@ async function handleSubmit(req, res, key) {
     }
     if (!upstream || !upstream.ok) {
       const st = upstream ? upstream.status : 502;
-      console.error('video service submit HTTP', st);
+      let reason = '';
+      if (upstream) { try { reason = (await upstream.text()).slice(0, 300); } catch (e) { /* ignore */ } }
+      console.error('video service submit HTTP', st, reason.replace(/LLM_[A-Za-z0-9_-]+/g, '[redacted]'));
       if (!upstream) return send(res, 502, { error: 'unavailable' });
       const mapped = upstreamErrorStatus(upstream.status);
       return send(res, mapped, { error: upstreamErrorName(upstream.status) });
@@ -253,13 +279,15 @@ async function handleStatus(req, res, key) {
     const timer = setTimeout(function () { controller.abort(); }, 30000);
     let upstream;
     try {
-      upstream = await fetch(PROVIDER_URL + '/' + encodeURIComponent(id), {
+      upstream = await fetch((metaVideo() ? META_VIDEO_URL : PROVIDER_URL) + '/' + encodeURIComponent(id), {
         method: 'GET',
-        headers: {
-          Authorization: 'Bearer ' + key,
-          'HTTP-Referer': 'https://ekiddy.com',
-          'X-Title': 'ekiddy',
-        },
+        headers: metaVideo()
+          ? { Authorization: 'Bearer ' + process.env.META_API_KEY }
+          : {
+              Authorization: 'Bearer ' + key,
+              'HTTP-Referer': 'https://ekiddy.com',
+              'X-Title': 'ekiddy',
+            },
         signal: controller.signal,
       });
     } finally {
@@ -275,7 +303,12 @@ async function handleStatus(req, res, key) {
     if (status === 'completed') {
       const out = { status: 'completed', progress: 100 };
       const urls = Array.isArray(data.urls) ? data.urls : [];
-      const videoUrl = typeof urls[0] === 'string' ? urls[0] : '';
+      // Meta content needs the key, so hand the browser our own
+      // proxy URL (absolute, same host that served this status).
+      const host = req.headers && req.headers.host;
+      const videoUrl = metaVideo()
+        ? (host ? 'https://' + host : '') + '/api/generate-video-openrouter?action=content&id=' + encodeURIComponent(id)
+        : (typeof urls[0] === 'string' ? urls[0] : '');
       if (videoUrl) {
         out.video_url = videoUrl;
       } else {
@@ -294,7 +327,7 @@ async function handleStatus(req, res, key) {
     if (status === 'expired') {
       return send(res, 200, { status: 'failed', error: 'expired' });
     }
-    if (status === 'pending' || status === 'in_progress') {
+    if (status === 'pending' || status === 'in_progress' || status === 'queued') {
       return send(res, 200, { status: status === 'in_progress' ? 'generating' : 'pending' });
     }
     return send(res, 502, { error: 'unavailable' });
@@ -304,20 +337,44 @@ async function handleStatus(req, res, key) {
   }
 }
 
+async function handleContent(req, res) {
+  const url = new URL(req.url || '', 'http://localhost');
+  const id = url.searchParams.get('id') || '';
+  if (!ID_RE.test(id) || !metaVideo()) return send(res, 400, { error: 'bad-request' });
+  try {
+    const upstream = await fetch(META_VIDEO_URL + '/' + encodeURIComponent(id) + '/content', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + process.env.META_API_KEY },
+    });
+    if (!upstream.ok) return send(res, 502, { error: 'unavailable' });
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('Content-Length', String(buf.length));
+    res.status(200).send(buf);
+  } catch (e) {
+    console.error('video content proxy error', e && e.name ? e.name : 'unknown');
+    return send(res, 502, { error: 'unavailable' });
+  }
+}
+
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 200, { ok: true });
   const key = process.env[KEY_ENV];
-  if (!key) return send(res, 503, { error: 'not-configured' });
+  if (!key && !metaVideo()) return send(res, 503, { error: 'not-configured' });
   if (req.method === 'POST') return handleSubmit(req, res, key);
   if (req.method === 'GET') {
     const url = new URL(req.url || '', 'http://localhost');
     if (url.searchParams.get('action') === 'status') return handleStatus(req, res, key);
+    if (url.searchParams.get('action') === 'content') return handleContent(req, res);
     if (url.searchParams.get('action') === 'capabilities') {
-      // Lets the studio adapt (clip length, audio, keyframes) without
-      // revealing the provider or model name.
+      if (metaVideo()) {
+        return send(res, 200, { has_audio: true, durations: META_DURATIONS, aspects: ASPECTS, frame_types: ['first_frame', 'last_frame'], max_prompt: 1200, ready: true });
+      }
       return send(res, 200, { has_audio: MODEL_HAS_AUDIO, durations: DURATIONS, aspects: ASPECTS, frame_types: FRAME_TYPES, max_prompt: 1200 });
     }
     return send(res, 400, { error: 'bad-request' });
   }
   return send(res, 405, { error: 'bad-request' });
 };
+module.exports.metaVideo = metaVideo;
