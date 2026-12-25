@@ -501,6 +501,8 @@ async function handleKeyStatus(req, res) {
     model: fal ? 'muse-image-2' : metaConfigured ? META_MODEL : STORYBOOK_MODEL,
     modelListed: false,
     openrouterKeyConfigured: !!process.env[KEY_ENV],
+    // Whether the key has fal's full "id:secret" form (never the key itself).
+    falKeyComplete: fal ? /^[^:\s]{8,}:[^:\s]{8,}$/.test(auth.key) : undefined,
   };
   // Free models-list checks only (generates nothing, no spend):
   // primary provider for modelListed, OpenAI too when configured

@@ -20,8 +20,8 @@ Files: `src/engines/heroThemeFilm.ts` (plan + making), `src/components/HeroFilmP
 
 Clips come from `api/generate-video-openrouter.js` (the same service as Animation
 Studio) and storybook pictures from `api/generate-image-openrouter.js`. `api/_muse.js`
-decides who runs Muse: fal.ai when `FAL_KEY` is set or when `META_API_KEY` holds a
-fal.ai key (`id:secret`), otherwise Meta directly. The two kinds of key are not
+decides who runs Muse: fal.ai when `FAL_KEY` is set or when `META_API_KEY` holds
+anything but one of Meta's own keys (those start with `LLM`), otherwise Meta directly. The two kinds of key are not
 interchangeable. `MUSE_PROVIDER=fal` or `meta` forces the choice.
 
 Facts checked on 25 Dec 2026 (fal.ai model pages, dev.meta.ai/docs/muse-video):

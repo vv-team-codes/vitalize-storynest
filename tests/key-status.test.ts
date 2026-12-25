@@ -50,7 +50,7 @@ describe('no-spend OpenAI key status check', () => {
   });
 
   it('Meta primary when META_API_KEY set: provider meta, model muse-image-2.0, OpenAI validity still reported', async () => {
-    process.env.META_API_KEY = 'meta-test-secret';
+    process.env.META_API_KEY = 'LLM_meta-test-secret';
     process.env.OPENAI_API_KEY = 'test-secret-value';
     delete process.env.OPENROUTER_API_KEY;
     const urls: string[] = [];
@@ -68,7 +68,7 @@ describe('no-spend OpenAI key status check', () => {
     expect(res.body.openaiKeyValid).toBe(true);
     expect(res.body.model).toBe('muse-image-2.0');
     expect(res.body.modelListed).toBe(true);
-    expect(JSON.stringify(res.body)).not.toContain('meta-test-secret');
+    expect(JSON.stringify(res.body)).not.toContain('LLM_meta-test-secret');
     expect(JSON.stringify(res.body)).not.toContain('test-secret-value');
     expect(urls).toEqual(['https://api.meta.ai/v1/models', 'https://api.openai.com/v1/models']);
     delete process.env.META_API_KEY;
@@ -76,7 +76,7 @@ describe('no-spend OpenAI key status check', () => {
 
   it('provider selection: Meta > OpenAI > none', () => {
     const { storybookProvider } = require('../api/generate-image-openrouter.js');
-    expect(storybookProvider({ META_API_KEY: 'm', OPENAI_API_KEY: 'o' }))
+    expect(storybookProvider({ META_API_KEY: 'LLM_m', OPENAI_API_KEY: 'o' }))
       .toMatchObject({ provider: 'meta', url: 'https://api.meta.ai/v1/images/edits', model: 'muse-image-2.0' });
     expect(storybookProvider({ OPENAI_API_KEY: 'o' }))
       .toMatchObject({ provider: 'openai-direct', url: 'https://api.openai.com/v1/images/edits' });
@@ -84,7 +84,7 @@ describe('no-spend OpenAI key status check', () => {
   });
 
   it('storybook submit routes to Meta edits with reference photo when META_API_KEY set (mocked, no spend)', async () => {
-    process.env.META_API_KEY = 'meta-test-secret';
+    process.env.META_API_KEY = 'LLM_meta-test-secret';
     process.env.OPENAI_API_KEY = 'test-secret-value';
     delete process.env.OPENROUTER_API_KEY;
     const calls: any[] = [];
@@ -103,7 +103,7 @@ describe('no-spend OpenAI key status check', () => {
     expect(res.body.model_used).toBe('muse-image-2.0');
     expect(calls).toHaveLength(1);
     expect(calls[0].u).toBe('https://api.meta.ai/v1/images/edits');
-    expect(calls[0].init.headers.Authorization).toBe('Bearer meta-test-secret');
+    expect(calls[0].init.headers.Authorization).toBe('Bearer LLM_meta-test-secret');
     const payload = JSON.parse(calls[0].init.body);
     expect(payload.model).toBe('muse-image-2.0');
     expect(payload.images).toEqual([{ image_url: 'data:image/jpeg;base64,AAAA' }]);

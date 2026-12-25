@@ -11,7 +11,7 @@ function mockRes() {
 describe('Meta Muse Video 2 path (mocked, no spend)', () => {
   beforeEach(() => { vi.resetModules(); });
   it('submit routes to Meta /v1/videos with reference image, duration clamped', async () => {
-    process.env.META_API_KEY = 'meta-test-secret';
+    process.env.META_API_KEY = 'LLM_meta-test-secret';
     delete process.env.OPENROUTER_API_KEY;
     const calls: any[] = [];
     (globalThis as any).fetch = vi.fn(async (u: string, init: any) => {
@@ -37,7 +37,7 @@ describe('Meta Muse Video 2 path (mocked, no spend)', () => {
     delete process.env.META_API_KEY;
   });
   it('capabilities + completed status give proxy content URL', async () => {
-    process.env.META_API_KEY = 'meta-test-secret';
+    process.env.META_API_KEY = 'LLM_meta-test-secret';
     (globalThis as any).fetch = vi.fn(async () => ({
       ok: true, status: 200, json: async () => ({ status: 'completed' }),
     }));
@@ -57,7 +57,7 @@ describe('Meta Muse Video 2 path (mocked, no spend)', () => {
 
 describe('Muse best-quality prompts, progress and downloads (25 Dec 2026)', () => {
   const post = async (body: any, ip: string) => {
-    process.env.META_API_KEY = 'meta-test-secret';
+    process.env.META_API_KEY = 'LLM_meta-test-secret';
     let payload: any;
     (globalThis as any).fetch = vi.fn(async (_u: string, init: any) => { payload = JSON.parse(init.body); return { ok: true, status: 200, json: async () => ({ id: 'vid_1' }) }; });
     const res = mockRes();

@@ -19,7 +19,9 @@ describe('Muse through fal.ai (mocked, no spend)', () => {
     expect(museAuth({ META_API_KEY: ` ${KEY}\n` })).toEqual({ provider: 'fal', key: KEY });
     expect(museAuth({ META_API_KEY: 'LLM|123|abc' }).provider).toBe('meta');
     expect(museAuth({ META_API_KEY: 'x', FAL_KEY: 'y' })).toEqual({ provider: 'fal', key: 'y' });
-    expect(museAuth({ META_API_KEY: 'plain', MUSE_PROVIDER: 'fal' }).provider).toBe('fal');
+    expect(museAuth({ META_API_KEY: `"Key ${KEY}"` }).key).toBe(KEY);
+    expect(museAuth({ META_API_KEY: 'plain' }).provider).toBe('fal');
+    expect(museAuth({ META_API_KEY: 'plain', MUSE_PROVIDER: 'meta' }).provider).toBe('meta');
     expect(museAuth({})).toBeNull();
   });
 
