@@ -822,7 +822,7 @@ export const DreamJobStoryBookPage: React.FC<DreamJobStoryBookSectionProps> = ({
           </ul>
         )}
         <p className="field-hint" style={{ margin: 0 }}>
-          {`First one storyboard image is created: cover + ${PAGES} chapter panels${storyboardPlan(PAGES).hasBackPanel ? ' + back cover panel' : ''} (Credits: ~$0.07). Check it, then one Create PDF button automatically makes every picture in HD for the PDF (credits on the button).`}
+          {`First one storyboard image is created: cover + ${PAGES} chapter panels${storyboardPlan(PAGES).hasBackPanel ? ' + back cover panel' : ''} (Credits: ~$0.01). Check it, then one Create PDF button automatically makes every picture in HD for the PDF (credits on the button).`}
         </p>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="field-group" style={{ flex: '1 1 220px' }}>

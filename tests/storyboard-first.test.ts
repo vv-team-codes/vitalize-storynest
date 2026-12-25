@@ -97,7 +97,7 @@ describe('storyboard-first grid', () => {
     }
     expect(storyboardButtonLabel(false, false)).toBe('Create storyboard (1 storyboard image)');
     expect(storyboardButtonLabel(false, true)).toContain('Regenerate storyboard');
-    expect(STORYBOARD_COST_USD_ESTIMATE).toBe(0.07);
+    expect(STORYBOARD_COST_USD_ESTIMATE).toBe(0.01);
   });
 
   it('UI wiring: two buttons both flows, OpenAI pin, no-text suffix on storyboard too', () => {
@@ -112,7 +112,9 @@ describe('storyboard-first grid', () => {
       expect(src).not.toContain('Continue my storybook');
     }
     expect(api).toContain('api.openai.com/v1/images/edits');
-    expect(api).toContain('openai-key-missing-on-server');
+    expect(api).toContain('meta-and-openai-keys-missing-on-server');
+    expect(api).toContain('https://api.meta.ai/v1/images/edits');
+    expect(api).toContain('muse-image-2.0');
     expect(api).toContain('prompt: prompt + textSuffix');
   });
 });

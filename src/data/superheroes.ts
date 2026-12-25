@@ -42,7 +42,7 @@ export type PowerPath = string;
  * pages + back cover (dedication/about removed, so no picture is
  * ever repeated). Front and back covers each get their OWN
  * generated image: total pages = story + 2 and generated images
- * = story + 2 (5 story pages = 7 images ≈ $0.49). */
+ * = story + 2 (5 story pages = 7 images ≈ $0.06). */
 export const MIN_STORY_PAGES = 5;
 export const MAX_STORY_PAGES = 15;
 export const DEFAULT_STORY_PAGES = 10;

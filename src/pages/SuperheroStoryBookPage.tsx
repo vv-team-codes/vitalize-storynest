@@ -84,7 +84,7 @@ type StageState = 'waiting' | 'making' | 'done' | 'failed';
 // Book structure (16 Dec 2026): front cover + typed story pages
 // (5-15) + back cover. Dedication/About removed. Front and back
 // covers each get their OWN generated image, so generated images
-// = story pages + 2 and credits say so (5 story = 7 ≈ $0.49).
+// = story pages + 2 and credits say so (5 story = 7 images ≈ $0.06).
 
 export interface SuperheroStoryBookSectionProps {
   externalPhoto?: string;
@@ -356,7 +356,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             outfit: `hero suit: ${heroSuitRule(savedHero, sv.gender)}`, footer: `A storybook starring ${child}` },
           ...chs.map((c, i) => ({ kind: 'chapter' as const,
             expression: expressionForChapter(i, savedPages), emotion: emotionForChapter(i, savedPages).label,
-            banner: `CHAPTER ${i + 1} - POWER ${c.power}% - ${c.suitStatus.toUpperCase()}`, title: c.heading,
+            banner: `CHAPTER ${i + 1}`, title: c.heading,
             paragraph: heroShortParagraph(c, child, name, sv.gender), scene: c.scene,
             outfit: c.outfit === 'suit' ? `hero suit: ${heroSuitRule(savedHero, sv.gender)}` : 'normal everyday clothes only — NO hero suit, NO cape, NO armour, NO emblem yet; the suit comes only after the power/hammer reaches the hand',
             footer: `${title} - Story page ${i + 1} of ${savedPages}` })),
@@ -649,7 +649,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
           kind: 'chapter' as const,
           expression: expressionForChapter(i, storyPages),
           emotion: emotionForChapter(i, storyPages).label,
-          banner: `CHAPTER ${i + 1} - POWER ${c.power}% - ${c.suitStatus.toUpperCase()}`,
+          banner: `CHAPTER ${i + 1}`,
           title: c.heading,
           paragraph: heroShortParagraph(c, child, heroName, gender),
           scene: c.scene,
@@ -961,7 +961,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             />
             <span className="field-hint" role={pagesValid ? undefined : 'alert'} style={pagesValid ? undefined : { color: 'var(--color-danger)' }}>
               {pagesValid
-                ? `Type ${MIN_STORY_PAGES} to ${MAX_STORY_PAGES} story pages. Front cover and back cover are always added, each with its own picture: ${storyPages} story pages = ${bookTotalPages(storyPages)} pages and ${totalImages} pictures total (front cover + ${storyPages} story + back cover), One storyboard image with cover + ${storyPages} chapter panels${storyboardPlan(storyPages).hasBackPanel ? ' + back cover panel' : ''} is created first (Credits: ~$0.07). Then one Create PDF button automatically makes every picture in HD for the PDF (credits shown on the button).`
+                ? `Type ${MIN_STORY_PAGES} to ${MAX_STORY_PAGES} story pages. Front cover and back cover are always added, each with its own picture: ${storyPages} story pages = ${bookTotalPages(storyPages)} pages and ${totalImages} pictures total (front cover + ${storyPages} story + back cover), One storyboard image with cover + ${storyPages} chapter panels${storyboardPlan(storyPages).hasBackPanel ? ' + back cover panel' : ''} is created first (Credits: ~$0.01). Then one Create PDF button automatically makes every picture in HD for the PDF (credits shown on the button).`
                 : storyPagesError(typedStoryPages)}
             </span>
           </div>
@@ -1417,7 +1417,7 @@ const HeroBookPage: React.FC<{
     <div style={{ ...frame, padding: '5% 6% 4.5%' }}>
       <div style={{ background: '#3a1c6b', borderRadius: 14, padding: '3.5% 5%', textAlign: 'center', flex: 'none' }}>
         <div style={{ color: '#ffd13f', fontWeight: 700, fontSize: 'clamp(0.52rem, 1.6vw, 0.68rem)', letterSpacing: '0.05em' }}>
-          {approved ? `CHAPTER ${i + 1}` : `CHAPTER ${i + 1} • POWER ${chapter.power}% • ${chapter.suitStatus.toUpperCase()}`}
+          {`CHAPTER ${i + 1}`}
         </div>
         <h3 style={{ color: '#fff', fontSize: 'clamp(1.1rem, 3.8vw, 1.6rem)', margin: '0.25rem 0 0' }}>{approved ? approved[i].heading : chapter.heading}</h3>
       </div>

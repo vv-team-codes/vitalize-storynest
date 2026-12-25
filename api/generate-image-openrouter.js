@@ -83,9 +83,31 @@ const PER_IP_MIN_GAP_MS = 3000;
 // OpenRouter for storybook). Key ONLY from server env
 // OPENAI_API_KEY (Vercel dashboard), never site code/chat.
 // Model configurable via env; no fallback to any other provider.
+// Meta Muse Image 2 PRIMARY for storybook (25 Dec 2026): when
+// META_API_KEY is set in server env, storybook pictures go to the
+// OpenAI-compatible Meta endpoint (same request shape: POST
+// /images/edits with the reference photo in the images array,
+// same safety suffix / size / quality). OpenAI direct is the
+// fallback ONLY when META_API_KEY is absent. No other provider.
 const STORYBOOK_MODEL = process.env.OPENAI_STORYBOOK_IMAGE_MODEL || process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-flare';
 const STORYBOOK_QUALITY = process.env.OPENAI_STORYBOOK_IMAGE_QUALITY || 'high';
 const OPENAI_EDITS_URL = 'https://api.openai.com/v1/images/edits';
+const META_MODEL = process.env.META_IMAGE_MODEL || 'muse-image-2.0';
+const META_EDITS_URL = 'https://api.meta.ai/v1/images/edits';
+const META_MODELS_URL = 'https://api.meta.ai/v1/models';
+
+// Storybook provider selection: Meta first when its key is
+// configured, else OpenAI direct, else null (honest 503).
+function storybookProvider(env) {
+  const e = env || process.env;
+  if (e.META_API_KEY) {
+    return { provider: 'meta', url: META_EDITS_URL, key: e.META_API_KEY, model: META_MODEL };
+  }
+  if (e.OPENAI_API_KEY) {
+    return { provider: 'openai-direct', url: OPENAI_EDITS_URL, key: e.OPENAI_API_KEY, model: STORYBOOK_MODEL };
+  }
+  return null;
+}
 const REFERENCE_MODELS = [
   // Stronger face-identity model FIRST (16 Dec 2026, Thor book:
   // the lite model changed the child's face on every page).
@@ -251,6 +273,7 @@ async function handleSubmit(req, res, key) {
   // With a reference photo: reference-capable models only, so the
   // child's face is kept (OpenAI image edits, then OpenRouter models
   // that take input_references), then text-only as a last resort.
+  const sbProvider = storybook ? storybookProvider() : null;
   const attempts = [];
   const size = ar === '9:16' || ar === '3:4' ? '1024x1536' : (ar === '1:1' ? '1024x1024' : '1536x1024');
   const orHeaders = { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' };
@@ -260,14 +283,14 @@ async function handleSubmit(req, res, key) {
     // backoff, same request_id, live status between attempts), so
     // a busy model never looks stuck and never double-charges.
     // The model name is returned to the client — never silent.
-    if (process.env.OPENAI_API_KEY) {
+    if (sbProvider) {
       attempts.push({
-        url: OPENAI_EDITS_URL,
-        key: process.env.OPENAI_API_KEY,
+        url: sbProvider.url,
+        key: sbProvider.key,
         headers: {},
         usesReference: true,
         payload: {
-          model: STORYBOOK_MODEL,
+          model: sbProvider.model,
           prompt: prompt + textSuffix,
           images: allRefs.map(function (r) { return { image_url: r }; }),
           size: size,
@@ -278,7 +301,7 @@ async function handleSubmit(req, res, key) {
     } else {
       // Honest setup error: storybook never falls back to
       // OpenRouter or a weaker model (user 18 Dec 2026).
-      return send(res, 503, { error: 'not-configured', reason: 'openai-key-missing-on-server', model_tried: STORYBOOK_MODEL });
+      return send(res, 503, { error: 'not-configured', reason: 'meta-and-openai-keys-missing-on-server', model_tried: META_MODEL });
     }
   } else if (reference) {
     if (process.env.OPENAI_API_KEY) {
@@ -414,7 +437,7 @@ async function handleSubmit(req, res, key) {
       if (a + 1 < attempts.length) await new Promise(function (r) { setTimeout(r, 1500); });
     }
   }
-  const errBody = { tried: tried, upstream_status: lastUpstreamStatus || undefined, reason: lastUpstreamReason || undefined, model_used: null, model_tried: storybook ? STORYBOOK_MODEL : null };
+  const errBody = { tried: tried, upstream_status: lastUpstreamStatus || undefined, reason: lastUpstreamReason || undefined, model_used: null, model_tried: storybook ? (sbProvider ? sbProvider.model : META_MODEL) : null };
   if (lastKind === 'refusal') return send(res, 422, Object.assign({ error: 'refusal' }, errBody));
   if (lastKind === 'bad-request') return send(res, 400, Object.assign({ error: 'bad-request' }, errBody));
   if (lastKind === 'credits') return send(res, 402, Object.assign({ error: 'credits' }, errBody));
@@ -425,42 +448,59 @@ async function handleSubmit(req, res, key) {
   }, errBody));
 }
 
-// No-spend key verification (18 Dec 2026): GET ?action=key-status
-// proves the direct OpenAI key is configured AND accepted by OpenAI
-// (models list is free, generates nothing) without ever exposing
-// the key value. Also reports whether the storybook model is in
-// the account's model list.
+// No-spend key verification (18 Dec 2026; Meta primary 25 Dec
+// 2026): GET ?action=key-status proves the configured key(s) are
+// accepted (models list is free, generates nothing) without ever
+// exposing key values. provider is 'meta' when META_API_KEY is
+// set, else 'openai-direct'; model follows the provider.
 async function handleKeyStatus(req, res) {
-  const configured = !!process.env.OPENAI_API_KEY;
+  const metaConfigured = !!process.env.META_API_KEY;
+  const openaiConfigured = !!process.env.OPENAI_API_KEY;
   const out = {
-    provider: 'openai-direct',
-    openaiKeyConfigured: configured,
+    provider: metaConfigured ? 'meta' : 'openai-direct',
+    metaKeyConfigured: metaConfigured,
+    metaKeyValid: false,
+    openaiKeyConfigured: openaiConfigured,
     openaiKeyValid: false,
-    model: STORYBOOK_MODEL,
+    model: metaConfigured ? META_MODEL : STORYBOOK_MODEL,
     modelListed: false,
     openrouterKeyConfigured: !!process.env[KEY_ENV],
   };
-  if (!configured) return send(res, 200, out);
-  try {
+  // Free models-list checks only (generates nothing, no spend):
+  // primary provider for modelListed, OpenAI too when configured
+  // so openaiKeyValid keeps its old meaning. Key values never leave.
+  async function checkModels(url, key) {
     const controller = new AbortController();
     const timer = setTimeout(function () { controller.abort(); }, 10000);
-    let upstream;
     try {
-      upstream = await fetch('https://api.openai.com/v1/models', {
+      const upstream = await fetch(url, {
         method: 'GET',
-        headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY },
+        headers: { Authorization: 'Bearer ' + key },
         signal: controller.signal,
       });
+      let ids = [];
+      if (upstream.ok) {
+        const data = await upstream.json();
+        ids = data && Array.isArray(data.data) ? data.data.map(function (m) { return m && m.id; }) : [];
+      }
+      return { ok: upstream.ok, status: upstream.status, ids: ids };
+    } catch (e) {
+      return { ok: false, status: 0, ids: [] };
     } finally { clearTimeout(timer); }
-    out.openaiKeyValid = upstream.ok;
-    out.upstreamStatus = upstream.status;
-    if (upstream.ok) {
-      const data = await upstream.json();
-      const ids = data && Array.isArray(data.data) ? data.data.map(function (m) { return m && m.id; }) : [];
-      out.modelListed = ids.indexOf(STORYBOOK_MODEL) !== -1;
+  }
+  if (metaConfigured) {
+    const meta = await checkModels(META_MODELS_URL, process.env.META_API_KEY);
+    out.metaKeyValid = meta.ok;
+    out.upstreamStatus = meta.status;
+    out.modelListed = meta.ids.indexOf(META_MODEL) !== -1;
+  }
+  if (openaiConfigured) {
+    const openai = await checkModels('https://api.openai.com/v1/models', process.env.OPENAI_API_KEY);
+    out.openaiKeyValid = openai.ok;
+    if (!metaConfigured) {
+      out.upstreamStatus = openai.status;
+      out.modelListed = openai.ids.indexOf(STORYBOOK_MODEL) !== -1;
     }
-  } catch (e) {
-    out.upstreamStatus = 0;
   }
   return send(res, 200, out);
 }
@@ -487,7 +527,7 @@ module.exports = async function handler(req, res) {
     }
   }
   const key = process.env[KEY_ENV];
-  if (!key && !process.env.OPENAI_API_KEY) return send(res, 503, { error: 'not-configured' });
+  if (!key && !process.env.OPENAI_API_KEY && !process.env.META_API_KEY) return send(res, 503, { error: 'not-configured' });
   if (req.method === 'POST') return handleSubmit(req, res, key);
   if (req.method === 'GET') {
     const url = new URL(req.url || '', 'http://localhost');
@@ -498,3 +538,4 @@ module.exports = async function handler(req, res) {
 };
 
 module.exports.classifyUpstream = classifyUpstream;
+module.exports.storybookProvider = storybookProvider;

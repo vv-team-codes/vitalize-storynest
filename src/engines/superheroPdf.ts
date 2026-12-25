@@ -71,7 +71,7 @@ export async function buildSuperheroPdf(
       return storyPage(
         imageNames, i, images[i],
         {
-          kicker: `CHAPTER ${i + 1}  -  POWER ${chapter.power}%  -  ${chapter.suitStatus.toUpperCase()}`,
+          kicker: `CHAPTER ${i + 1}`,
           heading: custom?.heading?.trim() || chapter.heading,
           paragraph: custom?.text?.trim() || heroShortParagraph(chapter, child, heroName, gender),
         },

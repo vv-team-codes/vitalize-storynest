@@ -12,9 +12,10 @@ describe('perfect Thor faults', () => {
     expect(hybridTitle(b)).toBe('Thor the Hero');
     expect(hybridTitle(b)).not.toMatch(/Thor the Thor|Superhero/);
   });
-  it('multi-panel comic page, bubbles to respective people, no duplicate in panel', () => {
+  it('full-bleed 1-3 panel illustration, bubbles to respective people, no duplicate face', () => {
     for (const s of [COMIC_COMPOSITION, MASTER_PANELS]) {
-      expect(s).toMatch(/multi-panel comic/i);
+      expect(s).toMatch(/full-bleed rich illustration/i);
+      expect(s).toMatch(/1-3 panels/i);
       expect(s).toMatch(/respective people/i);
       expect(s).toMatch(/duplicate/i);
       expect(s).toMatch(/NOT cartoonish/i);
@@ -28,12 +29,12 @@ describe('perfect Thor faults', () => {
     expect(page).not.toContain('A SUPERHERO ADVENTURE');
     const cover = comicPage(['Im1'], 0, img, { kind: 'cover', title: 'Thor the Hero', paragraph: 'A brave kind heart.', kicker: 'A SUPERHERO ADVENTURE' }, 1);
     expect(cover).not.toContain('ADVENTURE');
-    expect(cover).toContain('THOR'); expect(cover).toContain('HERO');
+    expect(cover).toContain('Thor'); expect(cover).toContain('Hero');
   });
   it('chapter PDF does not reuse photo as inset (one image draw)', () => {
     const ch = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'Thor Lifts the Hammer', paragraph: 'Thor lifted the hammer high with courage.', chapterNumber: 2 }, 4);
     expect((ch.match(/\/Im1 Do/g) || []).length).toBe(1);
-    expect(ch).toContain('THOR LIFTS THE HAMMER');
+    expect(ch).toContain('2. Thor Lifts the Hammer');
   });
   it('back outfit uses earned/template outfit in hybrid path', () => {
     const page = readFileSync('src/pages/SuperheroStoryBookPage.tsx', 'utf8');

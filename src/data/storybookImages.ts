@@ -7,10 +7,18 @@
 
 /** Estimated OpenRouter price for the storybook-only OpenAI image
  * model (openai/gpt-image-2.6-sunburst, high quality, 3:4, up to
- * 4 reference images): ~$0.07/image. Token-billed ($30/1M output
- * image tokens + $8/1M input image tokens, verified 17 Dec 2026),
+ * 4 reference images): ~$0.01/image (Meta Muse Image 2 primary since 25 Dec 2026;
+ * OpenAI direct fallback only when META_API_KEY is absent),
  * so always shown to the user labelled as an estimate. */
-export const IMAGE_PRICE_USD_ESTIMATE = 0.07;
+export const IMAGE_PRICE_USD_ESTIMATE = 0.01;
+
+/** HD picture-set cost estimates by story pages (Meta primary):
+ * 5p ~$0.06, 10p ~$0.12, 15p ~$0.17. Other page counts use
+ * (pages + 2 covers) x ~$0.01. */
+export const HD_COST_USD_ESTIMATES: Record<number, number> = { 5: 0.06, 10: 0.12, 15: 0.17 };
+export const storybookHdCostUsd = (storyPages: number): number =>
+  HD_COST_USD_ESTIMATES[storyPages] ??
+  Math.round((storyPages + 2) * IMAGE_PRICE_USD_ESTIMATE * 100) / 100;
 
 /** Mandatory non-story pages: front cover + back cover. */
 export const COVER_PAGES = 2;
@@ -27,12 +35,11 @@ export interface StorybookCostEstimate {
   label: string;
 }
 
-/** Credits formula: (story pages + 2 cover images) x ~$0.07 (OpenAI
- * face-identity model, 16 Dec 2026). 5 story pages = 7 images
- * ≈ $0.49; 10 = 12 ≈ $0.84; 15 = 17 ≈ $1.19. */
+/** Credits (Meta estimates): 5 story pages (7 images) ≈ $0.06;
+ * 10 (12 images) ≈ $0.12; 15 (17 images) ≈ $0.17. */
 export const storybookCostEstimate = (storyPages: number): StorybookCostEstimate => {
   const images = bookImageCount(storyPages);
-  const costUsd = images * IMAGE_PRICE_USD_ESTIMATE;
+  const costUsd = storybookHdCostUsd(storyPages);
   return {
     storyPages,
     totalPages: storyPages + COVER_PAGES,

@@ -27,12 +27,12 @@ const panelsFor = (n: number): StoryboardPanel[] => {
 describe('HD pictures automatic in Create PDF (corrected flow 18 Dec 2026)', () => {
   it('cost labels by page count: additional and total incl storyboard', () => {
     expect(ultraHdPanelCount(5)).toBe(7);
-    expect(ultraHdAdditionalCost(5)).toBe(0.49);
-    expect(ultraHdAdditionalCost(10)).toBe(0.84);
-    expect(ultraHdAdditionalCost(15)).toBe(1.19);
-    expect(ultraHdTotalCost(5)).toBe(0.56);
-    expect(ultraHdTotalCost(10)).toBe(0.91);
-    expect(ultraHdTotalCost(15)).toBe(1.26);
+    expect(ultraHdAdditionalCost(5)).toBe(0.06);
+    expect(ultraHdAdditionalCost(10)).toBe(0.12);
+    expect(ultraHdAdditionalCost(15)).toBe(0.17);
+    expect(ultraHdTotalCost(5)).toBe(0.07);
+    expect(ultraHdTotalCost(10)).toBe(0.13);
+    expect(ultraHdTotalCost(15)).toBe(0.18);
     expect(ultraHdButtonLabel({ storyPages: 5, doneCount: 0, making: false }))
       .toBe('Create PDF (7 HD pictures)');
     expect(ultraHdButtonLabel({ storyPages: 10, doneCount: 0, making: false })).toBe('Create PDF (12 HD pictures)');

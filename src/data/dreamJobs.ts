@@ -214,7 +214,7 @@ export function dreamStoryParagraph(
 
 /** Occupations book: 10 fixed story stages + front cover + back
  * cover, each cover its OWN generated image (dedication/about
- * removed). Generated images = 12, credits ≈ $0.84. */
+ * removed). Generated images = 12, credits ≈ $0.12. */
 export const DREAM_STORY_PAGES = DREAM_STAGES.length; // 10
 export const DREAM_BOOK_PAGES = DREAM_STORY_PAGES + 2; // + covers = 12
 export const DREAM_BOOK_IMAGES = bookImageCount(DREAM_STORY_PAGES); // 12

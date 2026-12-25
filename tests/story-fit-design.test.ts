@@ -20,8 +20,8 @@ describe('story fit + design (sir 24 Dec 2026)', () => {
     const hd = ultraHdPanelPrompt({ panel: ch1 as any, ultraIndex: 1, storyPages: 15, childName: 'Ram', gender: 'boy' });
     expect(hd).toContain('STORY FIT');
     expect(hd).toContain('helping neighbours');
-    expect(hd).toContain('Panel 1 (wide opening)');
-    expect(hd).toContain('Panel 5 (ending detail)');
+    expect(hd).toContain('Beat 1 (opening, main scene setting)');
+    expect(hd).toContain('Beat 5 (ending detail, small inset if used)');
     expect(hd).toContain('NO hammer');
     expect(hd).not.toContain('prop: a thunder hammer');
     expect(hd).toContain('"I wish I could help everyone"');
@@ -67,9 +67,9 @@ describe('story fit + design (sir 24 Dec 2026)', () => {
     expect(COMIC_PAGE.h).toBeGreaterThan(COMIC_PAGE.w);
     const img = { bytes: new Uint8Array([1]), width: 1024, height: 1536 };
     const page = comicPage(['Im1'], 0, img, { kind: 'chapter', title: 'A Normal Day', chapterNumber: 1, paragraph: ch1.paragraph, seed: 'Ram-book' }, 3);
-    expect(page).toContain('1. A NORMAL DAY');
+    expect(page).toContain('1. A Normal Day');
     expect(page).toContain('kind, curious child'); // exact chapter narration printed from same story object
-    const m = page.match(/q ([\d.]+) 0 0 ([\d.]+) [\d.]+ [\d.]+ cm \/Im1 Do/);
-    expect(Number(m![1])).toBeGreaterThan(430); // image large in portrait, narration strip reserved below
+    const m = page.match(/q ([\d.]+) 0 0 ([\d.]+) -?[\d.]+ -?[\d.]+ cm \/Im1 Do/);
+    expect(Number(m![1])).toBeGreaterThan(590); // full-bleed illustration, cream strip reserved below
   });
 });

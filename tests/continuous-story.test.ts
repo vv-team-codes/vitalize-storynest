@@ -93,12 +93,14 @@ describe('one continuous story', () => {
     expect(prompt).toMatch(/ONE continuous story/);
   });
 
-  it('chapter image never overlaps narration strip or page tag', () => {
+  it('chapter illustration ~85% above cream strip, page number inside strip', () => {
     const strip = chapterNarrationStrip();
-    expect(PAGE_TAG_TOP).toBeLessThan(strip.bottom);
+    expect(strip.bottom).toBe(0);
+    expect(strip.height / COMIC_PAGE.h).toBeCloseTo(0.15, 2);
+    expect(PAGE_TAG_TOP).toBeLessThan(strip.top);
     const img = { bytes: new Uint8Array(), width: 1024, height: 1365 };
-    const box = comicImageBox(img, 20, strip.top, COMIC_PAGE.w - 40, COMIC_PAGE.h - 28 - 38 - strip.top);
+    const box = comicImageBox(img, 0, strip.top, COMIC_PAGE.w, COMIC_PAGE.h - strip.top);
     expect(box.y).toBeGreaterThanOrEqual(strip.top);
-    expect(box.y + box.h).toBeLessThanOrEqual(COMIC_PAGE.h - 28 - 38 + 0.01);
+    expect(box.y + box.h).toBeLessThanOrEqual(COMIC_PAGE.h + 0.01);
   });
 });

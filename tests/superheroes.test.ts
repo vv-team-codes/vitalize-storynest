@@ -155,11 +155,11 @@ describe('superhero storybook', () => {
       const est = bookCostEstimate(story);
       expect(est.images).toBe(story + 2);
       expect(est.totalPages).toBe(story + 2);
-      expect(est.costUsd).toBeCloseTo((story + 2) * 0.07, 10);
+      expect(est.costUsd).toBeCloseTo(({5:0.06,10:0.12,15:0.17} as any)[story] ?? (story + 2) * 0.01, 10);
     }
-    expect(bookCostEstimate(5).label).toBe('Estimated cost: ~$0.49 (7 images: front cover + 5 story + back cover)');
-    expect(bookCostEstimate(10).label).toBe('Estimated cost: ~$0.84 (12 images: front cover + 10 story + back cover)');
-    expect(bookCostEstimate(15).label).toBe('Estimated cost: ~$1.19 (17 images: front cover + 15 story + back cover)');
+    expect(bookCostEstimate(5).label).toBe('Estimated cost: ~$0.06 (7 images: front cover + 5 story + back cover)');
+    expect(bookCostEstimate(10).label).toBe('Estimated cost: ~$0.12 (12 images: front cover + 10 story + back cover)');
+    expect(bookCostEstimate(15).label).toBe('Estimated cost: ~$0.17 (17 images: front cover + 15 story + back cover)');
     expect(storyChapterCount(4)).toBe(10);
     expect(storyChapterCount(16)).toBe(10);
     expect(storyPagesError(15)).toBeNull();

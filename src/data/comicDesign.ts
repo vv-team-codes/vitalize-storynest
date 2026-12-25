@@ -20,7 +20,7 @@ export const MASTER_STORY_ENGINE =
 export const MASTER_VISUAL =
   'VISUAL STYLE: premium cinematic comic - detailed semi-realistic pictures, cinematic lighting, rich colours, detailed backgrounds, dynamic angles, medium-close expression shots, wide action scenes, realistic anatomy. NOT cheap cartoon, flat illustration, plastic/generic faces, repetitive poses, visual noise.';
 export const MASTER_PANELS =
-  'PANEL DESIGN (user reference 23 Dec 2026): each chapter is ONE full multi-panel comic PAGE, 4-6 panels with white gutters and black borders - wide establishing panel on top, conversation panels in the middle, close view/detail panels in the bottom row. Same recognisable child face in every panel, exactly once per panel, no duplicate face inside a panel, no collage outside the panels. Speech bubbles INSIDE panels: words come out from the respective people - every bubble tail points to the exact person speaking. One narration caption box. Semi-realistic cinematic, NOT cartoonish, NOT anime, NOT chibi.';
+  'PANEL DESIGN (user reference PDF 25 Dec 2026): each story page is ONE full-bleed rich illustration filling the frame (1-3 panels maximum: one large main scene, at most two small inset panels), NOT a 4-6 panel grid, no duplicate face, no collage. Speech bubbles at the TOP of the illustration: white rounded-rectangle bubbles, thin black border, words come out from the respective people - every bubble tail points to the exact person speaking. NO banner, NO narration box, NO title, NO page number, NO POWER percentage inside the image - chapter title and narration are printed natively in the cream strip below the picture. Semi-realistic cinematic, NOT cartoonish, NOT anime, NOT chibi.';
 
 export const COMIC_PAGE = { w: 595.28, h: 841.89 } as const; // A4 PORTRAIT (24 Dec 2026, sir: design not good - landscape wasted half the page around a portrait comic image; reference page is portrait)
 
@@ -29,9 +29,9 @@ export const COMIC_PAGE = { w: 595.28, h: 841.89 } as const; // A4 PORTRAIT (24 
  * sub-panels (reaction close view / detail), calmer top strip
  * and corners for banner / narration / speech bubble. */
 export const COMIC_COMPOSITION =
-  'COMIC PAGE COMPOSITION: ONE full portrait multi-panel comic page with 4-6 bordered panels and white gutters - wide establishing panel on top, conversation panels in the middle, close view reaction/detail panels in the bottom row, varied panel sizes like a real comic book page. ' +
-  'Semi-realistic cinematic people, NOT cartoonish, NOT anime, NOT chibi, NOT flat illustration. Same child face every panel, once per panel, no duplicate face inside a panel, no collage outside panels. ' +
-  'CONVERSATION HEADS: speech bubbles inside the panels, words coming out from the respective people - each bubble tail points clearly to the exact speaker, dialogue reads left-to-right, top-to-bottom. One small narration caption box. Render ONLY the exact quoted bubble/narration text given, large readable English, no other words, no gibberish.';
+  'COMIC PAGE COMPOSITION (reference PDF): ONE full-bleed rich illustration filling the whole frame, 1-3 panels maximum - one large main scene with at most two small inset panels, no panel grid, no white gutters. ' +
+  'Semi-realistic cinematic people, NOT cartoonish, NOT anime, NOT chibi, NOT flat illustration. Same child face, no duplicate face, no collage. ' +
+  'Speech bubbles at the TOP in calmer sky/scene space: white rounded-rectangle bubbles with thin black borders, words coming out from the respective people - each bubble tail points clearly to the exact speaker. NO banner, NO narration box, NO title, NO page number, NO POWER percentage in the image; render ONLY the exact quoted bubble text given, large readable English, no other words, no gibberish.';
 
 /** Cap a dialogue line to a short readable bubble (max 12 words). */
 export function shortBubbleDialogue(text: string, maxWords = 12): string {
@@ -97,7 +97,8 @@ export function comicNarration(paragraph: string, maxWords = 30): string {
 
 /** Yellow banner line, reference style: "1. A CURIOUS BOY". */
 export function comicBanner(chapterNumber: number, title: string): string {
-  return `${chapterNumber}. ${title.toUpperCase()}`;
+  // Reference cream-strip chapter head: "1. The Golden Gate".
+  return `${chapterNumber}. ${title.trim()}`;
 }
 
 /** Bubble kind by emotion (master prompt): rounded dialogue,

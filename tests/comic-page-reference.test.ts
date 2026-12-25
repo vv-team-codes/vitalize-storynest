@@ -17,13 +17,13 @@ const panel = (kind: 'cover' | 'chapter' | 'back') => ({
 });
 
 describe('comic page reference design', () => {
-  it('chapter HD prompt: multi-panel page, bubble tails to respective speakers, exact short text', () => {
+  it('chapter HD prompt: full-bleed 1-3 panel illustration, bubbles at top, tails to respective speakers, exact short text', () => {
     const hd = ultraHdPanelPrompt({ panel: panel('chapter') as any, ultraIndex: 1, storyPages: 5, childName: 'Ram', gender: 'boy' });
-    expect(hd).toContain('multi-panel COMIC PAGE');
-    expect(hd).toContain('4-6 bordered panels');
-    expect(hd).toContain('wide establishing panel');
-    expect(hd).toContain('conversation panels');
-    expect(hd).toContain('reaction panel'); // safety wording rewrites close view
+    expect(hd).toContain('full-bleed rich ILLUSTRATION');
+    expect(hd).toContain('1-3 panels maximum');
+    expect(hd).toContain('NO panel grid');
+    expect(hd).toContain('speech bubble at the TOP');
+    expect(hd).toContain('no banner, no title, no page number, no POWER percentage');
     expect(hd).toContain("tail points to the hero's head");
     expect(hd).toContain("tail points to that person's head");
     expect(hd).toContain('respective people');
@@ -46,7 +46,7 @@ describe('comic page reference design', () => {
     const plan = storyboardPlan(15);
     const panels = Array.from({ length: plan.panels }, (_, i) => ({ ...panel(i === 0 ? 'cover' : 'chapter'), age: undefined }));
     const prompt = storyboardPrompt({ plan, childName: 'Ram', gender: 'boy', panels: panels as any });
-    expect(prompt).toContain('mini multi-panel comic page');
+    expect(prompt).toContain('full-bleed illustration');
     expect(prompt).toContain('respective speakers');
     expect(prompt).toContain('NOT cartoonish');
     expect(prompt.length).toBeLessThanOrEqual(STORYBOARD_PROMPT_MAX);
@@ -54,7 +54,7 @@ describe('comic page reference design', () => {
   it('bubble dialogue capped at 12 words', () => {
     expect(shortBubbleDialogue('one two three four five six seven eight nine ten eleven twelve thirteen').split(' ')).toHaveLength(12);
   });
-  it('PDF chapter: comic image contained whole, small banner+footer, one image draw', () => {
+  it('PDF chapter: full-bleed illustration + cream strip, one image draw, no banner/PAGE tag', () => {
     const img = { bytes: new Uint8Array([1]), width: 1024, height: 1536 };
     const page = comicPage(['Im1'], 0, img, {
       kind: 'chapter', title: 'The Discovery', chapterNumber: 2,
@@ -62,8 +62,9 @@ describe('comic page reference design', () => {
       emotion: 'Surprised Discovery',
     }, 4);
     expect((page.match(/\/Im1 Do/g) || []).length).toBe(1);
-    expect(page).toContain('2. THE DISCOVERY');
-    expect(page).toContain('PAGE 4');
+    expect(page).toContain('2. The Discovery');
+    expect(page).toContain('(4)');
+    expect(page).not.toContain('PAGE 4');
     expect(page).not.toContain('A BRAVE'); // no old right-column design panel
     const box = comicImageBox(img, 18, 48, 805, 470);
     expect(box.h).toBeLessThanOrEqual(470);
