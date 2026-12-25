@@ -22,7 +22,7 @@ export function hdRetryDelayMs(retryNumber: number, rand: number = Math.random()
   return base + Math.floor(rand * 2000);
 }
 
-export interface HdPanelFailure { index: number; error: RealImageError | 'failed' }
+export interface HdPanelFailure { index: number; error: RealImageError | 'failed'; upstreamStatus?: number; reason?: string }
 
 /** End-of-run summary: which pictures failed and why, honestly. */
 export function hdFailureSummary(failures: HdPanelFailure[], done: number, total: number): string {
@@ -35,5 +35,7 @@ export function hdFailureSummary(failures: HdPanelFailure[], done: number, total
       : kinds.has('not-configured') || kinds.has('auth')
         ? 'The picture service is not set up correctly — this needs fixing on the service side, then Resume.'
         : 'The picture model stayed busy/unavailable after automatic retries — tap Resume in a little while.';
-  return `${why} Picture${failures.length > 1 ? 's' : ''} ${nums} of ${total} not made. Finished pictures (${done}/${total}) are saved — Resume retries only the remaining ones and never re-charges finished pictures. Credits are spent only on pictures actually generated. No weaker model was used.`;
+  const detail = failures.find((f) => f.upstreamStatus || f.reason);
+  const detailText = detail ? ` Service said: ${detail.error}${detail.upstreamStatus ? ` (${detail.upstreamStatus})` : ''}${detail.reason ? ` — ${detail.reason}` : ''}.` : '';
+  return `${why}${detailText} Picture${failures.length > 1 ? 's' : ''} ${nums} of ${total} not made. Finished pictures (${done}/${total}) are saved — Resume retries only the remaining ones and never re-charges finished pictures. Credits are spent only on pictures actually generated. No weaker model was used.`;
 }

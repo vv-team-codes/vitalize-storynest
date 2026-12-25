@@ -5,6 +5,7 @@
 // this module only produces a structured StoryBrief and an
 // approved chapter plan (title/paragraph/scene/outfit/dialogue)
 // that the page turns into storyboard panels.
+import { DREAM_JOBS, dreamJobGenerationTitle, genericGenerationText, type DreamJob } from './dreamJobs';
 import { chapterAges, emotionForChapter, expressionForChapter, type StoryboardPanel } from './storyboardFlow';
 
 export type StoryType = 'career' | 'superhero' | 'fantasy' | 'custom';
@@ -41,6 +42,11 @@ export const STORY_TEMPLATES: StoryTemplate[] = [
   t('astronaut_journey', 'career', 'Astronaut', 'Astronaut', 'a space training centre, rocket and starry sky', 'a white space helmet', 'a white astronaut spacesuit holding a helmet', 'humanity, by exploring space', 'astronaut'),
   t('teacher_journey', 'career', 'Teacher', 'Teacher', 'a cheerful classroom, library and school garden', 'a favourite story book', 'smart teacher clothes holding a book', 'students, by lighting up their future', 'teacher'),
   t('custom_career', 'career', 'Custom Career', 'Dream Professional', 'the workplace of the chosen career', 'the tools of the chosen career', 'the proud uniform of the chosen career', 'everyone who needs help'),
+  // All 39 occupations as Career Journey templates (25 Dec 2026:
+  // Lawyer selected but only 9 templates existed, so the story
+  // fell back to Doctor scenes). Generated from DREAM_JOBS so
+  // story, scenes and storyboard always use the selected job.
+  ...DREAM_JOBS.map((j) => t(`${j.id}_journey`, 'career', j.title, dreamJobGenerationTitle(j), genericGenerationText(j.place), 'the tools of the chosen career', genericGenerationText(j.outfit), genericGenerationText(j.help), j.id)),
   // B. Superhero Adventure (same child age, suit after trigger)
   t('superhero_origin', 'superhero', 'Superhero Origin', 'Superhero', 'the home town, rooftops and a bright sky', 'a small glowing crystal', 'an original hero suit designed only for this story, plain chest with no other hero emblem, symbol or colours', 'everyone in the town'),
   t('hidden_powers', 'superhero', 'Discovering Hidden Powers', 'Superhero', 'the school, park and quiet streets at sunset', 'a small glowing crystal', 'an original hero suit designed only for this story, plain chest with no other hero emblem, symbol or colours', 'friends and neighbours'),
@@ -190,7 +196,7 @@ const P = (title: string, text: string, scene: string, dialogue: string,
 
 interface StoryCtx {
   child: string; subject: string; world: string; prop: string;
-  outfitAfter: string; custom: string;
+  outfitAfter: string; custom: string; job?: DreamJob | null;
 }
 const has = (ctx: StoryCtx, re: RegExp) => re.test(`${ctx.subject} ${ctx.prop} ${ctx.custom}`.toLowerCase());
 
@@ -318,87 +324,112 @@ function superheroStory(ctx: StoryCtx): PageScript[] {
 
 function careerStory(ctx: StoryCtx): PageScript[] {
   const c = ctx.child; const s = ctx.subject;
-  const doctor = /doctor/i.test(s);
-  const workplace = doctor ? 'the little clinic at the end of the lane' : ctx.world;
-  const mentor = doctor ? 'Dr. Asha, who ran the clinic with a stethoscope and a smile' : `a kind senior ${s.toLowerCase()} named Mr. Rao`;
+  const job = ctx.job || DREAM_JOBS.find((j) => dreamJobGenerationTitle(j) === s || j.title === s) || null;
+  const doctor = job ? job.id === 'doctor' : /^doctor$/i.test(s);
+  const spark = job ? genericGenerationText(job.spark) : `dreaming of becoming a ${s}`;
+  const study = job ? genericGenerationText(job.study) : 'the subjects needed for the dream';
+  const exam = job ? genericGenerationText(job.exam) : 'the entrance examination';
+  const training = job ? genericGenerationText(job.training) : 'training with kind mentors';
+  const workplace = doctor ? 'the little clinic at the end of the lane' : (job ? genericGenerationText(job.place) : ctx.world);
+  const help = job ? genericGenerationText(job.help) : 'everyone who needs help';
+  const mentor = doctor ? 'Dr. Asha, who ran the clinic with a stethoscope and a smile'
+    : `a kind senior ${s.toLowerCase()} who had done this work for many years`;
   const tool = doctor ? 'stethoscope' : ctx.prop.replace(/^an? /, '');
-  const patient = doctor ? 'best friend Mina, burning with fever on the morning of the school play' : 'the neighbours waiting for help';
+  const firstHelp = doctor
+    ? `best friend Mina, burning with fever on the morning of the school play. ${c} sat beside the bed holding a cool cloth, wishing small hands could do more`
+    : `watching ${spark}. ${c} could not stop thinking about ${help}, and how a ${s} changes their lives`;
+  const fair = doctor
+    ? `built a model showing how clean water keeps a whole street healthy. The judges asked hard questions, and the blue notebook had an answer for every one. Mina, fully recovered, cheered loudest when ${c} won the blue ribbon`
+    : `showed a project about ${study}. The judges asked hard questions, and the blue notebook had an answer for every one. Mina cheered loudest when ${c} won the blue ribbon`;
+  const nightLesson = doctor
+    ? `an old grandfather arrived frightened and alone. ${c} sat with him, explained every step slowly, and stayed until his daughter arrived. He pressed a boiled sweet into ${c}'s hand and said, "You have kind eyes. Keep them."`
+    : `a nervous visitor arrived unsure where to go or what to ask. ${c} listened patiently, explained every step slowly, and stayed until the problem was clear. "You have kind eyes," the visitor said. "Keep them."`;
+  const firstDay = doctor
+    ? `The first person through the door was a small girl with a fever, holding her mother's hand. ${c} knelt to her height and said, "I know exactly how you feel. Let us fix this together."`
+    : `The first task was helping ${help}, and ${c} remembered every lesson from training: listen first, explain simply, and never rush a worried person.`;
+  const busyWeek = doctor
+    ? `a rainy week when half the street fell ill at once and the waiting bench never emptied. ${c} organised the queue, taught families about clean water and rest, and worked beside the mentor until the last patient went home smiling`
+    : `the busiest week of the year, when ${help} all needed attention at once. ${c} organised the work calmly, helped one person at a time, and worked beside the mentor until everyone went home smiling`;
+  const circle = doctor
+    ? `Mina walked in, grown up and glowing, carrying her own little daughter. "She has a fever," Mina said, "and I told her the best ${s} in town once held a cool cloth for me." ${c} laughed, examined the child gently, and prescribed rest, fluids and one story before bed`
+    : `Mina walked in, grown up and glowing, needing a ${s} she could trust. "I told everyone the best ${s} in town once filled a blue notebook with questions," she laughed. ${c} listened carefully and helped her, just as the dream had promised`;
   return [
-    P('The Day Mina Fell Ill'.replace('Mina Fell Ill', doctor ? 'Mina Fell Ill' : 'the Dream Began'),
-      `When ${c} was small, ${patient} changed everything. ${c} sat beside the bed holding a cool cloth, wishing small hands could do more. That night ${c} told the family, "When I grow up, I will become a ${s}, and I will know how to help."`,
-      `small ${c} in normal dress holding a cool cloth beside a sick friend, worried caring expression, home interior`,
+    P(doctor ? 'The Day Mina Fell Ill' : 'The Day the Dream Began',
+      `When ${c} was small, ${firstHelp}. That night ${c} told the family, "When I grow up, I will become a ${s}, and I will know how to help."`,
+      doctor ? `small ${c} in normal dress holding a cool cloth beside a sick friend, worried caring expression, home interior`
+        : `small ${c} in normal dress ${spark}, wide-eyed inspired expression, ${workplace} in the background`,
       `"I will know how to help," ${c} said.`, `The dream began with someone ${c} loved.`,
       'at home', `${c} and family`, 'dream only'),
     P('Questions in a Notebook',
-      `${c} bought a blue notebook and filled it with questions: why does fever come, how do medicines work, what does a ${s} actually do all day? Every answer led to two new questions, and the notebook grew thicker than the school bag.`,
-      `${c} writing questions in a blue notebook at a desk, curious expression, books stacked nearby`,
+      `${c} bought a blue notebook and filled it with questions about becoming a ${s}: what to study, how ${exam} works, what a ${s} actually does all day. Every answer led to two new questions, and the notebook grew thicker than the school bag.`,
+      `${c} writing questions in a blue notebook at a desk, curious expression, books about ${study} stacked nearby`,
       `"Why? How? What next?" ${c} wrote.`, `${c} turned curiosity into a notebook.`,
       'at the study desk', c, 'blue notebook'),
-    P('The Clinic Door'.replace('Clinic', doctor ? 'Clinic' : 'Workplace'),
+    P(doctor ? 'The Clinic Door' : 'The Workplace Door',
       `One afternoon ${c} stood outside ${workplace}, too shy to knock. ${mentor} opened the door, saw the blue notebook, and said, "Questions are welcome here. Come in and watch quietly." It was the best invitation ${c} had ever received.`,
       `${c} shyly entering ${workplace} holding a blue notebook, mentor welcoming at the door`,
       `"Questions are welcome here," the mentor smiled.`, `${c} found a mentor.`,
       workplace, `${c} and the mentor`, 'blue notebook'),
     P('Science Fair Surprise',
-      `At the school science fair, ${c} built a model showing how clean water keeps a whole street healthy. The judges asked hard questions, and the blue notebook had an answer for every one. Mina, fully recovered, cheered loudest when ${c} won the blue ribbon.`,
-      `${c} presenting a clean-water model at a school science fair, Mina cheering, blue ribbon`,
-      `"Clean water helps everyone," ${c} explained.`, `${c} won the science fair ribbon.`,
+      `At the school science fair, ${c} ${fair}.`,
+      `${c} presenting a project at a school science fair, Mina cheering, blue ribbon`,
+      `"This is how a ${s} helps," ${c} explained.`, `${c} won the science fair ribbon.`,
       'school science fair', `${c}, Mina and judges`, 'blue notebook and ribbon'),
     P('Harder Books, Bigger Dreams',
-      `As ${c} grew taller, the books grew thicker: biology, chemistry and long chapters that took whole evenings. Some pages had to be read three times. On the hardest nights ${c} opened the old blue notebook and remembered Mina's fever, and the reading became easier.`,
-      `teenage ${c} studying thick science books in a library, blue notebook beside, determined expression`,
+      `As ${c} grew taller, the books grew thicker: ${study}, in long chapters that took whole evenings. Some pages had to be read three times. On the hardest nights ${c} opened the old blue notebook and remembered the dream, and the reading became easier.`,
+      `teenage ${c} studying ${study} in a library, blue notebook beside, determined expression`,
       `"One more chapter," ${c} whispered.`, `${c} kept studying through hard chapters.`,
       'the library', c, 'blue notebook'),
     P('The Exam Hall',
-      `The entrance examination hall was silent except for pencils and nervous breathing. ${c} read the first question, smiled, and remembered the science fair. Page by page the answers came, and when the results arrived weeks later, the whole street heard the family celebrating.`,
-      `${c} writing an entrance examination calmly, then celebrating results with family`,
-      `"I did it!" ${c} shouted.`, `${c} passed the entrance examination.`,
+      `The day of ${exam} arrived, silent except for pencils and nervous breathing. ${c} read the first question, smiled, and remembered the science fair. Page by page the answers came, and when the results arrived weeks later, the whole street heard the family celebrating.`,
+      `${c} writing ${exam} calmly, then celebrating results with family`,
+      `"I did it!" ${c} shouted.`, `${c} passed ${exam}.`,
       'the examination hall', `${c} and family`, 'exam result letter'),
     P('First Day of Training',
-      `Training began with a surprise: before touching any real work, students learned to listen. ${c} practised taking histories, washing hands the proper way, and explaining hard things in simple words. "A ${s} who cannot explain," the teacher said, "cannot truly help."`,
-      `${c} in training clothes learning to listen and explain, teacher guiding, classmates practising`,
+      `Training at ${training} began with a surprise: before doing any real work, students learned to listen. ${c} practised explaining hard things in simple words. "A ${s} who cannot explain," the teacher said, "cannot truly help."`,
+      `${c} in training clothes at ${training}, learning to listen and explain, teacher guiding`,
       `"Listen first," the teacher said.`, `${c} learned that listening is a skill.`,
-      'the training centre', `${c}, teacher and classmates`, 'training notebook'),
+      training, `${c}, teacher and classmates`, 'training notebook'),
     P('The Night Shift Lesson',
-      `During the first night duty, an old grandfather arrived frightened and alone. ${c} sat with him, explained every step slowly, and stayed until his daughter arrived. He pressed a boiled sweet into ${c}'s hand and said, "You have kind eyes. Keep them."`,
-      `${c} sitting kindly with an old grandfather during night duty, explaining gently`,
-      `"You have kind eyes," the grandfather said.`, `${c} learned kindness is part of the work.`,
-      workplace, `${c} and the grandfather`, tool),
+      `During the first night duty at ${workplace}, ${nightLesson}`,
+      `${c} sitting kindly with a worried visitor during night duty at ${workplace}, explaining gently`,
+      `"You have kind eyes," the visitor said.`, `${c} learned kindness is part of the work.`,
+      workplace, `${c} and a visitor`, tool),
     P('A Mistake and a Lesson',
       `Not every day went well. ${c} once mixed up two appointment cards and kept a mother waiting an extra hour. Instead of hiding it, ${c} apologised, fixed the list, and built a colour-coded board so it could never happen again. The mentor nodded: "That is how professionals grow."`,
-      `${c} apologising honestly and building a colour-coded appointment board, mentor approving`,
+      `${c} apologising honestly and building a colour-coded appointment board at ${workplace}, mentor approving`,
       `"I am sorry. Here is my fix," ${c} said.`, `${c} turned a mistake into a system.`,
       workplace, `${c}, a mother and the mentor`, 'colour-coded board'),
     P('Graduation Morning',
-      `Graduation morning smelled of marigolds and new beginnings. ${c} held the certificate with both hands and looked for Mina in the crowd; she waved the old blue ribbon from the science fair. The small child with the cool cloth had become a qualified ${s}.`,
+      `Graduation morning smelled of marigolds and new beginnings. ${c} held the certificate with both hands and looked for Mina in the crowd; she waved the old blue ribbon from the science fair. The small child with the big dream had become a qualified ${s}.`,
       `adult ${c} at graduation holding a certificate, Mina waving a blue ribbon in the crowd, marigolds`,
       `"We really did it," Mina laughed.`, `${c} graduated as a ${s}.`,
       'the graduation hall', `${c} and Mina`, 'certificate', true),
     P('The First Real Day',
-      `On the first real day, ${c} wore the ${ctx.outfitAfter} and felt proud and nervous in equal measure. The first person through the door was a small girl with a fever, holding her mother's hand. ${c} knelt to her height and said, "I know exactly how you feel. Let us fix this together."`,
-      `adult ${c} in the earned outfit kneeling kindly to a small girl and her mother on the first real day`,
+      `On the first real day at ${workplace}, ${c} wore the ${ctx.outfitAfter} and felt proud and nervous in equal measure. ${firstDay}`,
+      `adult ${c} in the earned outfit on the first real day at ${workplace}, helping ${help}`,
       `"Let us fix this together," ${c} said.`, `${c} lived the first real day of the dream.`,
-      workplace, `${c}, a small girl and her mother`, tool, true),
-    P('The Rainy Week',
-      `Then came a rainy week when half the street fell ill at once and the waiting bench never emptied. ${c} organised the queue, taught families about clean water and rest, and worked beside the mentor until the last patient went home smiling. Tired feet, full heart.`,
-      `adult ${c} in the earned outfit organising a busy waiting bench during a rainy week, mentor beside`,
+      workplace, `${c} and ${help}`, tool, true),
+    P('The Busiest Week',
+      `Then came ${busyWeek}. Tired feet, full heart.`,
+      `adult ${c} in the earned outfit during the busiest week at ${workplace}, mentor beside, helping ${help}`,
       `"One by one, everyone," ${c} said calmly.`, `${c} handled the busiest week with calm.`,
-      workplace, `${c}, the mentor and patients`, tool, true),
+      workplace, `${c}, the mentor and ${help}`, tool, true),
     P('Mina Returns',
-      `Years later Mina walked in, grown up and glowing, carrying her own little daughter. "She has a fever," Mina said, "and I told her the best ${s} in town once held a cool cloth for me." ${c} laughed, examined the child gently, and prescribed rest, fluids and one story before bed.`,
-      `adult ${c} in the earned outfit examining Mina's little daughter, Mina smiling with recognition`,
+      `Years later ${circle}.`,
+      `adult ${c} in the earned outfit at ${workplace} helping grown-up Mina, both smiling with recognition`,
       `"The best in town," Mina teased.`, `The story came full circle with Mina.`,
-      workplace, `${c}, Mina and her daughter`, tool, true),
+      workplace, `${c} and Mina`, tool, true),
     P('Teaching the Next Dreamer',
-      `One afternoon a shy child stood outside the door holding a notebook, too nervous to knock. ${c} opened it wide and said the words that had changed everything: "Questions are welcome here. Come in and watch quietly." The child's eyes lit up like lamps.`,
-      `adult ${c} in the earned outfit welcoming a shy child with a notebook at the door`,
+      `Years into the job, ${c} spotted a youngster hovering near the entrance of ${workplace}, clutching a notebook and gathering courage. Remembering that first shy afternoon, ${c} waved the youngster inside and shared the mentor's old welcome. A new dream had just found its first door.`,
+      `adult ${c} in the earned outfit welcoming a shy child with a notebook at the door of ${workplace}`,
       `"Questions are welcome here," ${c} smiled.`, `${c} became the mentor for a new dreamer.`,
       workplace, `${c} and a shy child`, 'a new notebook', true),
     P('The Blue Notebook',
-      `That evening ${c} placed the old blue notebook on the shelf beside the certificate, where every visitor could see it. The dream had never been about a title; it was about knowing how to help when someone you love is unwell. And now, every single day, ${c} could.`,
-      `the ending scene: adult ${c} in the earned outfit placing the blue notebook beside the certificate at sunset, Mina and neighbours smiling`,
+      `That evening ${c} placed the old blue notebook on the shelf beside the certificate, where every visitor could see it. The dream had never been about a title; it was about knowing how to help ${help}. And now, every single day, ${c} could.`,
+      `the ending scene: adult ${c} in the earned outfit at ${workplace} placing the blue notebook beside the certificate at sunset, Mina and ${help} smiling`,
       `"This is where it started," ${c} said.`, `${c} completed the journey and gave back.`,
-      workplace, `${c}, Mina and neighbours`, 'blue notebook and certificate', true),
+      workplace, `${c}, Mina and ${help}`, 'blue notebook and certificate', true),
   ];
 }
 
@@ -589,7 +620,12 @@ export function planHybridChapters(brief: StoryBrief, seed = 0, heroOverride?: H
   const growth = brief.storyType === 'career'
     || /grow up|grown|adult|older/.test(brief.customInstructions.toLowerCase());
   const ages = growth ? chapterAges(brief.chapterCount) : undefined;
-  const ctx: StoryCtx = { child, subject, world, prop, outfitAfter, custom: brief.customInstructions };
+  const jobFromTemplate = template?.jobId ? DREAM_JOBS.find((j) => j.id === template.jobId) || null : null;
+  const jobFromCustom = !jobFromTemplate && brief.storyType === 'career'
+    ? DREAM_JOBS.find((j) => new RegExp(`\\b${j.title.replace(/[^a-z ]/gi, '').trim().split(' ')[0]}\\b`, 'i').test(brief.customInstructions)) || null
+    : null;
+  const job = jobFromTemplate || jobFromCustom;
+  const ctx: StoryCtx = { child, subject: job ? dreamJobGenerationTitle(job) : subject, world: job ? genericGenerationText(job.place) : world, prop, outfitAfter: job ? genericGenerationText(job.outfit) : outfitAfter, custom: brief.customInstructions, job };
   // Write the WHOLE story first, then split into pages. Repetition
   // guard: if any sentence repeats, pages overlap >60% or a banned
   // template/meta phrase appears, regenerate internally with the
@@ -608,16 +644,16 @@ export function planHybridChapters(brief: StoryBrief, seed = 0, heroOverride?: H
       return {
         heading: page.title,
         paragraph,
-        scene: `${page.scene}${earned ? `; prop: ${prop}` : ''}; same face identity from the uploaded photo${ages ? `; age stage ${ages[i]}` : '; same child age throughout'}`,
-        outfit: earned ? outfitAfter : 'normal everyday clothes only — the special outfit comes only after its story trigger',
+        scene: `${page.scene}${earned ? `; prop: ${ctx.prop}` : ''}; same face identity from the uploaded photo${ages ? `; age stage ${ages[i]}` : '; same child age throughout'}`,
+        outfit: earned ? ctx.outfitAfter : 'normal everyday clothes only — the special outfit comes only after its story trigger',
         outfitPhase: earned ? 'earned' as const : 'normal' as const,
         dialogue: page.dialogue,
         milestone: page.milestone,
         age: ages?.[i],
-        prop,
+        prop: ctx.prop,
         continuity: {
           previousEnding: prev ? prev.milestone : 'The story begins here.',
-          carryOver: `${child} continues in the same story world (${page.location}); outfit state: ${earned ? outfitAfter : 'normal everyday clothes'}; ${page.objectState}.`,
+          carryOver: `${child} continues in the same story world (${page.location}); outfit state: ${earned ? ctx.outfitAfter : 'normal everyday clothes'}; ${page.objectState}.`,
           nextHook: next ? `This leads directly into: ${next.title}.` : 'This is the story ending; the cover shows this ending scene.',
           location: page.location,
           characters: page.characters,

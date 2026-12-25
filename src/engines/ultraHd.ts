@@ -84,6 +84,7 @@ export async function generateUltraHdPanels(args: UltraHdRunArgs): Promise<Ultra
       childName: args.childName, gender: args.gender, world: args.world,
     });
     let lastError: RealImageError | 'failed' = 'unavailable';
+    let lastStatus: number | undefined; let lastReason: string | undefined;
     let made = false;
     for (let attempt = 1; attempt <= HD_PANEL_ATTEMPTS; attempt++) {
       if (attempt > 1) {
@@ -106,7 +107,7 @@ export async function generateUltraHdPanels(args: UltraHdRunArgs): Promise<Ultra
         requestId: ultraHdRequestId(args.projectId, key, index),
       });
       if ('error' in submitted) {
-        lastError = submitted.error;
+        lastError = submitted.error; lastStatus = submitted.upstreamStatus; lastReason = submitted.reason;
         if (!isTransientHdError(lastError)) break;
         continue;
       }
@@ -115,7 +116,7 @@ export async function generateUltraHdPanels(args: UltraHdRunArgs): Promise<Ultra
         if (result.error === 'cancelled') {
           return { error: 'Ultra HD stopped. Finished pictures are saved — tap Resume to make only the remaining ones.', images };
         }
-        lastError = result.error;
+        lastError = result.error; lastStatus = result.upstreamStatus;
         if (!isTransientHdError(lastError)) break;
         continue;
       }
@@ -131,7 +132,11 @@ export async function generateUltraHdPanels(args: UltraHdRunArgs): Promise<Ultra
     }
     // One failed picture must not stop the book: continue with the
     // rest, report failures at the end, Resume retries only those.
-    if (!made) failures.push({ index, error: lastError });
+    if (!made) failures.push({ index, error: lastError, upstreamStatus: lastStatus, reason: lastReason });
+    // Systematic failure (e.g. Meta endpoint rejecting every HD
+    // request): stop after 3 identical failures instead of
+    // grinding through all 17 and looking merely "busy".
+    if (failures.length >= 3 && done() === 0 && failures.every((f) => f.error === failures[0].error)) break;
   }
   if (failures.length) {
     return { error: hdFailureSummary(failures, done(), total), images };

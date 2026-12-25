@@ -976,7 +976,7 @@ export const SuperheroStoryBookPage: React.FC<SuperheroStoryBookSectionProps> = 
             <div className="field-group" style={{ flex: '1 1 200px' }}>
               <label className="field-label" htmlFor="hybridStoryType">Category</label>
               <select id="hybridStoryType" className="select" style={{ width: '100%' }} value={storyType}
-                onChange={(e) => { setStoryType(e.target.value as StoryType | ''); setTemplateId(''); setPreviewChapters([]); setStoryApproved(false); if (e.target.value) { setMode('none'); setOccupationJobId(''); } }}>
+                onChange={(e) => { const v = e.target.value as StoryType | ''; setStoryType(v); setPreviewChapters([]); setStoryApproved(false); if (v === 'career' && occupationJobId) { setTemplateId(`${occupationJobId}_journey`); } else { setTemplateId(''); } if (v && v !== 'career') { setMode('none'); setOccupationJobId(''); } }}>
                 <option value="">Marvel / DC / Occupations (existing)</option>
                 <option value="career">Career Journey</option>
                 <option value="superhero">Superhero Adventure</option>
