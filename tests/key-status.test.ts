@@ -108,6 +108,10 @@ describe('no-spend OpenAI key status check', () => {
     expect(payload.model).toBe('muse-image-2.0');
     expect(payload.images).toEqual([{ image_url: 'data:image/jpeg;base64,AAAA' }]);
     expect(payload.prompt).toContain('exact quoted narration');
+    // Meta rejects OpenAI-only fields (live 400 on quality).
+    expect(payload).not.toHaveProperty('quality');
+    expect(payload.size).toBe('1024x1536');
+    expect(payload.output_format).toBe('jpeg');
     delete process.env.META_API_KEY;
   });
 });

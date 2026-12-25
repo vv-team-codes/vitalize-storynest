@@ -85,9 +85,13 @@ const PER_IP_MIN_GAP_MS = 3000;
 // Model configurable via env; no fallback to any other provider.
 // Meta Muse Image 2 PRIMARY for storybook (25 Dec 2026): when
 // META_API_KEY is set in server env, storybook pictures go to the
-// OpenAI-compatible Meta endpoint (same request shape: POST
-// /images/edits with the reference photo in the images array,
-// same safety suffix / size / quality). OpenAI direct is the
+// OpenAI-compatible Meta endpoint (POST /images/edits with the
+// reference photo in the images array). Meta does NOT support
+// the OpenAI `quality` field (live 400 'quality is not supported
+// image edit field', 25 Dec 2026) — Meta payload omits it and
+// keeps only documented fields: model/prompt/images/size/
+// output_format. OpenAI payload keeps quality unchanged.
+// OpenAI direct is the
 // fallback ONLY when META_API_KEY is absent. No other provider.
 const STORYBOOK_MODEL = process.env.OPENAI_STORYBOOK_IMAGE_MODEL || process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-flare';
 const STORYBOOK_QUALITY = process.env.OPENAI_STORYBOOK_IMAGE_QUALITY || 'high';
@@ -289,14 +293,22 @@ async function handleSubmit(req, res, key) {
         key: sbProvider.key,
         headers: {},
         usesReference: true,
-        payload: {
-          model: sbProvider.model,
-          prompt: prompt + textSuffix,
-          images: allRefs.map(function (r) { return { image_url: r }; }),
-          size: size,
-          quality: STORYBOOK_QUALITY,
-          output_format: 'jpeg',
-        },
+        payload: sbProvider.provider === 'meta'
+          ? {
+              model: sbProvider.model,
+              prompt: prompt + textSuffix,
+              images: allRefs.map(function (r) { return { image_url: r }; }),
+              size: size,
+              output_format: 'jpeg',
+            }
+          : {
+              model: sbProvider.model,
+              prompt: prompt + textSuffix,
+              images: allRefs.map(function (r) { return { image_url: r }; }),
+              size: size,
+              quality: STORYBOOK_QUALITY,
+              output_format: 'jpeg',
+            },
       });
     } else {
       // Honest setup error: storybook never falls back to
