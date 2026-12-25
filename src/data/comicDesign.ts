@@ -13,14 +13,18 @@
 export const MASTER_FACE_IDENTITY =
   'FACE IDENTITY - HIGHEST PRIORITY: the family-provided reference photo is the primary and permanent facial identity reference. ' +
   'Same recognisable face every panel: face shape, eyes, eyebrows, nose, lips, ears, skin tone, hairstyle. Never a generic face, never changed proportions or identity.';
+// No-garland rule (25 Dec 2026): generated pictures kept adding a
+// flower garland/maala around the neck - banned in every prompt.
+export const NO_GARLAND_RULE =
+  'NO GARLAND: absolutely no garland, no maala, no flower necklace or flower chain around the neck of the hero or any person or animal - neck and chest stay clear of flowers in every panel/scene.';
 export const MASTER_EXPRESSIONS =
   'NATURAL EXPRESSIONS: expression MUST change with the story moment, clearly readable - happiness/laughing, excitement wide eyes, surprise raised brows open mouth, wide-eyed concerned look, determined frown furrowed brows intense eyes, focused determination, emotional shining eyes, strained effort/concentration, confident subtle smile, calling out bravely. Never the same neutral expression twice; identity same, expression changes.';
 export const MASTER_STORY_ENGINE =
   'STORY ENGINE: original storyline for this book/genre - opening, discovery, central conflict (original gentle villain/challenge for heroes), climax, satisfying ending, original title/characters, never a repeated storyline.';
 export const MASTER_VISUAL =
-  'VISUAL STYLE: cartoonistic animation illustration like the reference storybook, hand-painted kids animated-film art, NOT semi-realistic/photorealistic/anime/chibi/flat cheap cartoon; rich lush magical backgrounds, humans and friendly talking animals together in scene/background; same child face/outfit every page.';
+  'VISUAL STYLE: cartoonistic animation illustration like the reference storybook, hand-painted kids animated-film art, NOT semi-realistic/photorealistic/anime/chibi/flat cheap cartoon; rich lush magical backgrounds, humans and friendly talking animals together in scene/background; same child face/outfit every page. ' + NO_GARLAND_RULE;
 export const MASTER_PANELS =
-  'PANEL DESIGN (user reference PDF 25 Dec 2026): each story page is ONE full-bleed rich illustration filling the frame (1-3 panels maximum: one large main scene, at most two small inset panels), NOT a 4-6 panel grid, no duplicate face, no collage. Speech bubbles at the TOP of the illustration: white rounded-rectangle bubbles, thin black border, words come out from the respective people - every bubble tail points to the exact person speaking. NO banner, NO narration box, NO title, NO page number, NO POWER percentage inside the image - chapter title and narration are printed natively in the cream strip below the picture. Cartoonistic animation illustration, NOT semi-realistic/photorealistic/anime/chibi; lush magical background, humans + talking animals together, same face/outfit.';
+  'PANEL DESIGN (user reference PDF 25 Dec 2026): each story page is ONE full-bleed rich illustration filling the frame (1-3 panels maximum: one large main scene, at most two small inset panels), NOT a 4-6 panel grid, no duplicate face, no collage. Speech bubbles at the TOP of the illustration: white rounded-rectangle bubbles, thin black border, words come out from the respective people - every bubble tail points to the exact person speaking. NO banner, NO narration box, NO title, NO page number, NO POWER percentage inside the image - chapter title and narration are printed natively in the cream strip below the picture. Cartoonistic animation illustration, NOT semi-realistic/photorealistic/anime/chibi; lush magical background, humans + talking animals together, same face/outfit. ' + NO_GARLAND_RULE;
 
 export const COMIC_PAGE = { w: 595.28, h: 841.89 } as const; // A4 PORTRAIT (24 Dec 2026, sir: design not good - landscape wasted half the page around a portrait comic image; reference page is portrait)
 
@@ -31,7 +35,7 @@ export const COMIC_PAGE = { w: 595.28, h: 841.89 } as const; // A4 PORTRAIT (24 
 export const COMIC_COMPOSITION =
   'COMIC PAGE COMPOSITION (reference PDF): ONE full-bleed rich illustration filling the whole frame, 1-3 panels maximum - one large main scene with at most two small inset panels, no panel grid, no white gutters. ' +
   'cartoonistic animation illustration people and animals together, NOT semi-realistic, NOT photorealistic, NOT anime, NOT chibi, NOT flat cheap cartoon. Rich lush magical background. Same child face and same outfit every page, no duplicate face, no collage. ' +
-  'Speech bubbles at the TOP in calmer sky/scene space: white rounded-rectangle bubbles with thin black borders, words coming out from the respective people - each bubble tail points clearly to the exact speaker. NO banner, NO narration box, NO title, NO page number, NO POWER percentage in the image; render ONLY the exact quoted bubble text given, large readable English, no other words, no gibberish.';
+  'Speech bubbles at the TOP in calmer sky/scene space: white rounded-rectangle bubbles with thin black borders, words coming out from the respective people - each bubble tail points clearly to the exact speaker. NO banner, NO narration box, NO title, NO page number, NO POWER percentage in the image; render ONLY the exact quoted bubble text given, large readable English, no other words, no gibberish. ' + NO_GARLAND_RULE;
 
 /** Cap a dialogue line to a short readable bubble (max 12 words). */
 export function shortBubbleDialogue(text: string, maxWords = 12): string {

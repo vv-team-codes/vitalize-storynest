@@ -19,6 +19,7 @@
 //   the cover; a finished old book still opens/downloads.
 
 import { emotionForChapter } from './storyboardFlow';
+import { NO_GARLAND_RULE } from './comicDesign';
 
 export const STORYBOOK_ENGINE_VERSION = 'master-2026-12-18-storyboard-hybrid-english-31';
 
@@ -36,7 +37,7 @@ export const PICTURE_RULES =
   'Style: cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic; lush magical background, humans + talking animals together, same face/outfit. ' +
   'Correct anatomy, five fingers each. Only named people + animal companions; no extra child. ' +
   'Weather/time/light must match the scene. Different pose/framing from every other page. ' +
-  'No text, letters, watermark, speech bubble, blank box, frame or banner. Modest, child-safe.';
+  'No text, letters, watermark, speech bubble, blank box, frame or banner. Modest, child-safe. ' + NO_GARLAND_RULE;
 
 export interface ShortPromptInput {
   /** Exact story beat that must be visibly happening. */

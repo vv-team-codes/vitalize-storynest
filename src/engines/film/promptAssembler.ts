@@ -14,11 +14,16 @@ export const PROMPT_LIMIT = 1150;
 export const NO_TEXT_RULE =
   'No on-screen text, no subtitles, no captions, no letters, no signs with writing, no logos, no watermarks.';
 
+// No-garland rule (25 Dec 2026): no flower garland/maala around
+// the neck in any video frame or still.
+export const NO_GARLAND_RULE =
+  'NO GARLAND: absolutely no garland, no maala, no flower necklace or flower chain around the neck of the hero or any person or animal - neck and chest stay clear of flowers in every panel/scene.';
+
 // Audit (11 Dec 2026 test film): the model added a superhero eye mask,
 // hiding the child's face, and drew the rescued children as small
 // copies of the hero. Both rules are now fixed parts of every prompt.
 export const FACE_RULE =
-  "FACE LOCK: same child as the original photo at ANY angle (front, side profile, three-quarter view, turned head) — same face shape, eyes, nose, skin tone and hair, recognisably the same person in every frame, never a different or generic face. Hero's face fully visible and uncovered: no mask, no eye mask, no helmet, no visor. Any other people have their own clearly different faces, hair and clothes — never copies of the hero.";
+  "FACE LOCK: same child as the original photo at ANY angle (front, side profile, three-quarter view, turned head) — same face shape, eyes, nose, skin tone and hair, recognisably the same person in every frame, never a different or generic face. Hero's face fully visible and uncovered: no mask, no eye mask, no helmet, no visor. Any other people have their own clearly different faces, hair and clothes — never copies of the hero. " + NO_GARLAND_RULE;
 
 export const REFERENCE_STYLE_RULE =
   'Cartoonistic animation illustration like the reference storybook: hand-painted animated-film art, NOT semi-realistic/photorealistic/anime/chibi; rich lush magical background (flowers, lanterns, waterfalls, golden light), humans and friendly talking animals together in scene/background, vertical portrait. Same child, same face and same outfit every scene.';

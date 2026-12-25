@@ -4,7 +4,7 @@
 // back-cover panel when it fills the grid). Step 2: PDF cropped
 // panel-by-panel from that same image — no new generation.
 
-import { MASTER_EXPRESSIONS, MASTER_FACE_IDENTITY, MASTER_VISUAL, comicDialogue, shortBubbleDialogue } from './comicDesign';
+import { MASTER_EXPRESSIONS, MASTER_FACE_IDENTITY, MASTER_VISUAL, NO_GARLAND_RULE, comicDialogue, shortBubbleDialogue } from './comicDesign';
 import { storybookHdCostUsd } from './storybookImages';
 
 export const STORYBOARD_COST_USD_ESTIMATE = 0.01; // Meta Muse Image 2 primary estimate (25 Dec 2026)
@@ -553,7 +553,7 @@ export function lifeStageWording(age?: number): string {
  * props belong to the chosen hero/job world; same character
  * features recognisable every panel, growing clearly age by age. */
 export const STORYBOOK_IMAGE_STYLE =
-  'cartoonistic animation illustration exactly like the reference storybook: richly detailed hand-painted kids animated-film art, expressive stylised characters, NOT semi-realistic/photorealistic/live-action/anime/chibi/flat cheap cartoon; rich lush magical backgrounds filling every corner (flowers, lanterns, waterfalls, golden gates, castles, sparkling light); humans and friendly talking animals together in scene/background wherever it fits, never empty; same child face and same outfit every page/scene (exact normal clothes before transformation, exact earned suit/uniform after, never random changes); expressive emotion, natural posture/gestures, eyes not always at the camera';
+  'cartoonistic animation illustration exactly like the reference storybook: richly detailed hand-painted kids animated-film art, expressive stylised characters, NOT semi-realistic/photorealistic/live-action/anime/chibi/flat cheap cartoon; rich lush magical backgrounds filling every corner (flowers, lanterns, waterfalls, golden gates, castles, sparkling light); humans and friendly talking animals together in scene/background wherever it fits, never empty; same child face and same outfit every page/scene (exact normal clothes before transformation, exact earned suit/uniform after, never random changes); expressive emotion, natural posture/gestures, eyes not always at the camera; ' + NO_GARLAND_RULE;
 
 /** Hard prompt budget (22 Dec 2026: a 15-page storyboard was
  * rejected "Prompt is too long... maximum allowed is 4000").
@@ -596,15 +596,15 @@ export function storyboardPrompt(args: {
   const arc = emotionArcForBook(chapterCount);
   const worldShort = world ? trimWords(world, 110) : '';
   const header = [
-    `Create ONE storyboard image: exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters, in order. No extra/empty panels.`,
+    `Create ONE storyboard image: exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters. No extra panels.`,
     sameAge
       ? `CHARACTER - SAME AGE IDENTITY: FACE IDENTITY - HIGHEST PRIORITY: same facial features every panel, SAME AGE as photo - never older/younger, never an adult/different character, never the same image repeated.`
       : `CHARACTER + GROWING UP: FACE IDENTITY - HIGHEST PRIORITY: same facial features every panel, grows up VISIBLY chapter by chapter per panel life stage; cover and back cover clearly adult; never a different character, never the same image repeated.`,
-    `STORY ENGINE + STORY FIT: ONE continuous story; cover=ending scene/final outfit; COVER = story ENDING scene; chapters continue previous, ONLY own scene, no future prop/suit. PANEL DESIGN: CHAPTER full-bleed illustration (1-3 panels, bubbles top, tails to speakers); cover/back single; same face once per sub-panel; EMOTION RULE - NATURAL EXPRESSIONS: do NOT make the person smile in every panel.`,
+    `STORY ENGINE + STORY FIT: ONE continuous story; cover=ending scene/final outfit; COVER = story ENDING scene; chapters continue previous, ONLY own scene, no future prop/suit. PANEL DESIGN: CHAPTER full-bleed illustration (1-3 panels, bubbles top, tails to speakers); same face once per sub-panel; EMOTION RULE - NATURAL EXPRESSIONS: do NOT make the person smile in every panel.`,
     `STYLE: cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic/anime/chibi, NOT flat cheap cartoon; lush magical background, humans + talking animals together; same face/outfit; eyes not always at the camera. COMIC PAGE COMPOSITION: bubbles top, tails to respective speakers; full-bleed cartoonistic illustration filling the WHOLE panel, medium close framing, head and shoulders clearly visible.`,
-    `IMAGE ONLY - NO READABLE TEXT: NO banner, NO title, NO paragraph, NO footer, no words in preview. NO COUNTRY: no flag/city/country uniform/sign. WHOLESOME AND FAMILY-FRIENDLY: fully clothed modest outfits, everyone safe, no copyrighted character likeness.`,
-    `DRESS STRICT: normal dress first, NO suit/cape/armour before power; Suit ONLY after power/hammer in hand, then exact same suit; COVER = story ENDING scene/final outfit, never normal dress; transformation = ONE moment. SUIT ACCURACY: exact outfit only.`,
-    `REACTION: face, gaze, hands and posture respond to the visible trigger in this scene. EXPRESSIVE FEELING: candid real-life story moment, never a posed portrait. BACKGROUND + MATERIALS/PROPS: match this hero/job world, chapter's own place only; facial features stay the same. SCENE VARIETY: different place/background/pose/framing per panel, exact moment its paragraph describes. Never repeat the same background${worldShort ? `; world: ${worldShort}` : ''}. Hero: ${trimWords(childName, 40)}.`,
+    `IMAGE ONLY - NO READABLE TEXT: NO banner, NO title, NO paragraph, NO footer. NO COUNTRY: no flag/city/country uniform/sign. WHOLESOME AND FAMILY-FRIENDLY: fully clothed modest outfits, everyone safe, no copyrighted character likeness.`,
+    `DRESS STRICT: normal dress first, NO suit/cape/armour before power; Suit ONLY after power/hammer in hand, then exact same suit; COVER = story ENDING scene/final outfit, never normal dress; transformation = ONE moment. SUIT ACCURACY: exact outfit only. NO GARLAND/maala/flower necklace around anyone's neck.`,
+    `REACTION: face, gaze, hands and posture respond to the visible trigger in this scene. EXPRESSIVE FEELING: candid real-life story moment, never a posed portrait. BACKGROUND + MATERIALS/PROPS: match this hero/job world, chapter place only; facial features stay the same. SCENE VARIETY: different place/background/pose/framing per panel, exact moment its paragraph describes. Never repeat the same background${worldShort ? `; world: ${worldShort}` : ''}. Hero: ${trimWords(childName, 40)}.`,
   ].join('\n');
   const build = (sceneCap: number, outfitCap: number, exprCap = 30, framingCap = 32): string => {
     let chapterIdx = -1;
@@ -1043,6 +1043,7 @@ export function ultraHdPanelPrompt(args: {
     isChapter
       ? `STYLE + DESIGN (reference PDF): COMIC PAGE COMPOSITION: Background, materials, tools and props from this chapter only, specific to this hero/job world. cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic/anime/chibi; lush magical background, humans + talking animals together, same face/outfit. ${comicLayoutForChapter(chapterIdx)} Warm palette, chapter place only; everyone safe and comfortable; early chapters safe at home by a bright window when set there.`
       : `STYLE: ${STORYBOOK_IMAGE_STYLE}. Cartoonistic animation single scene. Background, materials, tools and props detailed and specific to this hero/job world, never generic. Everyone safe and comfortable; early chapters safe at home by a bright window when set there.`,
+    isChapter ? NO_GARLAND_RULE : '', // cover/back already carry it via MASTER_VISUAL + STORYBOOK_IMAGE_STYLE
     'NO COUNTRY: never show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign. Generic settings only.',
     isChapter
       ? `SPEECH BUBBLES ONLY + EXACT TEXT: NO narration caption box anywhere on the page - narration is printed below the picture in the PDF, never inside the image. The hero speaks in ONE white rounded-rectangle speech bubble at the TOP of the illustration, thin black border, in calmer top space, never covers any face, speech bubble whose tail points to the hero's head (${safetySafeGenerationText(childName)}), exact words only: "${heroLine}"${reply ? `. ${reply.speaker} replies in a second matching bubble, speech bubble whose tail points to that person's head (${reply.speaker}), exact words only: "${reply.line}"` : '. No second bubble and no other person - this chapter is the hero alone'}. Words from respective people; never swap tails. Render ONLY those ${reply ? 'two' : 'one'} exact bubble text${reply ? 's' : ''}, large clear readable English lettering; no narration, no caption, no banner, no title, no page number, no POWER percentage, no other words/gibberish/watermark, and never write continuity or ledger wording. Same face/outfit in main scene and any inset, whole heads inside, five fingers, only named people + animal companions.`
