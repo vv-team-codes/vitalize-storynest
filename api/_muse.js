@@ -4,6 +4,7 @@
  * fal.ai. The keys are not interchangeable: a fal key sent to Meta is refused
  * with 401. The person's key was made at fal.ai (25 Dec 2026), so:
  *   FAL_KEY                       -> fal.ai
+ *   a complete fal key ("id:secret") under any other name with FAL or MUSE in it -> fal.ai
  *   META_API_KEY starting with "LLM" (Meta's own keys) -> Meta
  *   any other META_API_KEY        -> fal.ai
  *   MUSE_PROVIDER = fal | meta    -> forces the choice for META_API_KEY
@@ -27,7 +28,9 @@ const cleanKey = (v) => String(v || '').trim().replace(/^[A-Z_]+=/, '').replace(
 
 function museAuth(env) {
   const e = env || process.env;
-  const fal = cleanKey(e.FAL_KEY);
+  const named = Object.keys(e).filter((n) => /fal|muse/i.test(n)).map((n) => cleanKey(e[n]))
+    .find((v) => /^[A-Za-z0-9-]{16,}:[A-Za-z0-9_-]{16,}$/.test(v));
+  const fal = cleanKey(e.FAL_KEY) || named;
   if (fal) return { provider: 'fal', key: fal };
   const key = cleanKey(e.META_API_KEY);
   if (!key) return null;

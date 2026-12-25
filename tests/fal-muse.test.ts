@@ -22,6 +22,8 @@ describe('Muse through fal.ai (mocked, no spend)', () => {
     expect(museAuth({ META_API_KEY: `"Key ${KEY}"` }).key).toBe(KEY);
     expect(museAuth({ META_API_KEY: 'plain' }).provider).toBe('fal');
     expect(museAuth({ META_API_KEY: 'plain', MUSE_PROVIDER: 'meta' }).provider).toBe('meta');
+    expect(museAuth({ META_API_KEY: 'LLM|1|a', fal_api: KEY })).toEqual({ provider: 'fal', key: KEY });
+    expect(museAuth({ FAL_VIDEO_MODEL: 'veo31-fast' })).toBeNull();
     expect(museAuth({})).toBeNull();
   });
 
