@@ -11,8 +11,9 @@
 // Guardian reference): next-generation comic generator rules
 // encoded below and ordered in every generation prompt + PDF.
 export const MASTER_FACE_IDENTITY =
-  'FACE IDENTITY - HIGHEST PRIORITY: the family-provided reference photo is the primary and permanent facial identity reference. ' +
-  'Same recognisable face every panel: face shape, eyes, eyebrows, nose, lips, ears, skin tone, hairstyle. Never a generic face, never changed proportions or identity.';
+  'FACE IDENTITY - HIGHEST PRIORITY, RESEMBLANCE TEST: reference photo (ref1) is the ONLY face source and beats storyboard/scene refs for the face. ' +
+  'Copy exactly: face shape/jaw, forehead, eye shape+spacing, eyebrows, nose shape, lips, chin, ears, skin tone, hairline+hairstyle, any mole/mark. ' +
+  'At older ages ONLY mature those same features (longer face, stronger jaw) - same person recognisable side-by-side with photo. Never generic/prettier/different face, never changed proportions/identity. Face large, clear, uncovered, front or three-quarter in main scene.';
 // No-garland rule (25 Dec 2026): generated pictures kept adding a
 // flower garland/maala around the neck - banned in every prompt.
 export const NO_GARLAND_RULE =

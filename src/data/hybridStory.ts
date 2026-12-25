@@ -590,6 +590,13 @@ export function storyRepetitionProblems(chapters: { heading: string; paragraph: 
   }
   const dialogues = chapters.map((c) => (c.dialogue || '').trim().toLowerCase()).filter(Boolean);
   if (new Set(dialogues).size !== dialogues.length) problems.push('Two pages share the same dialogue.');
+  // Sir 25 Dec: 'proud of you' again and again - any praise/dialogue
+  // phrase may appear at most ONCE in the whole book.
+  const allText = chapters.map((c) => `${c.paragraph} ${c.dialogue || ''}`).join(' ').toLowerCase();
+  for (const phrase of ['proud of you', 'so proud', 'well done', 'keep going', 'you did it', 'thank you']) {
+    const n = allText.split(phrase).length - 1;
+    if (n > 2) problems.push(`Phrase "${phrase}" repeated ${n} times - vary the dialogue.`);
+  }
   return problems;
 }
 

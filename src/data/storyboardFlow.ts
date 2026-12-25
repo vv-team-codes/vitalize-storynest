@@ -572,13 +572,13 @@ const trimWords = (text: string, max: number): string => {
   return (at > max * 0.5 ? cut.slice(0, at) : cut).replace(/[,;:]$/, '');
 };
 
-const shortLifeStage = (age?: number): string =>
+const shortLifeStage = (age?: number, idx = 0, total = 15): string =>
   !age ? 'same age as photo'
-  : age < 11 ? 'young child story character, small'
-  : age < 15 ? 'older child, taller'
-  : age < 18 ? 'teenager, tall/slim'
-  : age < 25 ? 'young adult, fully grown'
-  : 'adult story character in their thirties';
+  : `AGE ${idx + 1}/${total} ~${age}y: ` + (age < 11 ? 'small young child, round face, short'
+  : age < 15 ? 'older child, clearly taller, longer face'
+  : age < 18 ? 'teenager, tall/slim, mature teen face'
+  : age < 25 ? 'young adult, fully grown, adult face/jaw'
+  : 'adult ~30, broad build, mature jaw, NOT teen/child');
 
 export function storyboardPrompt(args: {
   plan: StoryboardPlan;
@@ -600,7 +600,7 @@ export function storyboardPrompt(args: {
     `Create ONE storyboard image: exact ${plan.cols} columns x ${plan.rows} rows grid of ${plan.panels} equal panels, thin white gutters. No extra panels.`,
     sameAge
       ? `CHARACTER - SAME AGE IDENTITY: FACE IDENTITY - HIGHEST PRIORITY: same facial features every panel, SAME AGE as photo - never older/younger, never an adult/different character, never the same image repeated.`
-      : `CHARACTER + GROWING UP: FACE IDENTITY - HIGHEST PRIORITY: same facial features every panel, grows up VISIBLY chapter by chapter per panel life stage; cover and back cover clearly adult; never a different character, never the same image repeated.`,
+      : `CHARACTER + GROWING UP (Sir: age must CHANGE visibly): ref photo face copied exactly (shape/eyes/brows/nose/lips/skin/hair), only maturing. Each panel AGE stage: height/build/face length/jaw MUST differ from previous panel - small child -> taller older child -> teen -> young adult -> adult ~30 cover/back. Never same size/age twice in a row, never different person.`,
     `STORY ENGINE + STORY FIT: ONE continuous story; cover=ending scene/final outfit; COVER = story ENDING scene; chapters continue previous, ONLY own scene, no future prop/suit. PANEL DESIGN: CHAPTER full-bleed illustration (1-3 panels, bubbles top, tails to speakers); same face once per sub-panel; EMOTION RULE - NATURAL EXPRESSIONS: do NOT make the person smile in every panel.`,
     `STYLE: cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic/anime/chibi, NOT flat cheap cartoon; lush magical background, people/animals only where logically fitting (Doctor=human patients only, never animal patients); same face/outfit; eyes not always at the camera. COMIC PAGE COMPOSITION: bubbles top, tails to respective speakers; full-bleed cartoonistic illustration filling the WHOLE panel, medium close framing, head and shoulders clearly visible.`,
     `IMAGE ONLY - NO READABLE TEXT: NO banner, NO title, NO paragraph, NO footer. NO COUNTRY: no flag/city/country uniform/sign. WHOLESOME AND FAMILY-FRIENDLY: fully clothed modest outfits, everyone safe, no copyrighted character likeness.`,
@@ -619,7 +619,7 @@ export function storyboardPrompt(args: {
       const expr = p.expression && exprCap > 0 ? `, ${trimWords(p.expression, exprCap)}` : '';
       const framing = p.framing || (p.kind === 'chapter' ? arc[chapterIdx].framing : p.kind === 'cover' ? 'hero poster shot, face large' : 'warm wide farewell shot');
       const body = p.bodyLanguage && exprCap > 0 ? ` Posture and gestures: ${trimWords(p.bodyLanguage, 25)}.` : '';
-      const stage = shortLifeStage(p.age); const stageShort = seenStages.has(stage) ? stage.split(' story character')[0] : stage; seenStages.add(stage);
+      const stageShort = shortLifeStage(p.age, p.kind === 'chapter' ? chapterIdx : (p.kind === 'cover' ? chapterCount - 1 : chapterCount - 1), chapterCount); void seenStages;
       return `${i + 1} ${kind} (${stageShort}; EMOTION: ${trimWords(emotion, 22)}${expr}): ${trimWords(cleanSceneForPrompt(p.scene), sceneCap)} Framing: ${trimWords(framing, framingCap)}. Outfit: ${trimWords(p.outfit, outfitCap)}.${body}`;
     });
     return `${header}\n${lines.join('\n')}`;
@@ -934,16 +934,18 @@ export const spokenLineOnly = (dialogue: string): string => {
     .replace(/^"+|"+$/g, '').replace(/,$/, '').trim();
 };
 
-const OTHER_PEOPLE: [RegExp, string, string][] = [
-  [/old neighbour|elderly neighbour/i, 'the old neighbour', 'Thank you, dear. You are so kind.'],
-  [/neighbour/i, 'a neighbour', 'Thank you! That helped so much.'],
-  [/small friend|friend/i, 'the friend', 'Thank you! You found it!'],
-  [/mother|mom/i, 'the mother', 'I am so proud of you.'],
-  [/father|dad/i, 'the father', 'Well done. Keep going.'],
-  [/teacher|mentor/i, 'the teacher', 'Keep going. You are learning well.'],
-  [/trickster|villain|guardian/i, 'the other character', 'Hmm... kindness is stronger than tricks.'],
-  [/kitten|cat/i, 'nobody', ''],
-  [/people|everyone|town|market|crowd|family|friends/i, 'a grateful person nearby', 'Thank you! We are safe now.'],
+// Varied replies (Sir 25 Dec: 'proud of you' again and again):
+// rotate by chapter so NO reply phrase repeats in a book.
+const OTHER_PEOPLE: [RegExp, string, string[]][] = [
+  [/old neighbour|elderly neighbour/i, 'the old neighbour', ['Thank you, dear. That was kind.','You remembered me. Thank you.','What a helpful young heart.','Bless you for stopping to help.']],
+  [/neighbour/i, 'a neighbour', ['Thank you! That helped so much.','You solved it so quickly!','We are lucky you were here.','That made everything easier.']],
+  [/small friend|friend/i, 'the friend', ['You found it! Thank you!','I knew you would think of something.','That was clever!','Come on, we can do the next part.','Wait for me, I am coming!','That idea might work!','You always notice things.','Let us try together.','No way, really?','I will hold this for you.','Race you to the gate!','You remembered my birthday!','Best team ever!','Tell me the plan again.','I trust you.']],
+  [/mother|mom/i, 'the mother', ['You worked hard for this.','Look how far you have come.','I believe in your next step.','Your effort shows, my child.','This is only the beginning.','You earned this moment.','Eat first, then tell me everything.','Your notebook is full of effort.','Slow and steady, my child.','I saved your first drawing.','Ask questions, always.','Rest now, tomorrow is big.','You make our home brighter.','Keep your promises, always.','I am listening, tell me.']],
+  [/father|dad/i, 'the father', ['Well done. Keep going.','Steady steps win, remember.','You faced it bravely.','Hard work never lies.']],
+  [/teacher|mentor/i, 'the teacher', ['Good. Now try the harder part.','Your questions are getting sharper.','Practice made that look easy.','You are ready for more responsibility.','Explain it back to me.','That answer shows real understanding.','Check your work once more.','That mistake taught you well.','Now help your classmate.','Your handwriting tells effort.','Think before you answer.','You improved since last month.','Bring that idea tomorrow.','Curiosity is your strength.','Finish strong, no rushing.']],
+  [/trickster|villain|guardian/i, 'the other character', ['Hmm... kindness is stronger than tricks.','You saw through my trick!','This is not over yet...','How did you know?']],
+  [/kitten|cat/i, 'nobody', ['']],
+  [/people|everyone|town|market|crowd|family|friends/i, 'a grateful person nearby', ['Thank you! We are safe now.','You helped all of us!','What a brave helper!','We will not forget this.']],
 ];
 /** Meta/instruction text never reaches narration/bubbles. */
 export const sanitizeNarration = (text: string): string => text
@@ -951,22 +953,22 @@ export const sanitizeNarration = (text: string): string => text
   .replace(/Just as requested:\s*[^.!?]*[.!?]?/gi, '')
   .replace(/[^.!?]*\b(chapters? must be unique|each of the \d+ chapters|as requested)\b[^.!?]*[.!?]?/gi, '')
   .replace(/\s+/g, ' ').trim();
-export function chapterReply(panel: StoryboardPanel): { speaker: string; line: string } | null {
+export function chapterReply(panel: StoryboardPanel, chapterIdx = 0): { speaker: string; line: string } | null {
   const text = `${panel.paragraph} ${cleanSceneForPrompt(panel.scene)}`;
-  for (const [re, speaker, line] of OTHER_PEOPLE) {
-    if (re.test(text)) return line ? { speaker, line } : null;
+  for (const [re, speaker, lines] of OTHER_PEOPLE) {
+    if (re.test(text)) { const line = lines[Math.abs(chapterIdx) % lines.length]; return line ? { speaker, line } : null; }
   }
   return null; // solo chapter: NO invented person, NO generic reply
 }
 
 /** Five ordered panel beats from THIS chapter only. */
-export function chapterPanelBeats(panel: StoryboardPanel, childName: string): string[] {
+export function chapterPanelBeats(panel: StoryboardPanel, childName: string, chapterIdx = 0): string[] {
   const sentences = (panel.paragraph.match(/[^.!?]+[.!?]+/g) || [panel.paragraph]).map((x) => x.trim());
   const scene = cleanSceneForPrompt(panel.scene);
   const first = sentences[0] || panel.title;
   const middle = sentences[Math.floor(sentences.length / 2)] || first;
   const last = sentences[sentences.length - 1] || middle;
-  const reply = chapterReply(panel);
+  const reply = chapterReply(panel, chapterIdx);
   return [
     `Beat 1 (opening, main scene setting): ${first} Setting: ${scene.slice(0, 280)}.`,
     `Beat 2 (main scene action): the main event of this chapter happening - ${middle}`,
@@ -1022,8 +1024,8 @@ export function ultraHdPanelPrompt(args: {
   }
   const isChapter = panel.kind === 'chapter';
   const heroLine = shortBubbleDialogue(spokenLineOnly(safetySafeGenerationText(panel.dialogue || comicDialogue(emotionLabel))));
-  const reply = isChapter ? chapterReply(panel) : null;
-  const beats = isChapter ? chapterPanelBeats(panel, childName) : [];
+  const reply = isChapter ? chapterReply(panel, chapterIdx) : null;
+  const beats = isChapter ? chapterPanelBeats(panel, childName, chapterIdx) : [];
   const normalDress = /normal|everyday/i.test(panel.outfit) && !/armour|armor|cape|uniform|coat|suit/i.test(panel.outfit.replace(/normal everyday clothes only[^.]*/i, ''));
   const outfitRule = normalDress
     ? `OUTFIT BEFORE POWER: ${safetySafeGenerationText(panel.outfit).slice(0,90)}; normal clothes only, NO hero suit, NO cape, NO armour, NO emblem, NO hammer, NO power object.`
@@ -1033,7 +1035,7 @@ export function ultraHdPanelPrompt(args: {
       ? `ONE Ultra HD portrait full-bleed rich ILLUSTRATION (1-3 panels maximum, NO panel grid/gutters), cartoonistic animation illustration, NOT semi-realistic/photorealistic, ${lifeStageWording(panel.age)}. Fully clothed, modest, family-friendly, original costume, no logo/brand. ${OCCUPATION_LOGIC_RULE}`
       : `ONE Ultra HD cartoonistic animation illustration, full-bleed, hand-painted (cover: big title space at top), ${lifeStageWording(panel.age)}. Fully clothed, modest, family-friendly, original costume, no logo/brand. ${OCCUPATION_LOGIC_RULE}`,
     panel.age
-      ? `CHARACTER: ref1=reference photo, ref2=storyboard panel, ref3=extra reference. ${MASTER_FACE_IDENTITY} Exactly this life stage. Keep ref2 moment/emotion, sharper.`
+      ? `CHARACTER AGE STAGE ${isChapter ? chapterIdx + 1 : storyPages}/${storyPages} (~${panel.age} years): ref1=photo face ONLY source, ref2=scene only. ${MASTER_FACE_IDENTITY} Height/build/face maturity MUST match this age and visibly differ from younger/older chapters; adult chapters never child/teen-sized. Keep ref2 moment/emotion, sharper.`
       : `CHARACTER - SAME AGE IDENTITY: ref1=reference photo, ref2=storyboard panel. ${MASTER_FACE_IDENTITY} Same age/size as photo, never older/younger, never an adult. Keep ref2 moment/emotion, sharper.`,
     'NATURAL EXPRESSIONS: readable, changes with moment, never same twice.',
     `EMOTION: ${safetySafeGenerationText(emotionLabel)}. ${safetySafeGenerationText(expression).slice(0,110)}. Framing: ${safetySafeGenerationText(framing).slice(0,80)}.${panel.bodyLanguage ? ` Posture: ${safetySafeGenerationText(panel.bodyLanguage).slice(0,60)}.` : ''}`,
