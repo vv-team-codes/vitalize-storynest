@@ -217,7 +217,15 @@ export async function defaultThemeFilmDeps(): Promise<ThemeFilmDeps> {
     waitClip: (jobId, onProgress, isCancelled) => waitForVideoClip(jobId, onProgress, isCancelled),
     measure: async (blob) => (await decodeAudio(blob))?.duration ?? null,
     prepareImage: (img) => downscaleDataUrl(img, 1280),
-    voice: async (text, voice) => { const r = await fetchVoiceLine({ text, voice: voice || HERO_FILM_CONFIG.voice, language: 'en' }); return 'error' in r ? null : r.blob; },
+    voice: async (text, voice) => {
+      // The voice service wants 2 s between lines and answers "limit" when they come faster.
+      for (let a = 0; ; a++) {
+        const r = await fetchVoiceLine({ text, voice: voice || HERO_FILM_CONFIG.voice, language: 'en' });
+        if (!('error' in r)) return r.blob;
+        if (a >= 4 || r.error === 'not-configured') return null;
+        await new Promise((res) => setTimeout(res, 2300));
+      }
+    },
     fetchBlob: async (url) => {
       for (let a = 0; ; a++) {
         try {

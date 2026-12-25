@@ -23,6 +23,8 @@ export interface ThemeStoryPage {
   lines?: { speaker: string; line: string }[];
   /** Movie direction: what happens in the scene's two shots. */
   action?: [string, string] | string[];
+  /** Movie-only script, when the book's text does not work spoken aloud. */
+  movie?: { narration: string; lines: { speaker: string; line: string }[]; action: string[] };
   /** Big cinematic action frame (3:2). */
   wide: ThemePicture;
   /** Emotional close-up on the hero's face (1:1). */

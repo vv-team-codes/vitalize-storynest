@@ -30,7 +30,7 @@ export interface LineWindow extends SpokenLine { start: number; end: number }
 
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 export const speakSec = (t: string) => (t ? Math.max(1.2, words(t) / WORDS_PER_SEC) : 0);
-const sentences = (t: string) => (t.match(/[^.!?]+[.!?]+["']?/g) || [t]).map((s) => s.trim()).filter(Boolean);
+const sentences = (t: string) => t.split(/(?<=[.!?]["'\u201d]?)(?<!\b(?:Dr|Mr|Mrs|Ms)\.)\s+/).map((s) => s.trim()).filter(Boolean);
 
 /** Whole sentences only: a line is never cut in the middle. */
 export function wholeSentences(text: string, maxWords: number): string {
@@ -75,6 +75,7 @@ function voiceOf(book: ThemeBook, speaker: string): string {
   if (speaker === 'Kaalvex') return 'a deep, echoing, theatrical voice';
   if (speaker === 'Zara') return 'a clear, clever teenage girl\'s voice';
   if (speaker === 'Kabir') return 'a strong, friendly young man\'s voice';
+  if (/^Mr\. /.test(speaker)) return 'a calm, friendly older man\'s voice';
   if (/^King /.test(speaker)) return 'a deep, warm, kind voice';
   if (/^Professor /.test(speaker)) return 'a wise, gentle, older voice';
   return 'a small, cheerful, friendly voice';
@@ -152,7 +153,8 @@ export function planStoryMovie(book: ThemeBook, opts: { withSound?: boolean } = 
     ].join(' '),
   }];
   for (const n of pagesFor(book)) {
-    const pg = book.story.pages[n - 1];
+    const page = book.story.pages[n - 1];
+    const pg: ThemeStoryPage = { ...page, ...page.movie };
     const narration = pg.lines ? pg.narration : narratorLine(pg.narration);
     const lines = linesOf(book, pg);
     const first = layoutScene(speakSec(narration), lines);

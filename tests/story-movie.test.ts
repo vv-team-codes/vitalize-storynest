@@ -20,6 +20,7 @@ describe('story movie in the format of the sample video', () => {
       expect(p.totalSec).toBeLessThan(115);
       for (const x of p.shots) {
         expect(x.motionPrompt.length).toBeLessThan(2900);
+        expect(x.narration).not.toMatch(/\b(Dr|Mr|Mrs)\.$/);
         expect(x.motionPrompt + x.narration).not.toMatch(/\{name\}|\{suit\}|undefined/);
         for (const l of x.lines || []) {
           expect(x.motionPrompt.split(`"${l.line}"`)).toHaveLength(2);
