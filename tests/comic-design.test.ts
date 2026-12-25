@@ -56,7 +56,7 @@ describe('comic design', () => {
     expect(COMIC_COMPOSITION).toContain('Speech bubbles at the TOP');
     expect(COMIC_COMPOSITION).toContain('NO banner');
     expect(COMIC_COMPOSITION).toContain('respective people');
-    expect(COMIC_COMPOSITION).toContain('NOT cartoonish');
+    expect(COMIC_COMPOSITION).toContain('cartoonistic animation illustration');
     const plan = storyboardPlan(5);
     const panels = Array.from({ length: plan.panels }, (_, i) => ({
       kind: (i === 0 ? 'cover' : 'chapter') as 'cover' | 'chapter',
@@ -65,7 +65,7 @@ describe('comic design', () => {
     }));
     const prompt = storyboardPrompt({ plan, childName: 'Thor', gender: 'boy', panels: panels as any, world: 'thunder helper world' });
     expect(prompt).toContain('COMIC PAGE COMPOSITION');
-    expect(prompt).toContain('NOT illustrated comic art');
+    expect(prompt).toContain('cartoonistic animation illustration');
     expect(prompt).toContain('NO READABLE TEXT');
     const hd = ultraHdPanelPrompt({ panel: panels[1] as any, ultraIndex: 1, storyPages: 5, childName: 'Thor', gender: 'boy' });
     expect(hd).toContain('COMIC PAGE COMPOSITION');

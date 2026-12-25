@@ -66,7 +66,7 @@ describe('storyboard safety wording', () => {
             expect(prompt, `${hero.id} ${gender} ${pages}p banned ${re}`).not.toMatch(re);
           }
           expect(prompt).toContain('semi-realistic');
-          expect(prompt).toContain('NOT cheap cartoon');
+          expect(prompt).toContain('NOT flat cheap cartoon');
           expect(prompt).toContain('fully clothed modest outfits');
           expect(prompt).toContain('FAMILY-FRIENDLY');
           expect(prompt).toContain('no copyrighted character likeness');

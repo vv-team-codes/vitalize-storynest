@@ -54,7 +54,7 @@ describe('StoryNest storybook face and story consistency improvements', () => {
     expect(capGirl[3].scene).toMatch(/star-flight/i);
   });
 
-  it('uses semi-realistic 3D style, single-hero rule, and keeps clear sky off story chapters', () => {
+  it('uses cartoonistic animation style, single-hero rule, and keeps clear sky off story chapters', () => {
     const hero = byId('aquaman');
     const chapters = heroChapters(hero, 'aquaman-rescue', 5, 'boy');
     for (let i = 0; i < chapters.length; i++) {
@@ -62,7 +62,7 @@ describe('StoryNest storybook face and story consistency improvements', () => {
         heroStagePrompt(hero, chapters[i], 'boy', i, chapters.length, 'Lio'),
         heroSafePrompt(hero, chapters[i], 'boy', i, chapters.length, 'Lio'),
       ]) {
-        expect(prompt).toContain('semi-realistic 3D');
+        expect(prompt).toContain('cartoonistic animation illustration');
         expect(prompt).not.toContain('colourful cartoon style');
         expect(prompt).not.toContain('clear open sky');
         expect(prompt).toContain('SINGLE HERO ONLY');
@@ -70,10 +70,10 @@ describe('StoryNest storybook face and story consistency improvements', () => {
     }
     const cover = heroCoverPrompt(hero, 'boy');
     const back = heroBackCoverPrompt(hero, 'boy');
-    expect(cover).toContain('semi-realistic 3D');
+    expect(cover).toContain('cartoonistic animation illustration');
     expect(cover).toContain('clear open sky');
     expect(cover).toContain('SINGLE HERO ONLY');
-    expect(back).toContain('semi-realistic 3D');
+    expect(back).toContain('cartoonistic animation illustration');
     expect(back).toContain('SINGLE HERO ONLY');
   });
 

@@ -13,16 +13,15 @@ import {
   STORYBOOK_IMAGE_STYLE, lifeStageWording,
 } from '../src/data/storyboardFlow';
 
-describe('realistic style, no illustration', () => {
-  it('style is realistic photography, not illustration/comic/cartoon', () => {
-    for (const w of ['semi-realistic',
-      'real skin texture', 'real hair strands', 'real fabric weave',
-      'natural true-to-life light', 'realistic emotion, activity and posture',
-      'NOT cheap cartoon', 'NOT anime', 'NOT chibi', 'professional comic inking']) {
+describe('cartoonistic reference style (25 Dec 2026)', () => {
+  it('style is cartoonistic animation illustration, not semi-realistic', () => {
+    for (const w of ['cartoonistic animation illustration',
+      'hand-painted', 'NOT semi-realistic', 'photorealistic',
+      'rich lush magical backgrounds', 'humans and friendly talking animals together',
+      'anime', 'chibi',
+      'same outfit every page']) {
       expect(STORYBOOK_IMAGE_STYLE).toContain(w);
     }
-    expect(STORYBOOK_IMAGE_STYLE).not.toContain('normal comic book illustration');
-    expect(STORYBOOK_IMAGE_STYLE).toContain('realistic emotion, activity and posture');
   });
 
   it('age growth is clear at every life stage', () => {

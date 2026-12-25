@@ -912,7 +912,7 @@ export const heroCoverSafePrompt = (hero: Superhero, gender: HeroGender, kind: '
   kind === 'cover' ? heroCoverPrompt(hero, gender) : heroBackCoverPrompt(hero, gender);
 
 const ILLUSTRATION_STYLE =
-  'Vibrant semi-realistic 3D children\'s storybook illustration with rich cinematic lighting, natural fabric and environment textures, and soft depth of field — NOT a flat 2D cartoon: keep the child\'s exact real facial likeness, proportions, eyes, eyebrows, nose, mouth, skin tone and hairstyle from reference images 1 and 2 at the exact same age as in the photo (never older, never younger)';
+  'Vibrant cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic/anime/chibi; lush magical backgrounds, humans + talking animals together; same recognisable face/outfit/age from references 1 and 2';
 
 export const SINGLE_HERO_RULE =
   'SINGLE HERO ONLY: draw this child hero EXACTLY ONCE in this picture — never draw two versions or any duplicate of the child.';

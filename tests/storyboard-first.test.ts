@@ -45,13 +45,13 @@ describe('storyboard-first grid', () => {
     expect(prompt).toContain('3 columns x 2 rows grid of 6 equal panels');
     expect(prompt).toContain('IMAGE ONLY');
     expect(prompt).toContain('NO banner, NO title, NO paragraph, NO footer');
-    expect(prompt).toContain('full-bleed semi-realistic cinematic comic picture filling the WHOLE panel');
+    expect(prompt).toContain('full-bleed cartoonistic illustration filling the WHOLE panel');
     // Realistic style, no illustration (18 Dec 2026): expressive feeling,
     // hero/job-world backgrounds + props, face growing age by age.
     expect(prompt).toContain('semi-realistic');
-    expect(prompt).toContain('NOT cheap cartoon');
+    expect(prompt).toContain('NOT flat cheap cartoon');
     expect(prompt).toContain('COMIC PAGE COMPOSITION');
-    expect(prompt).toContain('real skin texture');
+    expect(prompt).toContain('cartoonistic animation illustration');
     expect(prompt).toContain('BACKGROUND + MATERIALS/PROPS');
     expect(prompt).toContain('match this hero/job world');
     expect(prompt).toContain('SAME AGE IDENTITY'); // master prompt hero comic same-age
@@ -385,7 +385,7 @@ describe('age-progression realistic style (no illustration, 18 Dec 2026)', () =>
     ];
     const prompt = storyboardPrompt({ plan, childName: 'Ram', gender: 'boy', panels });
     expect(prompt).toContain('semi-realistic');
-    expect(prompt).toContain('NOT cartoon, NOT anime');
+    expect(prompt).toContain('cartoonistic animation illustration');
     expect(prompt).not.toContain('normal comic book illustration');
     expect(prompt).not.toMatch(/cartoon style|animated body/i);
     expect(prompt).toContain('grows up VISIBLY chapter by chapter');
@@ -548,7 +548,7 @@ describe('emotion arc: surprised close-up + joy of victory (sir, 18 Dec 2026)', 
       expect(prompt).toContain('EMOTION: Joy of Victory');
       expect(prompt).toContain('medium close framing, head and shoulders clearly visible');
       expect(prompt).toContain('EXPRESSIVE FEELING: candid real-life story moment, never a posed portrait');
-      expect(prompt).toContain('realistic emotion, activity and posture');
+      expect(prompt).toContain('cartoonistic animation illustration');
       expect(prompt).toContain('not always at the camera');
       expect(prompt).toContain('NO COUNTRY');
       expect(prompt).not.toMatch(/\bIndia\b|\bIndian\b|flag of/i);

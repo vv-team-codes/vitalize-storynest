@@ -18,7 +18,7 @@ describe('perfect Thor faults', () => {
       expect(s).toMatch(/1-3 panels/i);
       expect(s).toMatch(/respective people/i);
       expect(s).toMatch(/duplicate/i);
-      expect(s).toMatch(/NOT cartoonish/i);
+      expect(s).toMatch(/cartoonistic animation illustration/i);
     }
     const flow = readFileSync('src/data/storyboardFlow.ts', 'utf8');
     expect(flow).not.toMatch(/TRANSFORMATION SEQUENCE \(3 insets/);

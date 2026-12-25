@@ -27,7 +27,7 @@ describe('comic page reference design', () => {
     expect(hd).toContain("tail points to the hero's head");
     expect(hd).toContain("tail points to that person's head");
     expect(hd).toContain('respective people');
-    expect(hd).toContain('NOT cartoonish');
+    expect(hd).toContain('cartoonistic animation illustration');
     expect(hd).toContain('semi-realistic');
     expect(hd).toContain('"Wow! What is this glowing hammer?"');
     expect(hd).toContain('NO narration caption box');
@@ -48,7 +48,7 @@ describe('comic page reference design', () => {
     const prompt = storyboardPrompt({ plan, childName: 'Ram', gender: 'boy', panels: panels as any });
     expect(prompt).toContain('full-bleed illustration');
     expect(prompt).toContain('respective speakers');
-    expect(prompt).toContain('NOT cartoonish');
+    expect(prompt).toContain('cartoonistic animation illustration');
     expect(prompt.length).toBeLessThanOrEqual(STORYBOARD_PROMPT_MAX);
   });
   it('bubble dialogue capped at 12 words', () => {

@@ -30,14 +30,13 @@ export const QC_MAX_REMAKES = 1;
  * 1 original photo, 2 face close-up crop, 3 approved front cover,
  * 4 nearest page in the same outfit state. */
 export const FACE_FIRST =
-  'Use reference 1 (original photo) and 2 (face close-up) for identity, reference 3 (approved cover) for the already-drawn face: ' +
-  'draw that exact child — same face shape, eyes, eyebrows, nose, smile, skin tone, ears and hair, at the same age as the photo, never older or younger. ' +
-  'Face only slightly stylised to match the animated body/background, instantly recognisable as the real child, never a generic cartoon face. Face fully visible.';
+  'Use reference 1 (original photo) + 2 (face close-up) for identity, 3 (cover) for drawn face: exact child, same face/eyes/brows/nose/smile/skin/hair, same age as the photo, never older/younger, instantly recognisable, never a generic cartoon face, face fully visible.';
 
 export const PICTURE_RULES =
-  'Correct anatomy: two arms, two hands, five fingers each. Only the people named in the scene; no extra child. ' +
+  'Style: cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic; lush magical background, humans + talking animals together, same face/outfit. ' +
+  'Correct anatomy, five fingers each. Only named people + animal companions; no extra child. ' +
   'Weather/time/light must match the scene. Different pose/framing from every other page. ' +
-  'No text, letters, watermark, speech bubble, blank box, frame or banner. Modest, child-safe, warm light.';
+  'No text, letters, watermark, speech bubble, blank box, frame or banner. Modest, child-safe.';
 
 export interface ShortPromptInput {
   /** Exact story beat that must be visibly happening. */

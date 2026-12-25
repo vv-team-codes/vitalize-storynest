@@ -21,7 +21,7 @@ export const FACE_RULE =
   "FACE LOCK: same child as the original photo at ANY angle (front, side profile, three-quarter view, turned head) — same face shape, eyes, nose, skin tone and hair, recognisably the same person in every frame, never a different or generic face. Hero's face fully visible and uncovered: no mask, no eye mask, no helmet, no visor. Any other people have their own clearly different faces, hair and clothes — never copies of the hero.";
 
 export const REFERENCE_STYLE_RULE =
-  'Rich semi-realistic storybook illustration style, lush detailed background, warm magical light, vertical portrait composition. Same child, same face and same outfit in every scene, exactly as the reference photo.';
+  'Cartoonistic animation illustration like the reference storybook: hand-painted animated-film art, NOT semi-realistic/photorealistic/anime/chibi; rich lush magical background (flowers, lanterns, waterfalls, golden light), humans and friendly talking animals together in scene/background, vertical portrait. Same child, same face and same outfit every scene.';
 
 export interface PromptPart {
   text: string;
@@ -89,7 +89,7 @@ export function buildClipPrompt(input: {
     {
       text: input.hasAudio
         ? 'Ambient sound and soft score only; characters do not speak in this clip (dialogue is added separately).'
-        : 'Natural, smooth, realistic motion; no morphing; face stays clearly visible.',
+        : 'Natural, smooth cartoon animation motion; no morphing; face and outfit stay clearly visible and unchanged.',
       priority: 5,
     },
   ]);
@@ -104,7 +104,7 @@ export function buildStillPrompt(input: {
 }): string {
   return assemble([
     {
-      text: `Photorealistic cinematic film still. The main character IS the exact person in reference image 1 (same face shape, eyes, nose, skin tone, hair, age — recognisable at any angle, front, side profile or turned head; reference image 1 is the only face authority, any previous-shot reference is for scene continuity only, never copy a different face from it).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`,
+      text: `Cartoonistic animation illustration still, hand-painted, NOT semi-realistic/photorealistic, lush magical background, humans + talking animals together. Main character IS the exact person in reference image 1 (same face, eyes, nose, skin, hair, age, any angle; reference 1 is the only face authority, never copy a different face).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`,
       priority: 0,
       fixed: true,
     },
