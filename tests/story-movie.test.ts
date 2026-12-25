@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KINGDOM_STORY } from '../src/data/kingdomStory';
+import { SOLAR_STORY } from '../src/data/solarStory';
 import { THEME_STORIES } from '../src/data/heroThemeStories';
 import { prepareThemeBook, themeImageJobs } from '../src/engines/heroThemeBook';
 import { layoutScene, movieCaptions, movieTimings, planStoryMovie, storyMovieSlots, titleLines } from '../src/engines/storyMovie';
@@ -8,7 +9,7 @@ const child = { childName: 'Asha', gender: 'girl' as const, age: 7, look: 'carto
 const book = (s: typeof KINGDOM_STORY) => prepareThemeBook(s, child);
 
 describe('story movie in the format of the sample video', () => {
-  for (const s of [KINGDOM_STORY, ...Object.values(THEME_STORIES)]) {
+  for (const s of [KINGDOM_STORY, SOLAR_STORY, ...Object.values(THEME_STORIES)]) {
     it(`${s.themeId}: about 90 s, upright, talking, complete prompts`, () => {
       const b = book(s);
       const p = planStoryMovie(b);

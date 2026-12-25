@@ -10,6 +10,7 @@ import { CheckCircle2, Circle, Clapperboard, Download, FolderKanban, Loader2, XC
 import { THEME_STORIES, type ThemeStory } from '../data/heroThemeStories';
 import { HERO_THEMES as HERO_ONLY } from '../data/heroThemes';
 import { KINGDOM_STORY, KINGDOM_THEME } from '../data/kingdomStory';
+import { SOLAR_STORY, SOLAR_THEME } from '../data/solarStory';
 import { heroFilmSpecFor } from '../data/heroFilmSpecs';
 import { toJpeg } from '../engines/dreamJobPdf';
 import { useEkiddy } from '../context/EkiddyContext';
@@ -22,7 +23,9 @@ import { defaultThemeFilmDeps, generateThemeFilm, movieMakerReady, type FilmShot
 import type { EkiddyProject } from '../types/ekiddy';
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
-const HERO_THEMES = [KINGDOM_THEME, ...HERO_ONLY];
+const HERO_THEMES = [KINGDOM_THEME, SOLAR_THEME, ...HERO_ONLY];
+// Written for the movie page: used as they are, never sent to the story writer.
+const MOVIE_STORIES: Record<string, ThemeStory> = { [KINGDOM_THEME.id]: KINGDOM_STORY, [SOLAR_THEME.id]: SOLAR_STORY };
 const isKingdom = (id: string) => id === KINGDOM_THEME.id;
 const CHOICES = HERO_THEMES.map((t) => ({ value: t.id, label: isKingdom(t.id) ? `${t.label} (own clothes)` : `${t.label} - ${t.heroTitle.replace(/^the /, 'The ')}` }));
 const VOICES = [
@@ -155,7 +158,7 @@ export const HeroMoviePage: React.FC = () => {
       cache.current = { key, images: {}, film: { clips: {}, voices: {} } };
       setLive({});
     }
-    let story: ThemeStory | undefined = (isKingdom(theme.id) ? KINGDOM_STORY : THEME_STORIES[theme.id]) || cache.current.story;
+    let story: ThemeStory | undefined = MOVIE_STORIES[theme.id] || THEME_STORIES[theme.id] || cache.current.story;
     try {
       setStage('story');
       for (let attempt = 0; attempt < 2 && !story; attempt++) {

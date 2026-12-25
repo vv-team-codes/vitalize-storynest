@@ -83,7 +83,7 @@ const fillText = (s: string, b: { childName: string; suit: string; colours?: str
 export function prepareThemeBook(story: ThemeStory, opts: ThemeBookOptions): ThemeBook {
   const childName = (opts.childName || '').trim().replace(/[^\x20-\x7E]/g, '') || 'Our Hero';
   const colours = (opts.suitColours || story.defaultSuitColours).replace(/[^\x20-\x7E]/g, '').trim().toLowerCase().slice(0, 80);
-  const suit = originalSuit(colours);
+  const suit = story.suit && !(opts.suitColours || '').trim() ? story.suit : originalSuit(colours);
   const base = { childName, suit };
   // Printed text gets the short suit phrase; picture prompts get the full one.
   const textBase = { childName, suit, colours };
@@ -192,7 +192,7 @@ export function themePicturePrompt(book: ThemeBook, p0: ThemePicture, anchors: A
     `LIGHT: ${keyBeat ? adaptSpecText(keyBeat.lighting, book.colours, hero) : p.light}.`,
     sp && !calm && (p.outfit !== 'everyday' || sp.key) ? `PALETTE: ${adaptPalette(sp.beat.palette, book.colours)}.` : '',
     'Action may be dramatic and epic, like a family superhero film, but nobody is ever hurt and there is no blood.',
-    SAFETY,
+    book.story.villain ? SAFETY.replace('no villains, danger only from nature', 'any villain is dramatic like in a family cartoon, never gory or horrifying') : SAFETY,
     sp ? `AVOID: ${cartoon ? CARTOON_NEGATIVE : sp.spec.negative}.` : '',
     calm ? CALM_SUFFIX : '',
   ].filter(Boolean).join(' ').replace(/\s+/g, ' ');

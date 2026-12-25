@@ -68,8 +68,13 @@ function linesOf(book: ThemeBook, pg: ThemeStoryPage): SpokenLine[] {
   return d ? [{ speaker: book.childName, line: d }] : [];
 }
 
+const anAge = (n: number) => `${n === 8 || n === 11 ? 'an' : 'a'} ${n}`;
+
 function voiceOf(book: ThemeBook, speaker: string): string {
-  if (speaker === book.childName) return `the natural, bright voice of a ${book.age}-year-old ${book.gender}`;
+  if (speaker === book.childName) return `the natural, bright voice of ${anAge(book.age)}-year-old ${book.gender}`;
+  if (speaker === 'Kaalvex') return 'a deep, echoing, theatrical voice';
+  if (speaker === 'Zara') return 'a clear, clever teenage girl\'s voice';
+  if (speaker === 'Kabir') return 'a strong, friendly young man\'s voice';
   if (/^King /.test(speaker)) return 'a deep, warm, kind voice';
   if (/^Professor /.test(speaker)) return 'a wise, gentle, older voice';
   return 'a small, cheerful, friendly voice';
@@ -110,7 +115,7 @@ export function scenePrompt(book: ThemeBook, pg: ThemeStoryPage, layout: ReturnT
     `Camera: slow push-in, then a gentle follow. ${book.childName} stays large in the frame.`,
     `Everyone and everything lives: blinking eyes, breathing, hair, leaves, water and light all move softly.`,
     withSound
-      ? `Sound: ${spec?.sfx || 'birds, breeze, soft magical chimes'}; quiet warm orchestral score under the voices.`
+      ? `Sound: ${spec?.sfx || (book.story.villain ? 'wind, soft energy hums, distant crowd' : 'birds, breeze, soft magical chimes')}; quiet warm orchestral score under the voices.`
       : 'Sound: only the voices and soft natural sounds.',
     `Look: richly detailed storybook animation in exactly the art style of the first frame, warm glowing light, vivid colours, expressive faces, never live action.`,
     `${book.childName} keeps the same face, hair, age and ${pg.wide.outfit === 'suit' ? `${book.colours} hero suit` : 'clothes'} in both shots; all other characters keep their design too.`,
@@ -230,7 +235,7 @@ export async function clipAudioWav(clip: Blob): Promise<{ wav: Blob; seconds: nu
 
 /** Joins clips, narrator, captions, title and end card into the finished movie. */
 export async function joinStoryMovie(clipUrls: string[], narrationUrls: (string | null)[], plan: ThemeFilmPlan, onProgress: (pct: number) => void, isCancelled: () => boolean): Promise<{ blob: Blob; extension: string } | { error: string }> {
-  const { renderFilm, dimensionsFor } = await import('./film/filmRenderer');
+  const { renderFilm } = await import('./film/filmRenderer');
   const { decodeAudio, transcribe } = await import('./film/speechService');
   const { alignScriptToAsr } = await import('./film/captions');
   const blobs = await Promise.all(narrationUrls.map(async (u) => (u ? (await fetch(u)).blob() : null)));
@@ -258,9 +263,8 @@ export async function joinStoryMovie(clipUrls: string[], narrationUrls: (string 
     onProgress(Math.round((8 * (i + 1)) / plan.shots.length));
   }
   const timings = movieTimings(plan, clipSecs, voiceSecs);
-  const { width, height } = dimensionsFor(MOVIE_RATIO, '720p');
   const out = await renderFilm({
-    width, height, timings,
+    width: 720, height: 1280, timings, // Muse's own upright size
     clips: clipUrls.map((url, i) => ({ sceneIndex: i, url })),
     voices: blobs.flatMap((blob, i) => (blob ? [{ sceneIndex: i, blob }] : [])),
     cues: movieCaptions(plan, timings, heard),

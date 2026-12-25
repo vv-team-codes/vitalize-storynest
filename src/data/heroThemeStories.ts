@@ -39,6 +39,8 @@ export interface ThemeStory {
   subtitle: string;
   powerLine: string;
   defaultSuitColours: string;
+  /** Full suit description, used unless the parent picks other colours. */
+  suit?: string;
   /** Original villain or force of trouble (optional). */
   villain?: string;
   /** 1-based pages of the three cinematic key moments (crisis, climax,
