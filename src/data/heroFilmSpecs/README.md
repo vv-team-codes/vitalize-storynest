@@ -16,23 +16,32 @@ already approved:
 Files: `src/engines/heroThemeFilm.ts` (plan + making), `src/components/HeroFilmPanel.tsx`
 (button on the book's done screen), `tests/hero-film.test.ts`.
 
-## Video service: Meta Muse Video 2 (since 25 Dec 2026)
+## Video service: Muse Video 2 (since 25 Dec 2026)
 
 Clips come from `api/generate-video-openrouter.js` (the same service as Animation
-Studio), model `muse-video-2.0`, key `META_API_KEY` in Vercel. Meta's facts
-(dev.meta.ai/docs/muse-video and pricing page, checked 25 Dec 2026):
+Studio) and storybook pictures from `api/generate-image-openrouter.js`. `api/_muse.js`
+decides who runs Muse: fal.ai when `FAL_KEY` is set or when `META_API_KEY` holds a
+fal.ai key (`id:secret`), otherwise Meta directly. The two kinds of key are not
+interchangeable. `MUSE_PROVIDER=fal` or `meta` forces the choice.
 
-- $0.08 per second of video, 4 to 30 s per clip, 720p at 24 fps with sound (the only quality level).
-- A clip usually takes 1 to 4 minutes. Meta reports progress 0 until it is done, so the
-  percentage on the site is an estimate that keeps moving (`estimateClipPercent`).
-- Prompts work best written like a shot: action, camera, look, sound. Pictures are named
-  `@Image1` (first frame) and `@Image2` (the cover, as a face and suit reference).
+Facts checked on 25 Dec 2026 (fal.ai model pages, dev.meta.ai/docs/muse-video):
 
-A movie is about 80 seconds, so about $6.40 of video, plus 14 pictures and the narrator.
+- Video $0.08 per second on both, 4 to 30 s per clip, 720p at 24 fps with sound (the only quality level).
+- Pictures $0.01 each on fal, no quality setting; we ask for about 2.4 megapixels.
+- A clip usually takes 1 to 4 minutes with no real progress figure, so the percentage on
+  the site is an estimate that keeps moving (`estimateClipPercent`).
+- fal is told to keep no copy of the request and to delete finished files after a day.
 
-The Superhero Movie page is cartoon in both pictures and clips (`look: 'cartoon'`).
-A movie made from a finished Superhero Storybook keeps that book's own look.
-`api/generate-video-fal.js` (Kling, fal.ai) is still in the repo but the site no longer uses it.
+## Superhero Movie page (format of the person's sample video)
+
+`src/engines/storyMovie.ts`: upright 9:16, about 90 to 100 seconds, a title picture and seven
+scenes of 8 to 15 s with two camera views each. The narrator speaks first; the
+characters then speak inside the clip (Muse makes the voices and lips). The site adds
+captions, the painted title and "The End". Video costs about $7 to $8 a movie, plus 8
+pictures and the narrator. "Kingdom of Talking Animals" (`src/data/kingdomStory.ts`)
+keeps the child in their own clothes; the superhero themes use seven of their chapters.
+A movie made from a finished Superhero Storybook still uses `planThemeFilm` (16:9, below).
+`api/generate-video-fal.js` (Kling) is not used by the site.
 
 ## JSON video prompts
 

@@ -1,13 +1,15 @@
 // Superhero Movie (19 Dec 2026): the child's photo + a theme -> an animated
 // movie with a narrator. Its own flow, no storybook needed:
-//   story (writer or hand-written) -> 14 scene pictures (cover, 12 big
-//   scenes, back) -> narrator lines + 14 animated clips -> one movie file.
+//   story -> 8 vertical pictures (cover and 7 scenes) -> narrator lines +
+//   8 clips with talking characters -> captions, title, end card, one file.
+// The format follows the person's sample video (src/engines/storyMovie.ts).
 // Until the server has a video key the page says "coming soon" and the
 // button stays off, so nothing is spent.
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Clapperboard, Download, FolderKanban, Loader2, XCircle } from 'lucide-react';
 import { THEME_STORIES, type ThemeStory } from '../data/heroThemeStories';
-import { HERO_THEMES } from '../data/heroThemes';
+import { HERO_THEMES as HERO_ONLY } from '../data/heroThemes';
+import { KINGDOM_STORY, KINGDOM_THEME } from '../data/kingdomStory';
 import { heroFilmSpecFor } from '../data/heroFilmSpecs';
 import { toJpeg } from '../engines/dreamJobPdf';
 import { useEkiddy } from '../context/EkiddyContext';
@@ -15,11 +17,14 @@ import type { HeroThemeSave } from '../engines/heroThemeProject';
 import { generateThemeBookImages, outlineThemeStory, prepareThemeBook, writeThemeStory } from '../engines/heroThemeBook';
 import { imageServiceGenerator } from '../engines/heroStorybookPipeline';
 import { downscaleDataUrl } from '../engines/realImage';
-import { generateThemeFilm, movieMakerReady, movieSlotsFor, planThemeFilm, type FilmShotState, type ThemeFilmCache } from '../engines/heroThemeFilm';
+import { joinStoryMovie, planStoryMovie, storyMovieSlots } from '../engines/storyMovie';
+import { defaultThemeFilmDeps, generateThemeFilm, movieMakerReady, type FilmShotState, type ThemeFilmCache } from '../engines/heroThemeFilm';
 import type { EkiddyProject } from '../types/ekiddy';
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
-const CHOICES = HERO_THEMES.map((t) => ({ value: t.id, label: `${t.label} - ${t.heroTitle.replace(/^the /, 'The ')}` }));
+const HERO_THEMES = [KINGDOM_THEME, ...HERO_ONLY];
+const isKingdom = (id: string) => id === KINGDOM_THEME.id;
+const CHOICES = HERO_THEMES.map((t) => ({ value: t.id, label: isKingdom(t.id) ? `${t.label} (own clothes)` : `${t.label} - ${t.heroTitle.replace(/^the /, 'The ')}` }));
 const VOICES = [
   { id: 'narrator', label: 'Warm storyteller (man)' },
   { id: 'luna', label: 'Bright and playful (woman)' },
@@ -68,6 +73,7 @@ export const HeroMoviePage: React.FC = () => {
   const [pics, setPics] = useState<Record<string, Row>>({});
   const [shots, setShots] = useState<Record<string, FilmShotState>>({});
   const [moviePct, setMoviePct] = useState(0);
+  const [totalShots, setTotalShots] = useState(8);
   const [shotPct, setShotPct] = useState<Record<string, number>>({});
   const [live, setLive] = useState<Record<string, string>>({});
   const [movie, setMovie] = useState<{ url: string; name: string } | null>(null);
@@ -110,7 +116,7 @@ export const HeroMoviePage: React.FC = () => {
       id: projectRef.current.id,
       type: 'animation',
       title: `${h.childName}: ${story.heroTitle.replace(/^the /, 'The ')} (movie)`,
-      idea: `${theme.label} superhero movie`,
+      idea: isKingdom(theme.id) ? theme.label : `${theme.label} superhero movie`,
       status: film || existing?.film ? 'completed' : 'draft',
       sharedToLibrary: false,
       createdAt: projectRef.current.createdAt,
@@ -149,7 +155,7 @@ export const HeroMoviePage: React.FC = () => {
       cache.current = { key, images: {}, film: { clips: {}, voices: {} } };
       setLive({});
     }
-    let story: ThemeStory | undefined = THEME_STORIES[theme.id] || cache.current.story;
+    let story: ThemeStory | undefined = (isKingdom(theme.id) ? KINGDOM_STORY : THEME_STORIES[theme.id]) || cache.current.story;
     try {
       setStage('story');
       for (let attempt = 0; attempt < 2 && !story; attempt++) {
@@ -161,7 +167,7 @@ export const HeroMoviePage: React.FC = () => {
       save(story);
 
       const book = prepareThemeBook(story, { childName: name, gender, age, suitColours: colours || undefined, look: 'cartoon' });
-      const slots = movieSlotsFor(book);
+      const slots = storyMovieSlots(book);
       setPics(Object.fromEntries(slots.map((sl) => [sl, cache.current.images[sl] ? 'ok' : 'wait'])));
       setStage('pictures');
       const service = imageServiceGenerator(API_BASE);
@@ -184,9 +190,11 @@ export const HeroMoviePage: React.FC = () => {
       if (failures.length) throw new Error(`${failures.length} scene picture(s) could not be made. Your movie is saved in My Creations; press the button again in a minute to carry on.`);
 
       setStage('movie');
-      const plan = planThemeFilm(book, { withSound: sound });
+      const plan = planStoryMovie(book, { withSound: sound });
+      setTotalShots(plan.shots.length);
+      const deps = { ...(await defaultThemeFilmDeps()), join: joinStoryMovie };
       const out = await generateThemeFilm({
-        plan, images: cache.current.images, cache: cache.current.film, voice,
+        plan, deps, images: cache.current.images, cache: cache.current.film, voice,
         onShot: (id, st) => setShots((s) => ({ ...s, [id]: st })),
         onShotProgress: (id, p) => setShotPct((s) => ({ ...s, [id]: p })),
         onProgress: setMoviePct,
@@ -229,7 +237,7 @@ export const HeroMoviePage: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--section-gap)' }}>
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
         <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}><Clapperboard size={22} /> Superhero Movie</h2>
-        <p className="field-hint" style={{ margin: 0 }}>Upload your child's photo, pick an adventure, and get a cartoon-style animated movie (about 80 seconds) starring your child as a superhero, with a narrator telling the story.</p>
+        <p className="field-hint" style={{ margin: 0 }}>Upload your child's photo, pick an adventure, and get a cartoon-style animated movie (about 90 seconds, upright for phones) starring your child, with talking characters, a narrator and captions.</p>
         {ready === false ? (
           <p style={{ margin: 0, padding: '0.6rem 0.8rem', borderRadius: 8, background: 'var(--surface-2, #f3f0ff)', fontWeight: 600 }}>
             Coming soon. The movie maker is being switched on. You can fill in the details now and come back shortly.
@@ -261,7 +269,7 @@ export const HeroMoviePage: React.FC = () => {
           </div>
           <div>
             <label className="field-label" htmlFor="hm-colours">Suit colours</label>
-            <input id="hm-colours" className="input" maxLength={40} placeholder="e.g. teal and silver" value={colours} onChange={(e) => setColours(e.target.value)} disabled={busy} />
+            <input id="hm-colours" className="input" maxLength={40} placeholder="e.g. teal and silver" value={colours} onChange={(e) => setColours(e.target.value)} disabled={busy || isKingdom(choice)} />
           </div>
         </div>
 
@@ -269,6 +277,7 @@ export const HeroMoviePage: React.FC = () => {
         <select id="hm-theme" className="input" required value={choice} onChange={(e) => setChoice(e.target.value)} disabled={busy}>
           {CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
+        {isKingdom(choice) ? <p className="field-hint" style={{ margin: 0 }}>Your child finds a golden gate and helps King Leo, Professor Hoot, Ella and Pico bring back the light. Suit colours are not used.</p> : null}
         {film ? <p className="field-hint" style={{ margin: 0 }}>Where: {film.Ref.LOCATION}. Music: {film.music}.</p> : null}
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.7rem' }}>
@@ -289,7 +298,7 @@ export const HeroMoviePage: React.FC = () => {
         </label>
         <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
           <input type="checkbox" required checked={keepOpen} onChange={(e) => setKeepOpen(e.target.checked)} disabled={busy} />
-          <span>I'll keep this page open and in front while the movie is made (about 30 to 45 minutes). <span aria-hidden="true">*</span></span>
+          <span>I'll keep this page open and in front while the movie is made (about 20 to 35 minutes). <span aria-hidden="true">*</span></span>
         </label>
 
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
@@ -311,8 +320,8 @@ export const HeroMoviePage: React.FC = () => {
             <div style={{ width: `${pct}%`, height: '100%', borderRadius: 99, background: stage === 'error' ? 'var(--color-danger)' : 'linear-gradient(90deg, #7c6cff, #ffb347)', transition: 'width 0.6s ease' }} />
           </div>
           <StepRow state={row('story')} label="Writing the story" />
-          <StepRow state={row('pictures')} label="Drawing the 14 scenes" detail={picSlots.length ? `${picsOk} of ${picSlots.length}` : undefined} />
-          <StepRow state={row('movie')} label="Recording the narrator and animating the scenes" detail={shotIds.length ? `${shotsOk} of 14` : undefined} />
+          <StepRow state={row('pictures')} label="Drawing the scenes" detail={picSlots.length ? `${picsOk} of ${picSlots.length}` : undefined} />
+          <StepRow state={row('movie')} label="Recording the narrator and animating the scenes" detail={shotIds.length ? `${shotsOk} of ${totalShots}` : undefined} />
           <StepRow state={row('done')} label="Movie ready" />
           {Object.keys(live).length ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: '0.4rem' }}>

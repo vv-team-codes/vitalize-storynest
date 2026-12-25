@@ -13,6 +13,8 @@ export interface VideoCapabilities {
   frameTypes: string[];
   /** False when the server says the video key is missing or refused. */
   ready?: boolean;
+  /** Any whole second in this range is allowed. */
+  durationRange?: [number, number];
 }
 
 // Conservative defaults = the current model (first frame only, no audio).
@@ -31,6 +33,7 @@ export async function getVideoCapabilities(): Promise<VideoCapabilities> {
         durations: d.durations.filter((n: unknown) => typeof n === 'number'),
         frameTypes: Array.isArray(d.frame_types) ? d.frame_types : ['first_frame'],
         ready: d.ready === true,
+        durationRange: Array.isArray(d.duration_range) ? d.duration_range : undefined,
       };
       return capsCache;
     }
@@ -56,6 +59,8 @@ export interface VideoClipRequest {
   characterLock?: string;
   /** Clear picture of the hero (same art style), so the face holds in wide shots. */
   characterImage?: string | null;
+  /** The prompt has spoken lines: characters talk in the clip. */
+  speech?: boolean;
 }
 
 export async function submitVideoClip(
@@ -75,6 +80,7 @@ export async function submitVideoClip(
         ...(req.identityLock ? { identity_lock: true } : {}),
         ...(typeof req.seed === 'number' ? { seed: req.seed } : {}),
         ...(req.characterLock ? { character_lock: req.characterLock } : {}),
+        ...(req.speech ? { speech: true } : {}),
         ...(req.characterImage ? { character_image: req.characterImage } : {}),
       }),
     });

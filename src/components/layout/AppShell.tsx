@@ -76,7 +76,7 @@ const NAV_GROUPS: NavGroup[] = [
 const ROUTE_META: Record<RouteId, { title: string; subtitle: string }> = {
   home: { title: 'Home', subtitle: 'One photo — a storybook or an animated film starring your child' },
   herobook: { title: 'Superhero Storybook', subtitle: 'Your child as a real-looking superhero in a 12-page cinematic book' },
-  heromovie: { title: 'Superhero Movie', subtitle: 'Your child as a superhero in a cinematic animated movie with narration' },
+  heromovie: { title: 'Superhero Movie', subtitle: 'Your child as the hero of an animated movie with talking characters' },
   story: { title: 'Story Generator', subtitle: 'Chaptered read-aloud tales' },
   book: { title: 'Picture Book Studio', subtitle: 'Write, lock character consistency, illustrate & export PDF' },
   animation: { title: 'Animation Studio', subtitle: 'Quick video & multi-scene storyboard with browser renderer' },

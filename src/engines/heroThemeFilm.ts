@@ -33,6 +33,10 @@ export interface ThemeFilmShot {
   motionPrompt: string;
   narration: string;
   keyMoment: boolean;
+  /** Lines the characters speak inside the clip, with their planned times. */
+  lines?: { speaker: string; line: string; start: number; end: number }[];
+  /** Final length, lines and prompt once the narrator's real length is known. */
+  fit?: (narrationSec: number) => Pick<ThemeFilmShot, 'durationSec' | 'lines' | 'motionPrompt'>;
 }
 
 export interface ThemeFilmPlan {
@@ -44,6 +48,8 @@ export interface ThemeFilmPlan {
   characterLock: string;
   /** Background sound on; false mutes the clips under the narrator. */
   withSound: boolean;
+  /** Default 16:9. */
+  ratio?: '16:9' | '9:16';
   shots: ThemeFilmShot[];
   totalSec: number;
 }
@@ -175,7 +181,9 @@ export function planThemeFilm(book: ThemeBook, opts: { clipSec?: number; cardSec
 // ---- making the movie ------------------------------------------------
 
 export interface ThemeFilmDeps {
-  capabilities(): Promise<{ durations: number[]; hasAudio: boolean }>;
+  capabilities(): Promise<{ durations: number[]; hasAudio: boolean; durationRange?: [number, number] }>;
+  /** Length of a recorded line in seconds. */
+  measure?(voice: Blob): Promise<number | null>;
   submitClip(req: VideoClipRequest): Promise<{ jobId: string } | { error: VideoServiceError }>;
   waitClip(jobId: string, onProgress: (pct: number) => void, isCancelled: () => boolean): Promise<{ videoUrl: string } | { error: VideoServiceError | 'failed' }>;
   /** Shrink a picture before sending (the service refuses very large ones). */
@@ -195,7 +203,7 @@ export interface ThemeFilmCache {
 export type FilmShotState = 'wait' | 'voice' | 'clip' | 'ok' | 'fail';
 
 export async function defaultThemeFilmDeps(): Promise<ThemeFilmDeps> {
-  const { fetchVoiceLine } = await import('./film/speechService');
+  const { decodeAudio, fetchVoiceLine } = await import('./film/speechService');
   const { joinVideoClips } = await import('./videoJoin');
   const { downscaleDataUrl } = await import('./realImage');
   let clipAudio = false;
@@ -203,6 +211,7 @@ export async function defaultThemeFilmDeps(): Promise<ThemeFilmDeps> {
     capabilities: async () => { const c = await getVideoCapabilities(); clipAudio = c.hasAudio; return c; },
     submitClip: (req) => submitVideoClip(req),
     waitClip: (jobId, onProgress, isCancelled) => waitForVideoClip(jobId, onProgress, isCancelled),
+    measure: async (blob) => (await decodeAudio(blob))?.duration ?? null,
     prepareImage: (img) => downscaleDataUrl(img, 1280),
     voice: async (text, voice) => { const r = await fetchVoiceLine({ text, voice: voice || HERO_FILM_CONFIG.voice, language: 'en' }); return 'error' in r ? null : r.blob; },
     fetchBlob: async (url) => {
@@ -277,6 +286,13 @@ export async function generateThemeFilm(args: {
     args.onProgress?.(Math.round((8 * (i + 1)) / N));
   }
 
+  for (const shot of plan.shots) {
+    const v = cache.voices[shot.id];
+    const sec = shot.fit && v && deps.measure ? await deps.measure(v) : null;
+    if (shot.fit && sec) Object.assign(shot, shot.fit(sec));
+  }
+  const lengthFor = (want: number) => (caps.durationRange ? Math.min(caps.durationRange[1], Math.max(caps.durationRange[0], Math.round(want))) : pickDuration(want, caps.durations));
+
   // 2. clips, a few at a time
   const queue = [...plan.shots];
   const worker = async () => {
@@ -292,8 +308,9 @@ export async function generateThemeFilm(args: {
       for (let attempt = 0; attempt < 2 && !ok; attempt++) {
         const sub = await deps.submitClip({
           prompt: attempt === 0 ? shot.motionPrompt : `${shot.motionPrompt} Gentle, calm, family-friendly motion.`.slice(0, 2900),
-          duration: pickDuration(shot.durationSec, caps.durations),
-          aspectRatio: HERO_FILM_CONFIG.aspectRatio,
+          duration: lengthFor(shot.durationSec),
+          aspectRatio: plan.ratio || HERO_FILM_CONFIG.aspectRatio,
+          speech: !!shot.lines?.length,
           withAudio: caps.hasAudio && plan.withSound,
           firstFrameImage,
           characterImage,

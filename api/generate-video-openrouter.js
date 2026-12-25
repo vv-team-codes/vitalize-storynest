@@ -52,6 +52,7 @@
  */
 'use strict';
 const { Readable } = require('stream');
+const muse = require('./_muse.js');
 
 const PROVIDER_URL = 'https://openrouter.ai/api/v1/videos';
 // Testing phase (user, 5 Dec 2026): cheapest workable model. Mischief-1 is
@@ -89,7 +90,6 @@ const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const META_VIDEO_URL = 'https://api.meta.ai/v1/videos';
 const META_VIDEO_MODEL = process.env.META_VIDEO_MODEL || 'muse-video-2.0';
 const META_DURATIONS = [4, 5, 6, 8]; // caps list; submit clamps 4-30
-const META_MODELS_URL = 'https://api.meta.ai/v1/models';
 // Prompt room: Muse needs the scene, camera, sound AND the locks.
 // The old 1200 cap forced the scene text out of the prompt.
 const META_MAX_PROMPT = 3600;
@@ -97,10 +97,13 @@ const OPENROUTER_MAX_PROMPT = 1200;
 function maxPrompt() { return metaVideo() ? META_MAX_PROMPT : OPENROUTER_MAX_PROMPT; }
 // Asks Muse for its best finish. Meta has no quality setting (720p,
 // 24 fps is the only output), so quality is asked for in words.
-const META_QUALITY_SUFFIX = ' Highest-quality finish: crisp detail, fluid natural motion, stable faces and hands, consistent light, one continuous shot.';
+const META_QUALITY_SUFFIX = ' Highest-quality finish: crisp detail, fluid natural motion, stable faces and hands, consistent light.';
 // Muse adds talking on its own unless told not to; the site adds the voice.
 const NO_SPEECH_SUFFIX = ' No speech, mouths stay closed or react silently.';
-function metaVideo() { return !!process.env.META_API_KEY; }
+// "Meta" in this file means Muse, bought from Meta or from fal.ai (see _muse.js).
+function metaVideo() { return !!muse.museAuth(); }
+function falVideo() { const m = muse.museAuth(); return !!m && m.provider === 'fal'; }
+const FAL_JOB_PREFIX = 'fal.';
 const IMAGE_URL_RE = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 
 function todayKey() {
@@ -223,12 +226,18 @@ async function handleSubmit(req, res, key) {
     }
     payload = {
       model: META_VIDEO_MODEL,
-      prompt: lead + prompt + (/no speech/i.test(prompt) ? '' : NO_SPEECH_SUFFIX) + (withAudio ? '' : ' No music.') + META_QUALITY_SUFFIX,
+      prompt: lead + prompt + (body.speech === true || /no speech/i.test(prompt) ? '' : NO_SPEECH_SUFFIX) + (withAudio ? '' : ' No music.') + META_QUALITY_SUFFIX,
       duration: duration,
       ratio: aspect,
       resolution: '720p',
     };
     if (refs.length) payload.reference_images = refs;
+    if (falVideo()) {
+      payload = {
+        prompt: payload.prompt, duration: duration, resolution: '720p', aspect_ratio: aspect,
+        reference_image_urls: refs.map(function (r) { return r.image_url; }),
+      };
+    }
   } else {
     payload = {
       model: MODEL_ID,
@@ -252,10 +261,10 @@ async function handleSubmit(req, res, key) {
     const controller = new AbortController();
     const timer = setTimeout(function () { controller.abort(); }, 60000);
     try {
-      upstream = await fetch(metaVideo() ? META_VIDEO_URL : PROVIDER_URL, {
+      upstream = await fetch(falVideo() ? muse.FAL_VIDEO_SUBMIT : metaVideo() ? META_VIDEO_URL : PROVIDER_URL, {
         method: 'POST',
         headers: metaVideo()
-          ? { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.META_API_KEY }
+          ? Object.assign({ 'Content-Type': 'application/json', Authorization: muse.authHeader(muse.museAuth()) }, falVideo() ? muse.FAL_PRIVACY : {})
           : {
               'Content-Type': 'application/json',
               Authorization: 'Bearer ' + key,
@@ -281,10 +290,11 @@ async function handleSubmit(req, res, key) {
       if (upstream) { try { reason = (await upstream.text()).slice(0, 300); } catch (e) { /* ignore */ } }
       console.error('video service submit HTTP', st, reason.replace(/LLM_[A-Za-z0-9_-]+/g, '[redacted]'));
       if (!upstream) return send(res, 502, { error: 'unavailable' });
-      const mapped = upstreamErrorStatus(upstream.status);
-      return send(res, mapped, { error: upstreamErrorName(upstream.status) });
+      const real = falVideo() ? muse.falErrorStatus(st, reason) : st;
+      return send(res, upstreamErrorStatus(real), { error: upstreamErrorName(real) });
     }
     const data = await upstream.json();
+    if (falVideo() && data && typeof data.request_id === 'string') data.id = FAL_JOB_PREFIX + data.request_id;
     if (!data || typeof data.id !== 'string' || !ID_RE.test(data.id)) {
       return send(res, 502, { error: 'unavailable' });
     }
@@ -296,10 +306,54 @@ async function handleSubmit(req, res, key) {
   }
 }
 
+// fal: status first, then the result, which holds a public link to the clip.
+async function handleFalStatus(res, requestId) {
+  const base = 'https://queue.fal.run/' + muse.FAL_VIDEO_APP + '/requests/' + encodeURIComponent(requestId);
+  const get = async function (url) {
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 25000);
+    try { return await fetch(url, { headers: { Authorization: muse.authHeader(muse.museAuth()) }, signal: controller.signal }); }
+    finally { clearTimeout(timer); }
+  };
+  const failed = function (text) {
+    console.error('video job failed', String(text || 'unknown').slice(0, 200));
+    return send(res, 200, { status: 'failed', reason: /content_policy|moderation|safety/i.test(String(text)) ? 'refused' : 'failed' });
+  };
+  try {
+    const st = await get(base + '/status');
+    if (!st.ok) {
+      console.error('video service status HTTP', st.status);
+      return send(res, upstreamErrorStatus(st.status), { error: upstreamErrorName(st.status) });
+    }
+    const s = await st.json();
+    if (s.status === 'IN_QUEUE') return send(res, 200, { status: 'pending' });
+    if (s.status === 'IN_PROGRESS') return send(res, 200, { status: 'generating' });
+    if (s.status !== 'COMPLETED') return send(res, 502, { error: 'unavailable' });
+    const r = await get(base);
+    if (!r.ok) {
+      const text = await r.text();
+      // A refused or invalid request is final; anything else is worth another look.
+      if (r.status === 400 || r.status === 422 || s.error) return failed(text || s.error);
+      return send(res, upstreamErrorStatus(r.status), { error: upstreamErrorName(r.status) });
+    }
+    const out = await r.json();
+    const link = out && out.video && typeof out.video.url === 'string' ? out.video.url : '';
+    if (!/^https:\/\//.test(link)) return failed(s.error || 'no clip in the result');
+    return send(res, 200, { status: 'completed', progress: 100, video_url: link });
+  } catch (e) {
+    console.error('video service status error', e && e.name ? e.name : 'unknown');
+    return send(res, 502, { error: 'unavailable' });
+  }
+}
+
 async function handleStatus(req, res, key) {
   const url = new URL(req.url || '', 'http://localhost');
   const id = url.searchParams.get('id') || '';
   if (!ID_RE.test(id)) return send(res, 400, { error: 'bad-request' });
+  if (falVideo()) {
+    if (id.indexOf(FAL_JOB_PREFIX) !== 0) return send(res, 400, { error: 'bad-request' });
+    return handleFalStatus(res, id.slice(FAL_JOB_PREFIX.length));
+  }
   try {
     const controller = new AbortController();
     const timer = setTimeout(function () { controller.abort(); }, 30000);
@@ -308,7 +362,7 @@ async function handleStatus(req, res, key) {
       upstream = await fetch((metaVideo() ? META_VIDEO_URL : PROVIDER_URL) + '/' + encodeURIComponent(id), {
         method: 'GET',
         headers: metaVideo()
-          ? { Authorization: 'Bearer ' + process.env.META_API_KEY }
+          ? { Authorization: muse.authHeader(muse.museAuth()) }
           : {
               Authorization: 'Bearer ' + key,
               'HTTP-Referer': 'https://ekiddy.com',
@@ -368,11 +422,11 @@ async function handleStatus(req, res, key) {
 async function handleContent(req, res) {
   const url = new URL(req.url || '', 'http://localhost');
   const id = url.searchParams.get('id') || '';
-  if (!ID_RE.test(id) || !metaVideo()) return send(res, 400, { error: 'bad-request' });
+  if (!ID_RE.test(id) || !metaVideo() || falVideo()) return send(res, 400, { error: 'bad-request' });
   try {
     const upstream = await fetch(META_VIDEO_URL + '/' + encodeURIComponent(id) + '/content', {
       method: 'GET',
-      headers: { Authorization: 'Bearer ' + process.env.META_API_KEY },
+      headers: { Authorization: muse.authHeader(muse.museAuth()) },
     });
     if (!upstream.ok) return send(res, 502, { error: 'unavailable' });
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -397,7 +451,7 @@ async function handleContent(req, res) {
   }
 }
 
-// Free check (lists models, makes nothing): is the Meta key accepted?
+// Free check (lists models, makes nothing): is the Muse key accepted?
 // Only a clear refusal counts as "not ready"; a hiccup does not.
 let keyCheck = { at: 0, ok: true };
 async function metaKeyAccepted() {
@@ -405,8 +459,11 @@ async function metaKeyAccepted() {
   const controller = new AbortController();
   const timer = setTimeout(function () { controller.abort(); }, 8000);
   try {
-    const r = await fetch(META_MODELS_URL, { headers: { Authorization: 'Bearer ' + process.env.META_API_KEY }, signal: controller.signal });
-    keyCheck = { at: Date.now(), ok: r.status !== 401 && r.status !== 403 };
+    const auth = muse.museAuth();
+    const fal = auth.provider === 'fal';
+    const r = await fetch(fal ? muse.FAL_KEY_CHECK : muse.META_KEY_CHECK, { headers: { Authorization: muse.authHeader(auth) }, signal: controller.signal });
+    // A fal key may be limited to making media, so only 401 means refused there.
+    keyCheck = { at: Date.now(), ok: r.status !== 401 && (fal || r.status !== 403) };
   } catch (e) { return keyCheck.ok; } finally { clearTimeout(timer); }
   return keyCheck.ok;
 }
@@ -422,7 +479,7 @@ module.exports = async function handler(req, res) {
     if (url.searchParams.get('action') === 'content') return handleContent(req, res);
     if (url.searchParams.get('action') === 'capabilities') {
       if (metaVideo()) {
-        return send(res, 200, { has_audio: true, durations: META_DURATIONS, aspects: ASPECTS, frame_types: ['first_frame', 'last_frame'], max_prompt: META_MAX_PROMPT, ready: await metaKeyAccepted() });
+        return send(res, 200, { has_audio: true, durations: META_DURATIONS, duration_range: [4, 30], aspects: ASPECTS, frame_types: ['first_frame', 'last_frame'], max_prompt: META_MAX_PROMPT, ready: await metaKeyAccepted() });
       }
       return send(res, 200, { has_audio: MODEL_HAS_AUDIO, durations: DURATIONS, aspects: ASPECTS, frame_types: FRAME_TYPES, max_prompt: 1200 });
     }

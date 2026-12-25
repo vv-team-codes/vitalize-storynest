@@ -218,6 +218,13 @@ export async function generateHeroBookImages(args: {
 
 /** Default generator: the live image service in storybook mode,
  * retrying busy/limit answers with backoff (never on refusals). */
+/** The picture service drops references over 1.4 MB, which would lose the face and suit. */
+async function smallReference(img: string): Promise<string> {
+  if (img.length <= 1300000) return img;
+  const { downscaleDataUrl } = await import('./realImage');
+  return downscaleDataUrl(img, 1280).catch(() => img);
+}
+
 export function imageServiceGenerator(apiBase: string, opts: { attempts?: number; aspectRatio?: string } = {}): HeroImageGenerator {
   const url = `${apiBase.replace(/\/$/, '')}/api/generate-image-openrouter`;
   const attempts = opts.attempts ?? 4;
@@ -236,7 +243,7 @@ export function imageServiceGenerator(apiBase: string, opts: { attempts?: number
             storybook: true,
             request_id: requestId,
             reference_image: photo,
-            extra_references: extraReferences.slice(0, 3),
+            extra_references: await Promise.all(extraReferences.slice(0, 3).map(smallReference)),
           }),
         });
         const data = await res.json().catch(() => null) as { image?: string; error?: string; reason?: string; tried?: unknown } | null;

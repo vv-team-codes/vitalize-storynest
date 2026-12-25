@@ -19,7 +19,8 @@
 
 import { cueAt, type CaptionCue } from './captions';
 import { fadeAlpha, storyTextAt, type StoryTextItem, type StoryTextStyle, DEFAULT_STORY_TEXT_STYLE } from './storyText';
-import { duckingPoints, filmDuration, normalizationGain, type SceneTiming } from './timeline';
+import { MUSIC_BED_GAIN, duckingPoints, filmDuration, normalizationGain, type SceneTiming } from './timeline';
+import type { TitleLine } from '../storyMovie';
 import type { FrameLike, SampledFrame } from './qualityChecker';
 
 export interface RenderClip {
@@ -48,6 +49,10 @@ export interface RenderInput {
   captionStyle: CaptionStyle;
   storyTextStyle?: StoryTextStyle;
   clipAudio: boolean; // the clips carry their own sound (music/ambience)
+  /** Clip loudness normally / under the narrator (clips that hold the characters' speech need a high bed). */
+  clipGain?: { bed: number; duck: number };
+  /** Painted storybook title over the opening and a closing "The End" card. */
+  cards?: { title: TitleLine[]; titleUntil: number; endSec: number };
   fps?: number;
   onProgress: (pct: number) => void;
   isCancelled: () => boolean;
@@ -173,6 +178,50 @@ export function drawStoryText(ctx: CanvasRenderingContext2D, item: StoryTextItem
   ctx.restore();
 }
 
+/** Storybook title in the sample's style: heavy rounded letters, colour gradient, dark outline. */
+export function drawPaintedTitle(ctx: CanvasRenderingContext2D, lines: TitleLine[], w: number, top: number, alpha: number) {
+  const TONES = { gold: ['#FFF3A6', '#F5A81C'], white: ['#FFFFFF', '#F3E8CF'], mint: ['#E4FFE9', '#5CC79B'] } as const;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round';
+  let y = top;
+  for (const l of lines) {
+    let size = w * 0.17 * l.size;
+    const font = () => `900 ${Math.round(size)}px Nunito, "Baloo 2", "Trebuchet MS", sans-serif`;
+    ctx.font = font();
+    // Shrink a little, then wrap to two lines when still too wide.
+    const max = w * 0.9;
+    let rows = [l.text];
+    const width = ctx.measureText(l.text).width;
+    if (width > max * 1.25 && l.text.includes(' ')) {
+      const ws = l.text.split(' ');
+      let best = 1;
+      for (let k = 1; k < ws.length; k++) if (Math.abs(ws.slice(0, k).join(' ').length - l.text.length / 2) < Math.abs(ws.slice(0, best).join(' ').length - l.text.length / 2)) best = k;
+      rows = [ws.slice(0, best).join(' '), ws.slice(best).join(' ')];
+    }
+    const widest = Math.max(...rows.map((r) => ctx.measureText(r).width));
+    if (widest > max) { size *= max / widest; ctx.font = font(); }
+    for (const row of rows) {
+      y += size * 1.04;
+      const g = ctx.createLinearGradient(0, y - size * 0.8, 0, y + size * 0.1);
+      g.addColorStop(0, TONES[l.tone][0]);
+      g.addColorStop(1, TONES[l.tone][1]);
+      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = size * 0.18;
+      ctx.shadowOffsetY = size * 0.05;
+      ctx.strokeStyle = '#2A1A3A';
+      ctx.lineWidth = size * 0.16;
+      ctx.strokeText(row, w / 2, y);
+      ctx.shadowColor = 'transparent';
+      ctx.fillStyle = g;
+      ctx.fillText(row, w / 2, y);
+    }
+  }
+  ctx.restore();
+}
+
 function grab(src: CanvasImageSource, w: number, h: number): FrameLike {
   const sw = SAMPLE_W;
   const sh = Math.max(1, Math.round((SAMPLE_W * h) / w));
@@ -203,7 +252,9 @@ export async function renderFilm(input: RenderInput): Promise<RenderOutput | { e
   if (!AC) return { error: 'This browser has no Web Audio support.' };
   const actx = new AC();
   const dest = actx.createMediaStreamDestination();
-  const total = filmDuration(input.timings);
+  const filmSec = filmDuration(input.timings);
+  const total = filmSec + (input.cards?.endSec || 0);
+  const endStill = document.createElement('canvas');
 
   try {
     // 1. Preload every clip + decode every voice line BEFORE recording.
@@ -273,7 +324,7 @@ export async function renderFilm(input: RenderInput): Promise<RenderOutput | { e
       src.start(t0 + tm.voiceStart);
       voiceSamples.push({ sceneIndex: tm.sceneIndex, start: tm.voiceStart, samples: ch, sampleRate: buf.sampleRate });
     }
-    for (const p of duckingPoints(input.timings)) musicBus.gain.linearRampToValueAtTime(p.gain, t0 + p.time);
+    for (const p of duckingPoints(input.timings)) musicBus.gain.linearRampToValueAtTime(input.clipGain ? (p.gain === MUSIC_BED_GAIN ? input.clipGain.bed : input.clipGain.duck) : p.gain, t0 + p.time);
 
     recorder.start(500);
     const samples: SampledFrame[] = [];
@@ -313,6 +364,25 @@ export async function renderFilm(input: RenderInput): Promise<RenderOutput | { e
           if (t >= tm.filmEnd - 0.12) e.last = grab(v, w, h);
           edges.set(tm.sceneIndex, e);
         });
+        if (input.cards) {
+          if (t < input.cards.titleUntil + 0.4) drawPaintedTitle(ctx, input.cards.title, w, h * 0.03, Math.min(1, (t - 0.2) / 0.6, (input.cards.titleUntil + 0.4 - t) / 0.4));
+          if (t >= filmSec) {
+            if (!endStill.width || !endStill.dataset.ready) {
+              // Tiny copy scaled back up = a soft blur in every browser.
+              endStill.width = 36; endStill.height = Math.round((36 * h) / w);
+              endStill.getContext('2d')!.drawImage(canvas, 0, 0, endStill.width, endStill.height);
+              endStill.dataset.ready = '1';
+            }
+            const k = Math.min(1, (t - filmSec) / 0.6);
+            ctx.save();
+            ctx.globalAlpha = k; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(endStill, 0, 0, w, h);
+            ctx.globalAlpha = 0.18 * k; ctx.fillStyle = '#1A1030'; ctx.fillRect(0, 0, w, h);
+            ctx.restore();
+            drawPaintedTitle(ctx, [{ text: 'The End', tone: 'gold', size: 0.95 }], w, h * 0.3, k);
+            drawPaintedTitle(ctx, input.cards.title.map((l) => ({ ...l, size: l.size * 0.55 })), w, h * 0.44, k);
+          }
+        }
         if (style.enabled) for (const it of storyTextAt(input.storyText, t)) drawStoryText(ctx, it, t, w, h, style);
         if (input.captionStyle.enabled) {
           const cue = cueAt(input.cues, t);

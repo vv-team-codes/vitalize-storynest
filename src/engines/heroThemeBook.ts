@@ -175,6 +175,8 @@ export function themePicturePrompt(book: ThemeBook, p0: ThemePicture, anchors: A
   // scene must not replace the chapter (the Rithvik book's mismatch).
   const keyBeat = sp?.key && !calm && book.story.source !== 'hand' ? sp.beat : null;
   const cartoon = book.look === 'cartoon';
+  // Movie pictures are vertical phone-screen frames (the person's sample).
+  const tall = cartoon && !close ? `VERTICAL 9:16 FRAME: ${book.childName} large in the foreground, about half the height of the picture, face clearly visible; the others and the setting stacked above and behind; the lowest sixth calm, for captions${ctx?.page === 'cover' ? '; the top third open sky and leaves, for the title' : ''}.` : '';
   const prompt = [
     cartoon ? CARTOON_LOOK : CINEMA,
     sp && !cartoon ? `CINEMATIC STYLE: ${sp.spec.style}.` : '',
@@ -182,6 +184,7 @@ export function themePicturePrompt(book: ThemeBook, p0: ThemePicture, anchors: A
     sp ? `The hero is ${book.childName}, a ${cartoon ? '' : 'real '}${book.age}-year-old child with a child's natural face and body proportions, even in the most epic moment.` : '',
     wardrobe(book, p.outfit, sp),
     `SCENE: ${p.scene}.`,
+    tall,
     keyBeat && !p.scene.includes(keyBeat.scene.slice(20, 80)) ? `KEY MOMENT "${keyBeat.title}" (${keyBeat.stage}), stage it exactly like this: ${adaptSpecText(keyBeat.scene, book.colours, hero)}` : '',
     castNotes(book, p.scene),
     `PERFORMANCE (the emotional heart of this frame): ${p.acting}. Genuine, natural, clearly readable expression that fits this exact moment; never a blank stare or a frozen stock smile.`,
@@ -197,7 +200,7 @@ export function themePicturePrompt(book: ThemeBook, p0: ThemePicture, anchors: A
 }
 
 export interface ThemeJob {
-  slot: string; prompt: string; anchors: Anchor[]; aspectRatio: '16:9' | '1:1';
+  slot: string; prompt: string; anchors: Anchor[]; aspectRatio: '16:9' | '9:16' | '1:1';
   /** Last-try prompts if the image service refuses twice. */
   calm?: string;
   calm2?: string;
@@ -209,7 +212,7 @@ const anchorsFor = (o: PictureOutfit): Anchor[] => (o === 'everyday' ? ['everyda
 export function themeImageJobs(book: ThemeBook): ThemeJob[] {
   const s = book.story;
   const job = (slot: string, pic: ThemePicture, anchors: Anchor[], close: boolean, ctx: PictureContext): ThemeJob => ({
-    slot, anchors, aspectRatio: close ? '1:1' : '16:9',
+    slot, anchors, aspectRatio: close ? '1:1' : book.look === 'cartoon' ? '9:16' : '16:9',
     prompt: themePicturePrompt(book, pic, anchors, close, ctx),
     calm: themePicturePrompt(book, pic, anchors, close, ctx, 1),
     calm2: themePicturePrompt(book, pic, anchors, close, ctx, 2),

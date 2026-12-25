@@ -52,6 +52,7 @@
  * private repo and deploy the function from there.
  */
 'use strict';
+const muse = require('./_muse.js');
 
 const PROVIDER_URL = 'https://openrouter.ai/api/v1/images';
 const MODEL = 'recraft/recraft-v4.1-flash-v2'; // paid, $0.007/image — the :free variant was removed by the provider (Dec 2026)
@@ -98,14 +99,18 @@ const STORYBOOK_QUALITY = process.env.OPENAI_STORYBOOK_IMAGE_QUALITY || 'high';
 const OPENAI_EDITS_URL = 'https://api.openai.com/v1/images/edits';
 const META_MODEL = process.env.META_IMAGE_MODEL || 'muse-image-2.0';
 const META_EDITS_URL = 'https://api.meta.ai/v1/images/edits';
-const META_MODELS_URL = 'https://api.meta.ai/v1/models';
+// fal bills per picture whatever its size, so ask for more pixels there.
+const FAL_IMAGE_SIZES = { '9:16': [1152, 2048], '3:4': [1280, 1920], '1:1': [1536, 1536] };
+const FAL_IMAGE_WIDE = [1920, 1280];
 
 // Storybook provider selection: Meta first when its key is
 // configured, else OpenAI direct, else null (honest 503).
 function storybookProvider(env) {
   const e = env || process.env;
-  if (e.META_API_KEY) {
-    return { provider: 'meta', url: META_EDITS_URL, key: e.META_API_KEY, model: META_MODEL };
+  const m = muse.museAuth(e);
+  if (m && m.provider === 'fal') return { provider: 'fal', url: muse.FAL_IMAGE_EDIT, key: m.key, model: 'muse-image-2' };
+  if (m) {
+    return { provider: 'meta', url: META_EDITS_URL, key: m.key, model: META_MODEL };
   }
   if (e.OPENAI_API_KEY) {
     return { provider: 'openai-direct', url: OPENAI_EDITS_URL, key: e.OPENAI_API_KEY, model: STORYBOOK_MODEL };
@@ -291,9 +296,20 @@ async function handleSubmit(req, res, key) {
       attempts.push({
         url: sbProvider.url,
         key: sbProvider.key,
-        headers: {},
+        headers: sbProvider.provider === 'fal' ? Object.assign({ Authorization: 'Key ' + sbProvider.key }, muse.FAL_PRIVACY) : {},
+        fal: sbProvider.provider === 'fal',
+        model: sbProvider.model,
         usesReference: true,
-        payload: sbProvider.provider === 'meta'
+        payload: sbProvider.provider === 'fal'
+          ? {
+              prompt: prompt + textSuffix,
+              image_urls: allRefs,
+              image_size: { width: (FAL_IMAGE_SIZES[ar] || FAL_IMAGE_WIDE)[0], height: (FAL_IMAGE_SIZES[ar] || FAL_IMAGE_WIDE)[1] },
+              num_images: 1,
+              output_format: 'jpeg',
+              sync_mode: true,
+            }
+          : sbProvider.provider === 'meta'
           ? {
               model: sbProvider.model,
               prompt: prompt + textSuffix,
@@ -403,14 +419,14 @@ async function handleSubmit(req, res, key) {
       }
       if (!upstream.ok) {
         const msg = await upstreamErrorMessage(upstream);
-        lastKind = classifyUpstream(upstream.status, msg);
+        lastKind = classifyUpstream(att.fal ? muse.falErrorStatus(upstream.status, msg) : upstream.status, msg);
         lastUpstreamStatus = upstream.status;
         // Safe diagnostic category for the client (no secrets, no
         // photo data): truncated upstream reason, keys redacted.
         lastUpstreamReason = String(msg || '').replace(/sk-[A-Za-z0-9_-]+/g, '[redacted]').slice(0, 200);
         // Server log only (never sent to the browser): truncated
         // upstream message so the exact cause is diagnosable.
-        console.error('image service upstream HTTP', upstream.status, lastKind, att.payload.model,
+        console.error('image service upstream HTTP', upstream.status, lastKind, att.model || att.payload.model,
           String(msg || '').replace(/sk-[A-Za-z0-9_-]+/g, '[redacted]').slice(0, 300));
         tried.push(upstream.status);
         if (lastKind === 'limit') sawLimit = true;
@@ -422,10 +438,16 @@ async function handleSubmit(req, res, key) {
       }
       const data = await upstream.json();
       const item = data && Array.isArray(data.data) && data.data[0];
-      const b64 = item && item.b64_json;
+      let b64 = item && item.b64_json;
+      let falMime = '';
+      if (att.fal) {
+        const pic = data && Array.isArray(data.images) && data.images[0];
+        const m = /^data:(image\/[a-z]+);base64,(.+)$/.exec((pic && pic.url) || '');
+        if (m) { falMime = m[1]; b64 = m[2]; }
+      }
       if (typeof b64 !== 'string' || !b64) { tried.push('empty'); lastKind = 'transient'; continue; }
       const mime = item && typeof item.media_type === 'string' && item.media_type.indexOf('image/') === 0
-        ? item.media_type : 'image/png';
+        ? item.media_type : (falMime || 'image/png');
       globalCount += 1;
       entry.count += 1; perIp.set(ip, entry);
       const image = 'data:' + mime + ';base64,' + b64;
@@ -434,7 +456,7 @@ async function handleSubmit(req, res, key) {
       // instances don't share memory, so a later status call can land
       // on an instance that never saw this job. `ref` says whether a
       // model that could see the reference photo made it.
-      const responseBody = { job_id: id, image: image, ref: !!att.usesReference, tried: tried, model_used: att.payload.model || null };
+      const responseBody = { job_id: id, image: image, ref: !!att.usesReference, tried: tried, model_used: att.model || att.payload.model || null };
       if (requestId) {
         requestResults.set(requestId, responseBody);
         while (requestResults.size > MAX_JOBS) {
@@ -466,28 +488,30 @@ async function handleSubmit(req, res, key) {
 // exposing key values. provider is 'meta' when META_API_KEY is
 // set, else 'openai-direct'; model follows the provider.
 async function handleKeyStatus(req, res) {
-  const metaConfigured = !!process.env.META_API_KEY;
+  const auth = muse.museAuth();
+  const metaConfigured = !!auth;
+  const fal = metaConfigured && auth.provider === 'fal';
   const openaiConfigured = !!process.env.OPENAI_API_KEY;
   const out = {
-    provider: metaConfigured ? 'meta' : 'openai-direct',
+    provider: metaConfigured ? auth.provider : 'openai-direct',
     metaKeyConfigured: metaConfigured,
     metaKeyValid: false,
     openaiKeyConfigured: openaiConfigured,
     openaiKeyValid: false,
-    model: metaConfigured ? META_MODEL : STORYBOOK_MODEL,
+    model: fal ? 'muse-image-2' : metaConfigured ? META_MODEL : STORYBOOK_MODEL,
     modelListed: false,
     openrouterKeyConfigured: !!process.env[KEY_ENV],
   };
   // Free models-list checks only (generates nothing, no spend):
   // primary provider for modelListed, OpenAI too when configured
   // so openaiKeyValid keeps its old meaning. Key values never leave.
-  async function checkModels(url, key) {
+  async function checkModels(url, key, scheme) {
     const controller = new AbortController();
     const timer = setTimeout(function () { controller.abort(); }, 10000);
     try {
       const upstream = await fetch(url, {
         method: 'GET',
-        headers: { Authorization: 'Bearer ' + key },
+        headers: { Authorization: (scheme || 'Bearer ') + key },
         signal: controller.signal,
       });
       let ids = [];
@@ -501,10 +525,11 @@ async function handleKeyStatus(req, res) {
     } finally { clearTimeout(timer); }
   }
   if (metaConfigured) {
-    const meta = await checkModels(META_MODELS_URL, process.env.META_API_KEY);
-    out.metaKeyValid = meta.ok;
+    const meta = await checkModels(fal ? muse.FAL_KEY_CHECK : muse.META_KEY_CHECK, auth.key, fal ? 'Key ' : 'Bearer ');
+    // A fal key limited to making media may get 403 on this check; 401 is a refusal.
+    out.metaKeyValid = meta.ok || (fal && meta.status === 403);
     out.upstreamStatus = meta.status;
-    out.modelListed = meta.ids.indexOf(META_MODEL) !== -1;
+    out.modelListed = fal ? meta.ok : meta.ids.indexOf(META_MODEL) !== -1;
   }
   if (openaiConfigured) {
     const openai = await checkModels('https://api.openai.com/v1/models', process.env.OPENAI_API_KEY);
@@ -539,7 +564,7 @@ module.exports = async function handler(req, res) {
     }
   }
   const key = process.env[KEY_ENV];
-  if (!key && !process.env.OPENAI_API_KEY && !process.env.META_API_KEY) return send(res, 503, { error: 'not-configured' });
+  if (!key && !process.env.OPENAI_API_KEY && !muse.museAuth()) return send(res, 503, { error: 'not-configured' });
   if (req.method === 'POST') return handleSubmit(req, res, key);
   if (req.method === 'GET') {
     const url = new URL(req.url || '', 'http://localhost');

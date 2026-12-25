@@ -19,6 +19,10 @@ export interface ThemeStoryPage {
   heading: string;
   narration: string;
   dialogue: string;
+  /** Movie script: who says what on screen (else `dialogue`, said by the child). */
+  lines?: { speaker: string; line: string }[];
+  /** Movie direction: what happens in the scene's two shots. */
+  action?: [string, string] | string[];
   /** Big cinematic action frame (3:2). */
   wide: ThemePicture;
   /** Emotional close-up on the hero's face (1:1). */
