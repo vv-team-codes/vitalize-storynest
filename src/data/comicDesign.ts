@@ -16,9 +16,9 @@ export const MASTER_FACE_IDENTITY =
 // No-garland rule (25 Dec 2026): generated pictures kept adding a
 // flower garland/maala around the neck - banned in every prompt.
 export const NO_GARLAND_RULE =
-  'NO GARLAND: absolutely no garland, no maala, no flower necklace or flower chain around the neck of the hero or any person or animal - neck and chest stay clear of flowers in every panel/scene.';
+  'NO GARLAND: no garland, no maala, no flower necklace around the neck of anyone.';
 export const OCCUPATION_LOGIC_RULE =
-  'OCCUPATION LOGIC: people/animals/places must logically fit the job/story - Doctor treats HUMAN patients only in hospital/clinic, NEVER animal patients; Veterinarian treats animal patients in animal hospital; Teacher teaches human students in school; Police/Firefighter help/protect the public; Chef cooks for human guests; Farmer works fields/crops (farm animals only on farm). Animals appear ONLY where logically fitting (named in story, fantasy talking-animal world, farm/vet/nature) - never as illogical patient/client/student, never inside hospital/school/office scenes unless story names them.';
+  'OCCUPATION LOGIC: Doctor treats HUMAN patients only, NEVER animal patients; Veterinarian treats animal patients; Teacher teaches human students; Police/Firefighter help/protect the public; animals only where logically fitting, never as illogical patient/client/student.';
 export const MASTER_EXPRESSIONS =
   'NATURAL EXPRESSIONS: expression MUST change with the story moment, clearly readable - happiness/laughing, excitement wide eyes, surprise raised brows open mouth, wide-eyed concerned look, determined frown furrowed brows intense eyes, focused determination, emotional shining eyes, strained effort/concentration, confident subtle smile, calling out bravely. Never the same neutral expression twice; identity same, expression changes.';
 export const MASTER_STORY_ENGINE =

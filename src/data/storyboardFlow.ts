@@ -4,7 +4,7 @@
 // back-cover panel when it fills the grid). Step 2: PDF cropped
 // panel-by-panel from that same image — no new generation.
 
-import { MASTER_EXPRESSIONS, MASTER_FACE_IDENTITY, MASTER_VISUAL, NO_GARLAND_RULE, OCCUPATION_LOGIC_RULE, comicDialogue, shortBubbleDialogue } from './comicDesign';
+import { MASTER_FACE_IDENTITY, NO_GARLAND_RULE, OCCUPATION_LOGIC_RULE, comicDialogue, shortBubbleDialogue } from './comicDesign';
 import { storybookHdCostUsd } from './storybookImages';
 
 export const STORYBOARD_COST_USD_ESTIMATE = 0.01; // Meta Muse Image 2 primary estimate (25 Dec 2026)
@@ -553,7 +553,7 @@ export function lifeStageWording(age?: number): string {
  * props belong to the chosen hero/job world; same character
  * features recognisable every panel, growing clearly age by age. */
 export const STORYBOOK_IMAGE_STYLE =
-  'cartoonistic animation illustration exactly like the reference storybook: richly detailed hand-painted kids animated-film art, expressive stylised characters, NOT semi-realistic/photorealistic/live-action/anime/chibi/flat cheap cartoon; rich lush magical backgrounds filling every corner (flowers, lanterns, waterfalls, golden gates, castles, sparkling light); people/animals only where logically fitting for the job/story never empty; same child face and same outfit every page/scene (exact normal clothes before transformation, exact earned suit/uniform after, never random changes); expressive emotion, natural posture/gestures, eyes not always at the camera; ' + OCCUPATION_LOGIC_RULE + ' ' + NO_GARLAND_RULE;
+  'cartoonistic animation illustration, hand-painted kids animated-film art, NOT semi-realistic/photorealistic/anime/chibi; rich lush magical background; people/animals only where logically fitting; same face/outfit; ' + OCCUPATION_LOGIC_RULE + ' ' + NO_GARLAND_RULE;
 
 /** Hard prompt budget (22 Dec 2026: a 15-page storyboard was
  * rejected "Prompt is too long... maximum allowed is 4000").
@@ -562,6 +562,7 @@ export const STORYBOOK_IMAGE_STYLE =
  * sequence, one scene + emotion per panel), panel text trimmed
  * to fit, never a 12,000-25,000 char master dump. */
 export const STORYBOARD_PROMPT_MAX = 3800;
+export const HD_PROMPT_MAX = 3800; // Meta bad-request: HD prompt too long
 
 const trimWords = (text: string, max: number): string => {
   const clean = safetySafeGenerationText(text).replace(/\s+/g, ' ').trim();
@@ -1025,29 +1026,27 @@ export function ultraHdPanelPrompt(args: {
   const beats = isChapter ? chapterPanelBeats(panel, childName) : [];
   const normalDress = /normal|everyday/i.test(panel.outfit) && !/armour|armor|cape|uniform|coat|suit/i.test(panel.outfit.replace(/normal everyday clothes only[^.]*/i, ''));
   const outfitRule = normalDress
-    ? `OUTFIT STATE - BEFORE THE POWER: fully clothed, modest outfit - ${safetySafeGenerationText(panel.outfit)} - normal everyday clothes in the main scene and any inset. Absolutely NO hero suit, NO cape, NO armour, NO emblem early, NO hammer, NO glowing power object, NO lightning powers anywhere on this page. Later chapters only.`
-    : `OUTFIT STATE - EARNED OUTFIT: fully clothed, modest outfit, the exact same outfit in main scene and any inset: ${safetySafeGenerationText(panel.outfit).slice(0,150)}. Never a red-and-blue suit, never an S emblem, never another hero's colours, symbol or prop. If armour+cape+hammer are named, draw silver armour, red cape and that hammer exactly.`;
+    ? `OUTFIT BEFORE POWER: ${safetySafeGenerationText(panel.outfit).slice(0,90)}; normal clothes only, NO hero suit, NO cape, NO armour, NO emblem, NO hammer, NO power object.`
+    : `OUTFIT EARNED: exact same outfit everywhere: ${safetySafeGenerationText(panel.outfit).slice(0,120)}. Never a red-and-blue suit, never an S emblem, never another hero's colours/symbol/prop; armour+cape+hammer named = silver armour, red cape, that hammer.`;
   return [
     isChapter
-      ? `Create ONE Ultra HD full portrait full-bleed rich ILLUSTRATION (1-3 panels maximum: one large main scene, at most two small insets, NO panel grid/gutters) for this chapter of a wholesome fictional family storybook, cartoonistic animation illustration, people/animals only where logically fitting (Doctor=human patients only, never animal patients), NOT semi-realistic/photorealistic, showing ${lifeStageWording(panel.age)} in the main scene and any inset. Fully clothed, modest outfit, family-friendly, original costume design with no copyrighted character likeness, logo or brand.`
-      : `Create ONE Ultra HD cartoonistic animation illustration, full-bleed edge to edge, wholesome family storybook, rich hand-painted animated style (cover: full-page illustration, big title space at top), people/animals only where logically fitting in the rich lush background (Doctor=human patients only, never animal patients), showing ${lifeStageWording(panel.age)}. Fully clothed, modest outfit, family-friendly, original costume design with no copyrighted character likeness, logo or brand.`,
+      ? `ONE Ultra HD portrait full-bleed rich ILLUSTRATION (1-3 panels maximum, NO panel grid/gutters), cartoonistic animation illustration, NOT semi-realistic/photorealistic, ${lifeStageWording(panel.age)}. Fully clothed, modest, family-friendly, original costume, no logo/brand. ${OCCUPATION_LOGIC_RULE}`
+      : `ONE Ultra HD cartoonistic animation illustration, full-bleed, hand-painted (cover: big title space at top), ${lifeStageWording(panel.age)}. Fully clothed, modest, family-friendly, original costume, no logo/brand. ${OCCUPATION_LOGIC_RULE}`,
     panel.age
-      ? `CHARACTER: reference image 1 is the family-provided reference photo that inspired this fictional story character; reference image 2 is the approved storyboard panel for this exact scene; reference image 3 (when present) is a second character reference. ${MASTER_FACE_IDENTITY} At exactly this panel's life stage (child small/round face, teen tall/slim, adult thirties mature/broader). Never a different character. Keep reference image 2's story moment/emotion, expanded into the illustration below, sharper.`
-      : `CHARACTER - SAME AGE IDENTITY: reference image 1 is the family-provided reference photo; reference image 2 is the approved storyboard panel. ${MASTER_FACE_IDENTITY} Exactly the same age and size as in the reference photo - never older, never younger, never an adult. Never invent a different character. Keep reference image 2's story moment/emotion, expanded into the illustration below, sharper.`,
-    isChapter ? '' : MASTER_VISUAL,
-    isChapter ? 'NATURAL EXPRESSIONS: changes with story moment, readable every panel, never same twice.' : MASTER_EXPRESSIONS,
-    `EMOTION: ${safetySafeGenerationText(emotionLabel)}. Expression: ${safetySafeGenerationText(expression).slice(0,150)}. Face shows exactly this emotion; do not grin unless joyful. Framing: ${safetySafeGenerationText(framing).slice(0,110)}.${panel.bodyLanguage ? ` Posture and gestures: ${safetySafeGenerationText(panel.bodyLanguage)}.` : ''}${panel.reaction ? ` REACTION: show the visible trigger in the picture and the face and posture responding to it, feeling it.` : ''}`,
+      ? `CHARACTER: ref1=reference photo, ref2=storyboard panel, ref3=extra reference. ${MASTER_FACE_IDENTITY} Exactly this life stage. Keep ref2 moment/emotion, sharper.`
+      : `CHARACTER - SAME AGE IDENTITY: ref1=reference photo, ref2=storyboard panel. ${MASTER_FACE_IDENTITY} Same age/size as photo, never older/younger, never an adult. Keep ref2 moment/emotion, sharper.`,
+    'NATURAL EXPRESSIONS: readable, changes with moment, never same twice.',
+    `EMOTION: ${safetySafeGenerationText(emotionLabel)}. ${safetySafeGenerationText(expression).slice(0,110)}. Framing: ${safetySafeGenerationText(framing).slice(0,80)}.${panel.bodyLanguage ? ` Posture: ${safetySafeGenerationText(panel.bodyLanguage).slice(0,60)}.` : ''}`,
     isChapter
-      ? `STORY FIT - HIGHEST PRIORITY AFTER FACE: this page illustrates ONLY chapter "${safetySafeGenerationText(panel.title)}". Chapter story text: "${safetySafeGenerationText(panel.paragraph).slice(0, 300)}" Draw ONLY events/place/people/objects named there and in these beats, in order:\n${beats.map((b) => safetySafeGenerationText(b).slice(0, 180)).join('\n')}\nNothing from other chapters/future; no invented villain/crowd/vehicle/prop unless named - except animal companions ONLY where logically fitting for the job/story - never animal patients for a Doctor, never illogical patient/client/student. CONTINUITY LEDGER - ONE continuous story, sequential moments: previous ending: ${safetySafeGenerationText(panel.continuity?.previousEnding || 'story beginning').slice(0,90)} Carry over: ${safetySafeGenerationText(panel.continuity?.carryOver || 'same hero, same story world').slice(0,110)} Next: ${safetySafeGenerationText(panel.continuity?.nextHook || 'story continues').slice(0,80)} ${outfitRule}`
-      : `SCENE${panel.kind === 'cover' ? ' - COVER = STORY ENDING SCENE: hero in final earned outfit at the ending place, victorious pose from the final chapter, never normal dress, never generic' : panel.kind === 'back' ? ' - BACK COVER = after the ending, hero giving back' : ''}: ${safetySafeGenerationText(cleanSceneForPrompt(panel.scene))}. Outfit: fully clothed, modest outfit - ${safetySafeGenerationText(panel.outfit)}. ${outfitRule}`,
+      ? `STORY FIT: ONLY chapter "${safetySafeGenerationText(panel.title)}": "${safetySafeGenerationText(panel.paragraph).slice(0,180)}" Beats in order:\n${beats.map((b) => safetySafeGenerationText(b).slice(0,110)).join('\n')}\nOnly named events/people/objects; nothing from other chapters. CONTINUITY LEDGER - ONE continuous story: prev ${safetySafeGenerationText(panel.continuity?.previousEnding || 'beginning').slice(0,60)}; carry ${safetySafeGenerationText(panel.continuity?.carryOver || 'same hero/world').slice(0,60)}. ${outfitRule}`
+      : `SCENE${panel.kind === 'cover' ? ' - COVER = STORY ENDING SCENE: final earned outfit, ending place, victorious pose, never normal dress' : ' - BACK COVER: after ending, giving back'}: ${safetySafeGenerationText(cleanSceneForPrompt(panel.scene)).slice(0,260)}. ${outfitRule}`,
     isChapter
-      ? `STYLE + DESIGN (reference PDF): COMIC PAGE COMPOSITION: Background, materials, tools and props from this chapter only, specific to this hero/job world. cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic/anime/chibi; lush magical background, people/animals only where logically fitting (Doctor=human patients only, never animal patients), same face/outfit. ${comicLayoutForChapter(chapterIdx)} Warm palette, chapter place only; everyone safe and comfortable; early chapters safe at home by a bright window when set there.`
-      : `STYLE: ${STORYBOOK_IMAGE_STYLE}. Cartoonistic animation single scene. Background, materials, tools and props detailed and specific to this hero/job world, never generic. Everyone safe and comfortable; early chapters safe at home by a bright window when set there.`,
-    isChapter ? OCCUPATION_LOGIC_RULE + ' ' + NO_GARLAND_RULE : OCCUPATION_LOGIC_RULE, // cover/back already carry it via MASTER_VISUAL + STORYBOOK_IMAGE_STYLE
-    'NO COUNTRY: never show any country, nationality, flag, city name, country-specific uniform, emblem or readable sign. Generic settings only.',
+      ? `COMIC PAGE COMPOSITION: cartoonistic animation illustration, hand-painted, NOT semi-realistic/photorealistic/anime/chibi; lush magical background, same face/outfit, chapter props only. ${comicLayoutForChapter(chapterIdx)}`
+      : `STYLE: cartoonistic animation, lush magical background, same face/outfit, job-world props.`,
+    NO_GARLAND_RULE + ' NO COUNTRY/flag/city/sign.',
     isChapter
-      ? `SPEECH BUBBLES ONLY + EXACT TEXT: NO narration caption box anywhere on the page - narration is printed below the picture in the PDF, never inside the image. The hero speaks in ONE white rounded-rectangle speech bubble at the TOP of the illustration, thin black border, in calmer top space, never covers any face, speech bubble whose tail points to the hero's head (${safetySafeGenerationText(childName)}), exact words only: "${heroLine}"${reply ? `. ${reply.speaker} replies in a second matching bubble, speech bubble whose tail points to that person's head (${reply.speaker}), exact words only: "${reply.line}"` : '. No second bubble and no other person - this chapter is the hero alone'}. Words from respective people; never swap tails. Render ONLY those ${reply ? 'two' : 'one'} exact bubble text${reply ? 's' : ''}, large clear readable English lettering; no narration, no caption, no banner, no title, no page number, no POWER percentage, no other words/gibberish/watermark, and never write continuity or ledger wording. Same face/outfit in main scene and any inset, whole heads inside, five fingers, only named people, animals only where logically fitting.`
-      : 'SINGLE SCENE ONLY: one clean scene, exactly one character appearance and one face - no collage, montage, inset, sub-panel, split screen, duplicate character or duplicate face. IMAGE ONLY: absolutely no text, no banner, no title, no paragraph, no caption, no speech bubbles, no sound-effect words, no words, no letters, no numbers, no watermark anywhere. Correct hands with five fingers. Only the people the scene mentions; animals only where logically fitting. Keep the whole head and face inside the picture with space above the head.',
-    `The hero of the book is ${safetySafeGenerationText(childName)}.`,
-  ].join('\n');
+      ? `SPEECH BUBBLES ONLY: NO narration caption box. Hero: ONE white speech bubble at the TOP, thin black border, never covers any face, speech bubble whose tail points to the hero's head (${safetySafeGenerationText(childName)}), exact: "${heroLine}"${reply ? `. Reply bubble, speech bubble whose tail points to that person's head (${reply.speaker}), exact: "${reply.line}"` : '. No second bubble, no other person'}. Words from respective people, never swap tails. Only that exact text, readable; no banner, no title, no page number, no POWER percentage, no other words/watermark. Whole heads inside, five fingers, only named people.`
+      : 'SINGLE SCENE ONLY: one scene, one face, no collage/inset/duplicate. IMAGE ONLY: no text/title/caption, no speech bubbles, no words/numbers/watermark. Five fingers, whole head inside, only mentioned people.',
+    `Hero: ${safetySafeGenerationText(childName)}.`,
+  ].filter(Boolean).join('\n').slice(0, HD_PROMPT_MAX);
 }

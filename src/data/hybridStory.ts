@@ -330,17 +330,20 @@ function careerStory(ctx: StoryCtx): PageScript[] {
   const study = job ? genericGenerationText(job.study) : 'the subjects needed for the dream';
   const exam = job ? genericGenerationText(job.exam) : 'the entrance examination';
   const training = job ? genericGenerationText(job.training) : 'training with kind mentors';
-  const workplace = doctor ? 'the little clinic at the end of the lane' : (job ? genericGenerationText(job.place) : ctx.world);
+  const rawPlace = job ? genericGenerationText(job.place) : ctx.world;
+  const workplace = doctor ? 'the little clinic at the end of the lane' : `the ${rawPlace.replace(/^(in|inside|at|on|beside|near)\s+(a|an|the)\s+/i,'').replace(/^(in|inside|at|on|beside|near)\s+/i,'')}`;
   const help = job ? genericGenerationText(job.help) : 'everyone who needs help';
   const mentor = doctor ? 'Dr. Asha, who ran the clinic with a stethoscope and a smile'
     : `a kind senior ${s.toLowerCase()} who had done this work for many years`;
   const tool = doctor ? 'stethoscope' : ctx.prop.replace(/^an? /, '');
+  const outfit = ctx.outfitAfter.replace(/^the\s+/i,'');
+  const mentorCap = mentor.charAt(0).toUpperCase() + mentor.slice(1);
   const firstHelp = doctor
-    ? `best friend Mina, burning with fever on the morning of the school play. ${c} sat beside the bed holding a cool cloth, wishing small hands could do more`
-    : `watching ${spark}. ${c} could not stop thinking about ${help}, and how a ${s} changes their lives`;
+    ? `best friend, burning with fever on the morning of the school play. ${c} sat beside the bed holding a cool cloth, wishing small hands could do more`
+    : `${c} was ${spark}. ${c} could not stop thinking about ${help}, and how a ${s} changes their lives`;
   const fair = doctor
-    ? `built a model showing how clean water keeps a whole street healthy. The judges asked hard questions, and the blue notebook had an answer for every one. Mina, fully recovered, cheered loudest when ${c} won the blue ribbon`
-    : `showed a project about ${study}. The judges asked hard questions, and the blue notebook had an answer for every one. Mina cheered loudest when ${c} won the blue ribbon`;
+    ? `built a model showing how clean water keeps a whole street healthy. The judges asked hard questions, and the blue notebook had an answer for every one. The best friend, fully recovered, cheered loudest when ${c} won the blue ribbon`
+    : `showed a school project about ${study}. The teachers asked hard questions, and the blue notebook had an answer for every one. The best friend cheered loudest when ${c} won the blue ribbon`;
   const nightLesson = doctor
     ? `an old grandfather arrived frightened and alone. ${c} sat with him, explained every step slowly, and stayed until his daughter arrived. He pressed a boiled sweet into ${c}'s hand and said, "You have kind eyes. Keep them."`
     : `a nervous visitor arrived unsure where to go or what to ask. ${c} listened patiently, explained every step slowly, and stayed until the problem was clear. "You have kind eyes," the visitor said. "Keep them."`;
@@ -351,10 +354,10 @@ function careerStory(ctx: StoryCtx): PageScript[] {
     ? `a rainy week when half the street fell ill at once and the waiting bench never emptied. ${c} organised the queue, taught families about clean water and rest, and worked beside the mentor until the last patient went home smiling`
     : `the busiest week of the year, when ${help} all needed attention at once. ${c} organised the work calmly, helped one person at a time, and worked beside the mentor until everyone went home smiling`;
   const circle = doctor
-    ? `Mina walked in, grown up and glowing, carrying her own little daughter. "She has a fever," Mina said, "and I told her the best ${s} in town once held a cool cloth for me." ${c} laughed, examined the child gently, and prescribed rest, fluids and one story before bed`
-    : `Mina walked in, grown up and glowing, needing a ${s} she could trust. "I told everyone the best ${s} in town once filled a blue notebook with questions," she laughed. ${c} listened carefully and helped her, just as the dream had promised`;
+    ? `The best friend walked in, grown up and glowing, carrying her own little daughter. "She has a fever," she said, "and I told her the best ${s} in town once held a cool cloth for me." ${c} laughed, examined the child gently, and prescribed rest, fluids and one story before bed`
+    : `The best friend walked in, grown up and glowing, needing a ${s} she could trust. "I told everyone the best ${s} in town once filled a blue notebook with questions," she laughed. ${c} listened carefully and helped her, just as the dream had promised`;
   return [
-    P(doctor ? 'The Day Mina Fell Ill' : 'The Day the Dream Began',
+    P(doctor ? 'The Day a Friend Fell Ill' : 'The Day the Dream Began',
       `When ${c} was small, ${firstHelp}. That night ${c} told the family, "When I grow up, I will become a ${s}, and I will know how to help."`,
       doctor ? `small ${c} in normal dress holding a cool cloth beside a sick friend, worried caring expression, home interior`
         : `small ${c} in normal dress ${spark}, wide-eyed inspired expression, ${workplace} in the background`,
@@ -366,47 +369,47 @@ function careerStory(ctx: StoryCtx): PageScript[] {
       `"Why? How? What next?" ${c} wrote.`, `${c} turned curiosity into a notebook.`,
       'at the study desk', c, 'blue notebook'),
     P(doctor ? 'The Clinic Door' : 'The Workplace Door',
-      `One afternoon ${c} stood outside ${workplace}, too shy to knock. ${mentor} opened the door, saw the blue notebook, and said, "Questions are welcome here. Come in and watch quietly." It was the best invitation ${c} had ever received.`,
+      `One afternoon ${c} stood outside ${workplace}, too shy to knock. ${mentorCap} opened the door, saw the blue notebook, and said, "Questions are welcome here. Come in and watch quietly." It was the best invitation ${c} had ever received.`,
       `${c} shyly entering ${workplace} holding a blue notebook, mentor welcoming at the door`,
       `"Questions are welcome here," the mentor smiled.`, `${c} found a mentor.`,
       workplace, `${c} and the mentor`, 'blue notebook'),
-    P('Science Fair Surprise',
-      `At the school science fair, ${c} ${fair}.`,
-      `${c} presenting a project at a school science fair, Mina cheering, blue ribbon`,
+    P(doctor ? 'Science Fair Surprise' : 'The School Project',
+      doctor ? `At the school science fair, ${c} ${fair}.` : `At school, ${c} ${fair}.`,
+      `${c} presenting a school project, best friend cheering, blue ribbon`,
       `"This is how a ${s} helps," ${c} explained.`, `${c} won the science fair ribbon.`,
-      'school science fair', `${c}, Mina and judges`, 'blue notebook and ribbon'),
+      doctor ? 'school science fair' : 'the school hall', `${c}, best friend and teachers`, 'blue notebook and ribbon'),
     P('Harder Books, Bigger Dreams',
       `As ${c} grew taller, the books grew thicker: ${study}, in long chapters that took whole evenings. Some pages had to be read three times. On the hardest nights ${c} opened the old blue notebook and remembered the dream, and the reading became easier.`,
       `teenage ${c} studying ${study} in a library, blue notebook beside, determined expression`,
       `"One more chapter," ${c} whispered.`, `${c} kept studying through hard chapters.`,
       'the library', c, 'blue notebook'),
     P('The Exam Hall',
-      `The day of ${exam} arrived, silent except for pencils and nervous breathing. ${c} read the first question, smiled, and remembered the science fair. Page by page the answers came, and when the results arrived weeks later, the whole street heard the family celebrating.`,
+      `The day of ${exam} arrived, silent except for pencils and nervous breathing. ${c} read the first question, smiled, and remembered the school project. Page by page the answers came, and when the results arrived weeks later, the whole street heard the family celebrating.`,
       `${c} writing ${exam} calmly, then celebrating results with family`,
       `"I did it!" ${c} shouted.`, `${c} passed ${exam}.`,
       'the examination hall', `${c} and family`, 'exam result letter'),
     P('First Day of Training',
-      `Training at ${training} began with a surprise: before doing any real work, students learned to listen. ${c} practised explaining hard things in simple words. "A ${s} who cannot explain," the teacher said, "cannot truly help."`,
+      `The training years — ${training} — began with a surprise: before doing any real work, students learned to listen. ${c} practised explaining hard things in simple words. "A ${s} who cannot explain," the teacher said, "cannot truly help."`,
       `${c} in training clothes at ${training}, learning to listen and explain, teacher guiding`,
       `"Listen first," the teacher said.`, `${c} learned that listening is a skill.`,
       training, `${c}, teacher and classmates`, 'training notebook'),
-    P('The Night Shift Lesson',
-      `During the first night duty at ${workplace}, ${nightLesson}`,
-      `${c} sitting kindly with a worried visitor during night duty at ${workplace}, explaining gently`,
+    P(doctor ? 'The Night Shift Lesson' : 'The Evening Lesson',
+      doctor ? `During the first night duty at ${workplace}, ${nightLesson}` : `One late evening at ${workplace}, ${nightLesson}`,
+      `${c} sitting kindly with a worried visitor at ${workplace}, explaining gently`,
       `"You have kind eyes," the visitor said.`, `${c} learned kindness is part of the work.`,
       workplace, `${c} and a visitor`, tool),
     P('A Mistake and a Lesson',
-      `Not every day went well. ${c} once mixed up two appointment cards and kept a mother waiting an extra hour. Instead of hiding it, ${c} apologised, fixed the list, and built a colour-coded board so it could never happen again. The mentor nodded: "That is how professionals grow."`,
+      `Not every day went well. ${c} once mixed up two appointment cards and kept a visitor waiting an extra hour. Instead of hiding it, ${c} apologised, fixed the list, and built a colour-coded board so it could never happen again. The mentor nodded: "That is how professionals grow."`,
       `${c} apologising honestly and building a colour-coded appointment board at ${workplace}, mentor approving`,
       `"I am sorry. Here is my fix," ${c} said.`, `${c} turned a mistake into a system.`,
-      workplace, `${c}, a mother and the mentor`, 'colour-coded board'),
+      workplace, `${c}, a visitor and the mentor`, 'colour-coded board'),
     P('Graduation Morning',
-      `Graduation morning smelled of marigolds and new beginnings. ${c} held the certificate with both hands and looked for Mina in the crowd; she waved the old blue ribbon from the science fair. The small child with the big dream had become a qualified ${s}.`,
-      `adult ${c} at graduation holding a certificate, Mina waving a blue ribbon in the crowd, marigolds`,
-      `"We really did it," Mina laughed.`, `${c} graduated as a ${s}.`,
-      'the graduation hall', `${c} and Mina`, 'certificate', true),
+      `Graduation morning smelled of fresh flowers and new beginnings. ${c} held the certificate with both hands and looked for the best friend in the crowd; she waved the old blue ribbon from the school project. The small child with the big dream had become a qualified ${s}.`,
+      `adult ${c} at graduation holding a certificate, best friend waving a blue ribbon in the crowd`,
+      `"We really did it," the best friend laughed.`, `${c} graduated as a ${s}.`,
+      'the graduation hall', `${c} and best friend`, 'certificate', true),
     P('The First Real Day',
-      `On the first real day at ${workplace}, ${c} wore the ${ctx.outfitAfter} and felt proud and nervous in equal measure. ${firstDay}`,
+      `On the first real day at ${workplace}, ${c} wore ${outfit} and felt proud and nervous in equal measure. ${firstDay}`,
       `adult ${c} in the earned outfit on the first real day at ${workplace}, helping ${help}`,
       `"Let us fix this together," ${c} said.`, `${c} lived the first real day of the dream.`,
       workplace, `${c} and ${help}`, tool, true),
@@ -415,11 +418,11 @@ function careerStory(ctx: StoryCtx): PageScript[] {
       `adult ${c} in the earned outfit during the busiest week at ${workplace}, mentor beside, helping ${help}`,
       `"One by one, everyone," ${c} said calmly.`, `${c} handled the busiest week with calm.`,
       workplace, `${c}, the mentor and ${help}`, tool, true),
-    P('Mina Returns',
+    P('A Friend Returns',
       `Years later ${circle}.`,
-      `adult ${c} in the earned outfit at ${workplace} helping grown-up Mina, both smiling with recognition`,
-      `"The best in town," Mina teased.`, `The story came full circle with Mina.`,
-      workplace, `${c} and Mina`, tool, true),
+      `adult ${c} in the earned outfit at ${workplace} helping the grown-up best friend, both smiling with recognition`,
+      `"The best in town," the best friend teased.`, `The story came full circle with the best friend.`,
+      workplace, `${c} and best friend`, tool, true),
     P('Teaching the Next Dreamer',
       `Years into the job, ${c} spotted a youngster hovering near the entrance of ${workplace}, clutching a notebook and gathering courage. Remembering that first shy afternoon, ${c} waved the youngster inside and shared the mentor's old welcome. A new dream had just found its first door.`,
       `adult ${c} in the earned outfit welcoming a shy child with a notebook at the door of ${workplace}`,
@@ -427,9 +430,9 @@ function careerStory(ctx: StoryCtx): PageScript[] {
       workplace, `${c} and a shy child`, 'a new notebook', true),
     P('The Blue Notebook',
       `That evening ${c} placed the old blue notebook on the shelf beside the certificate, where every visitor could see it. The dream had never been about a title; it was about knowing how to help ${help}. And now, every single day, ${c} could.`,
-      `the ending scene: adult ${c} in the earned outfit at ${workplace} placing the blue notebook beside the certificate at sunset, Mina and ${help} smiling`,
+      `the ending scene: adult ${c} in the earned outfit at ${workplace} placing the blue notebook beside the certificate at sunset, best friend and ${help} smiling`,
       `"This is where it started," ${c} said.`, `${c} completed the journey and gave back.`,
-      workplace, `${c}, Mina and ${help}`, 'blue notebook and certificate', true),
+      workplace, `${c}, best friend and ${help}`, 'blue notebook and certificate', true),
   ];
 }
 
