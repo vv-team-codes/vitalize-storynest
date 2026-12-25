@@ -20,6 +20,9 @@ export const NO_TEXT_RULE =
 export const FACE_RULE =
   "FACE LOCK: same child as the original photo at ANY angle (front, side profile, three-quarter view, turned head) — same face shape, eyes, nose, skin tone and hair, recognisably the same person in every frame, never a different or generic face. Hero's face fully visible and uncovered: no mask, no eye mask, no helmet, no visor. Any other people have their own clearly different faces, hair and clothes — never copies of the hero.";
 
+export const REFERENCE_STYLE_RULE =
+  'Rich semi-realistic storybook illustration style, lush detailed background, warm magical light, vertical portrait composition. Same child, same face and same outfit in every scene, exactly as the reference photo.';
+
 export interface PromptPart {
   text: string;
   /** Lower = more important. Parts are cut from the highest number first. */
@@ -78,6 +81,7 @@ export function buildClipPrompt(input: {
     { text: input.identityLock, priority: 0, fixed: true },
     { text: NO_TEXT_RULE, priority: 0, fixed: true },
     { text: FACE_RULE, priority: 0, fixed: true },
+    { text: REFERENCE_STYLE_RULE, priority: 1, fixed: true },
     { text: stripDialogue(input.scene), priority: 1 },
     { text: input.continuity, priority: 2 },
     { text: input.shot, priority: 3 },
@@ -107,6 +111,7 @@ export function buildStillPrompt(input: {
     { text: input.identity, priority: 0, fixed: true },
     { text: NO_TEXT_RULE, priority: 0, fixed: true },
     { text: FACE_RULE, priority: 0, fixed: true },
+    { text: REFERENCE_STYLE_RULE, priority: 1, fixed: true },
     { text: stripDialogue(input.scene), priority: 1 },
     { text: input.continuity, priority: 2 },
     { text: input.shot, priority: 3 },

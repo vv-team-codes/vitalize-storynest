@@ -127,7 +127,7 @@ export const AnimationStudioPage: React.FC = () => {
   const [artStyle, setArtStyle] = useState<ArtStyle>('3D Cartoon');
   const [motion, setMotion] = useState<AnimationMotion>('Talk & smile');
   const [durationLabel, setDurationLabel] = useState('30s');
-  const [ratio, setRatio] = useState<AspectRatio>('16:9');
+  const [ratio, setRatio] = useState<AspectRatio>('9:16');
   const [quality, setQuality] = useState<VideoQuality>('720p');
   const [dlFormat, setDlFormat] = useState<'webm' | 'mp4'>('webm');
 
@@ -151,7 +151,7 @@ export const AnimationStudioPage: React.FC = () => {
   const [, setRvJoinFailed] = useState(false);
   const rvCancelRef = useRef(false);
   // Film Studio (Dec 2026 rebuild)
-  const [filmSettings, setFilmSettings] = useState<FilmSettings>({ language: 'en', styleId: '', captions: true, showSpeaker: false, storyText: true, verifyAsr: true });
+  const [filmSettings, setFilmSettings] = useState<FilmSettings>({ language: 'en', styleId: '', captions: true, showSpeaker: true, storyText: true, verifyAsr: true });
   const [sceneStates, setSceneStates] = useState<Record<number, SceneState>>({});
   const [sceneContinuity, setSceneContinuity] = useState<Record<number, string | undefined>>({});
   const [filmPlans, setFilmPlans] = useState<ShotPlan[]>([]);
@@ -512,7 +512,7 @@ export const AnimationStudioPage: React.FC = () => {
     setPlan(null);
     const sec = templateSeed.durationSec || 30;
     setDurationLabel(sec >= 90 ? '1.5 min' : sec >= 60 ? '1 min' : '30s');
-    setRatio('16:9');
+    setRatio('9:16');
     setScenes([]);
     setProjectId(`anim-${Date.now()}`);
     if (templateSeed.autoStart && templateSeed.photo) setAutoStep('storyboard');
@@ -867,9 +867,9 @@ export const AnimationStudioPage: React.FC = () => {
                 onChange={(e) => setDurationLabel(e.target.value)}
               >
                 {[
-                  { v: '30s', l: '30 seconds' },
-                  { v: '1 min', l: '60 seconds' },
-                  { v: '1.5 min', l: '90 seconds' },
+                  { v: '30s', l: '30 seconds (~$2.40)' },
+                  { v: '1 min', l: '60 seconds (~$4.80)' },
+                  { v: '1.5 min', l: '90 seconds (~$7.20)' },
                 ].map((d) => (
                   <option key={d.v} value={d.v}>
                     {d.l}
@@ -894,6 +894,7 @@ export const AnimationStudioPage: React.FC = () => {
             </div>
           </div>
 
+          <p style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', margin: 0 }}>Video cost: ~$0.08 per second — 30s ~$2.40 · 60s ~$4.80 · 88s ~$7.04 · 90s ~$7.20. Vertical 9:16 story video with captions, like the reference.</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
             <button
               type="button"

@@ -105,39 +105,28 @@ function drawCover(ctx: CanvasRenderingContext2D, v: HTMLVideoElement, w: number
   ctx.drawImage(v, (w - dw) / 2, (h - dh) / 2, dw, dh);
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
 
 export function drawCaption(ctx: CanvasRenderingContext2D, cue: CaptionCue, w: number, h: number, style: CaptionStyle) {
   const vertical = h > w;
   const size = Math.round(vertical ? w * 0.052 : h * 0.046);
   ctx.save();
-  ctx.font = `600 ${size}px ${CAPTION_FONT}`;
+  ctx.font = `800 ${size}px ${CAPTION_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   const lines = style.showSpeaker && cue.speaker ? [`${cue.speaker}: ${cue.lines[0]}`, ...cue.lines.slice(1)] : cue.lines;
   const lh = size * 1.32;
-  const padX = size * 0.6;
   const padY = size * 0.35;
-  const maxW = Math.max(...lines.map((l) => ctx.measureText(l).width));
-  const boxW = Math.min(w * 0.92, maxW + padX * 2);
   const boxH = lines.length * lh + padY * 2;
   const bottomSafe = h * (vertical ? 0.14 : 0.07); // title-safe / UI-safe area
   const y0 = h - bottomSafe - boxH;
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  roundRect(ctx, (w - boxW) / 2, y0, boxW, boxH, size * 0.3);
-  ctx.fill();
+  // Reference style: white bold captions with thick black outline, no box.
   ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = Math.max(3, size * 0.16);
+  ctx.lineJoin = 'round';
   ctx.shadowColor = 'rgba(0,0,0,0.7)';
-  ctx.shadowBlur = size * 0.15;
-  lines.forEach((l, i) => ctx.fillText(l, w / 2, y0 + padY + lh * (i + 0.78), w * 0.9));
+  ctx.shadowBlur = size * 0.08;
+  lines.forEach((l, i) => { const y = y0 + padY + lh * (i + 0.78); ctx.strokeText(l, w / 2, y, w * 0.94); ctx.fillText(l, w / 2, y, w * 0.94); });
   ctx.restore();
 }
 
