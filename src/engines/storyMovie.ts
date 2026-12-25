@@ -279,7 +279,8 @@ export async function joinStoryMovie(clipUrls: string[], narrationUrls: (string 
     onProgress(Math.round((8 * (i + 1)) / plan.shots.length));
   }
   const timings = movieTimings(plan, clipSecs, voiceSecs);
-  const out = await renderFilm({
+  const render = (stopIfCovered: boolean) => renderFilm({
+    stopIfCovered,
     width: 720, height: 1280, timings, // Muse's own upright size
     clips: clipUrls.map((url, i) => ({ sceneIndex: i, url })),
     voices: blobs.flatMap((blob, i) => (blob ? [{ sceneIndex: i, blob }] : [])),
@@ -292,5 +293,16 @@ export async function joinStoryMovie(clipUrls: string[], narrationUrls: (string 
     onProgress: (p) => onProgress(8 + Math.round(p * 0.92)),
     isCancelled,
   });
+  // The film is recorded in real time, so the window must stay in view. If it
+  // was covered, wait until it is back and record again (nothing is paid twice).
+  const inView = async () => { while (document.hidden && !isCancelled()) await new Promise((r) => setTimeout(r, 1000)); };
+  await inView();
+  let out = await render(true);
+  for (let slow = 0; 'error' in out && out.error === 'covered' && !isCancelled();) {
+    const wasHidden = document.hidden;
+    await inView();
+    if (!wasHidden) slow++; // in view but slow: a slow computer gets its film in the end
+    out = await render(slow < 4);
+  }
   return 'error' in out ? { error: out.error } : { blob: out.blob, extension: out.extension };
 }

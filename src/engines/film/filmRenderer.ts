@@ -54,6 +54,8 @@ export interface RenderInput {
   /** Painted storybook title over the opening and a closing "The End" card. */
   cards?: { title: TitleLine[]; titleUntil: number; endSec: number };
   fps?: number;
+  /** Stop with the error 'covered' when the browser slows this page down, instead of recording a choppy film. */
+  stopIfCovered?: boolean;
   onProgress: (pct: number) => void;
   isCancelled: () => boolean;
 }
@@ -332,12 +334,17 @@ export async function renderFilm(input: RenderInput): Promise<RenderOutput | { e
     const started = new Set<number>();
     let nextSampleAt = 0;
     let frameNo = 0;
+    let covered = false;
+    let lastTick = 0;
 
     await new Promise<void>((resolve) => {
       const tick = () => {
         if (input.isCancelled()) { resolve(); return; }
         const t = actx.currentTime - t0;
         if (t < 0) { window.setTimeout(tick, 5); return; }
+        // A hidden or covered window gets about one frame a second.
+        if (input.stopIfCovered && (document.hidden || t - lastTick > 0.7)) { covered = true; resolve(); return; }
+        lastTick = t;
         // Start / stop clips on the master clock.
         for (const tm of input.timings) {
           const v = videos.get(tm.sceneIndex);
@@ -402,6 +409,7 @@ export async function renderFilm(input: RenderInput): Promise<RenderOutput | { e
     recorder.stop();
     const blob = await stopped;
     if (input.isCancelled()) return { error: 'cancelled' };
+    if (covered) return { error: 'covered' };
     input.onProgress(100);
     return { blob, extension, mimeType, durationSec: total, samples, edges: [...edges.values()], voiceSamples };
   } catch (e) {
