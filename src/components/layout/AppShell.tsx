@@ -50,7 +50,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'herobook', label: 'Superhero Book', shortLabel: 'Hero', icon: Shield, badge: 'New' },
       { id: 'heromovie', label: 'Superhero Movie', shortLabel: 'Movie', icon: Clapperboard, badge: 'New' },
       { id: 'book', label: 'Storybook', shortLabel: 'Story', icon: BookOpen },
-      { id: 'animation', label: 'Animation', shortLabel: 'Animate', icon: Film },
+      { id: 'animation', label: 'Video Studio', shortLabel: 'Video', icon: Film, badge: 'New' },
       { id: 'music', label: 'Music Video', shortLabel: 'Music', icon: Music },
       { id: 'comic', label: 'Comic Creator', shortLabel: 'Comic', icon: MessageSquareMore },
     ],
@@ -79,7 +79,7 @@ const ROUTE_META: Record<RouteId, { title: string; subtitle: string }> = {
   heromovie: { title: 'Superhero Movie', subtitle: 'Your child as the hero of an animated movie with talking characters' },
   story: { title: 'Story Generator', subtitle: 'Chaptered read-aloud tales' },
   book: { title: 'Picture Book Studio', subtitle: 'Write, lock character consistency, illustrate & export PDF' },
-  animation: { title: 'Animation Studio', subtitle: 'Quick video & multi-scene storyboard with browser renderer' },
+  animation: { title: 'Video Studio', subtitle: 'Turn a photo into a real cinematic film — no book needed' },
   music: { title: 'Music Video Creator', subtitle: 'Original kids lyrics, melody synthesizer & visual scenes' },
   comic: { title: 'Comic Creator', subtitle: 'Visual multi-panel comic editor with speech bubbles & PDF' },
   library: { title: 'Storybook Library', subtitle: 'Browse and read shared picture books in fullscreen' },
@@ -447,7 +447,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           { id: 'home' as RouteId, label: 'Home', icon: Home },
           { id: 'herobook' as RouteId, label: 'Hero Book', icon: Shield },
           { id: 'book' as RouteId, label: 'Storybook', icon: BookOpen },
-          { id: 'animation' as RouteId, label: 'Animate', icon: Film },
+          { id: 'animation' as RouteId, label: 'Video', icon: Film },
           { id: 'projects' as RouteId, label: 'Creations', icon: FolderKanban },
         ].map((item) => {
           const Icon = item.icon;

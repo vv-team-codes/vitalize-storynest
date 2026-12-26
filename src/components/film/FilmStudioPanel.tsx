@@ -10,6 +10,7 @@ import { FILM_STYLES } from '../../engines/film/cinematicDirector';
 export interface FilmSettings {
   language: 'en' | 'ta';
   styleId: string; // '' = from story prompt
+  look: 'cartoon' | 'cinematic'; // cinematic = photorealistic live-action video
   captions: boolean;
   showSpeaker: boolean;
   storyText: boolean;
@@ -58,6 +59,13 @@ export const FilmStudioPanel: React.FC<Props> = (p) => {
 
       {/* Settings */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.6rem' }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem', fontWeight: 600 }}>
+          Video look
+          <select className="select" value={p.settings.look} onChange={(e) => set({ look: e.target.value as 'cartoon' | 'cinematic' })} disabled={p.busy}>
+            <option value="cinematic">Cinematic — realistic, like a real movie</option>
+            <option value="cartoon">Cartoon animation</option>
+          </select>
+        </label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem', fontWeight: 600 }}>
           Cinematic style
           <select className="select" value={p.settings.styleId} onChange={(e) => set({ styleId: e.target.value })} disabled={p.busy}>

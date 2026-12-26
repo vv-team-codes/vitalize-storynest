@@ -151,7 +151,7 @@ export const AnimationStudioPage: React.FC = () => {
   const [, setRvJoinFailed] = useState(false);
   const rvCancelRef = useRef(false);
   // Film Studio (Dec 2026 rebuild)
-  const [filmSettings, setFilmSettings] = useState<FilmSettings>({ language: 'en', styleId: '', captions: true, showSpeaker: true, storyText: true, verifyAsr: true });
+  const [filmSettings, setFilmSettings] = useState<FilmSettings>({ language: 'en', styleId: '', look: 'cinematic', captions: true, showSpeaker: true, storyText: true, verifyAsr: true });
   const [sceneStates, setSceneStates] = useState<Record<number, SceneState>>({});
   const [sceneContinuity, setSceneContinuity] = useState<Record<number, string | undefined>>({});
   const [filmPlans, setFilmPlans] = useState<ShotPlan[]>([]);
@@ -179,7 +179,7 @@ export const AnimationStudioPage: React.FC = () => {
   // The prompt must keep the uploaded person's face/likeness and dress
   // them as the selected hero in the 8-second video.
   const heroPromptLine = charUploadUrl
-    ? `The main character is the exact person in the uploaded photo dressed as ${heroStyle ? heroStyle.styleOf.replace(' style', '') : 'a young superhero'}: exactly the same face shape, eyes, nose, head, hair, skin tone and age at ANY angle (front, side profile, three-quarter view, turned head) — recognisably the same person, never a different or generic face — with ${person.bodyLine}, wearing ${costume}. Same face, body, outfit and colours in every part and every frame. Hand-painted cartoon animated-film look. No logo, no watermark, no text anywhere in the video.`
+    ? `The main character is the exact person in the uploaded photo dressed as ${heroStyle ? heroStyle.styleOf.replace(' style', '') : 'a young superhero'}: exactly the same face shape, eyes, nose, head, hair, skin tone and age at ANY angle (front, side profile, three-quarter view, turned head) — recognisably the same person, never a different or generic face — with ${person.bodyLine}, wearing ${costume}. Same face, body, outfit and colours in every part and every frame. ${filmSettings.look === 'cinematic' ? 'Photorealistic live-action cinematic film look, real actors and real locations.' : 'Hand-painted cartoon animated-film look.'} No logo, no watermark, no text anywhere in the video.`
     : `The main character is dressed as ${activeSample.name}, wearing ${activeSample.costume}. No logo, no watermark, no text anywhere in the video.`;
 
   // Persistent Character Identity Profile (one per film; hero first).
@@ -598,6 +598,7 @@ export const AnimationStudioPage: React.FC = () => {
       quality,
       language: filmSettings.language,
       styleId: filmSettings.styleId || undefined,
+      cinematic: filmSettings.look === 'cinematic',
       captionStyle: { enabled: filmSettings.captions, showSpeaker: filmSettings.showSpeaker },
       storyTextEnabled: filmSettings.storyText,
       verifyWithAsr: filmSettings.verifyAsr,

@@ -32,6 +32,11 @@ export const FACE_RULE =
 export const REFERENCE_STYLE_RULE =
   'Cartoonistic animation illustration like the reference storybook: hand-painted animated-film art, NOT semi-realistic/photorealistic/anime/chibi; rich lush magical background (flowers, lanterns, waterfalls, golden light), people/animals only where logically fitting for the job/story (Doctor=HUMAN patients only, never animal patients; Veterinarian=animal patients). Same child, same face and same outfit every scene.';
 
+// Cinematic look (video-only mode): photorealistic live action instead
+// of the cartoon rule above — same identity/continuity discipline.
+export const CINEMATIC_STYLE_RULE =
+  'Photorealistic live-action Hollywood film, real actors and real locations, natural skin and light, cinematic colour grade; rich detailed environments, people/animals only where logically fitting for the job/story (Doctor=HUMAN patients only, never animal patients; Veterinarian=animal patients). Same child, same face and same outfit every scene.';
+
 export interface PromptPart {
   text: string;
   /** Lower = more important. Parts are cut from the highest number first. */
@@ -87,6 +92,7 @@ export function buildClipPrompt(input: {
   scene: string;
   shot: string;
   hasAudio: boolean;
+  cinematic?: boolean;
 }): string {
   return assemble([
     // Written like a shot: what happens, camera, place, look, sound, then the locks.
@@ -94,7 +100,7 @@ export function buildClipPrompt(input: {
     { text: `CAMERA: ${input.shot}`, priority: 3, order: 2 },
     { text: input.continuity, priority: 2, order: 3 },
     { text: input.styleLine, priority: 4, order: 4 },
-    { text: REFERENCE_STYLE_RULE, priority: 1, order: 5, fixed: true },
+    { text: input.cinematic ? CINEMATIC_STYLE_RULE : REFERENCE_STYLE_RULE, priority: 1, order: 5, fixed: true },
     { text: input.identityLock, priority: 0, order: 7, fixed: true },
     { text: FACE_RULE, priority: 0, order: 8, fixed: true },
     { text: NO_TEXT_RULE, priority: 0, order: 9, fixed: true },
@@ -102,7 +108,9 @@ export function buildClipPrompt(input: {
       order: 6,
       text: input.hasAudio
         ? 'Sound: natural ambience and effects that match the action, with a soft score. No speech.'
-        : 'Natural, smooth cartoon animation motion; no morphing; face and outfit stay clearly visible and unchanged.',
+        : input.cinematic
+          ? 'Natural, smooth photorealistic live-action motion; no morphing; face and outfit stay clearly visible and unchanged.'
+          : 'Natural, smooth cartoon animation motion; no morphing; face and outfit stay clearly visible and unchanged.',
       priority: 5,
     },
   ]);
@@ -114,17 +122,20 @@ export function buildStillPrompt(input: {
   scene: string;
   shot: string;
   hasPrevFrame: boolean;
+  cinematic?: boolean;
 }): string {
   return assemble([
     {
-      text: `Cartoonistic animation illustration still, hand-painted, NOT semi-realistic/photorealistic, lush magical background, people/animals only where logically fitting (Doctor=human patients only, never animal patients). Main character IS the exact person in reference image 1 (same face, eyes, nose, skin, hair, age, any angle; reference 1 is the only face authority, never copy a different face).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`,
+      text: input.cinematic
+        ? `Photorealistic live-action film still, real actor and real location, natural skin and light, cinematic colour grade, detailed environment, people/animals only where logically fitting (Doctor=human patients only, never animal patients). Main character IS the exact person in reference image 1 (same face, eyes, nose, skin, hair, age, any angle; reference 1 is the only face authority, never copy a different face).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`
+        : `Cartoonistic animation illustration still, hand-painted, NOT semi-realistic/photorealistic, lush magical background, people/animals only where logically fitting (Doctor=human patients only, never animal patients). Main character IS the exact person in reference image 1 (same face, eyes, nose, skin, hair, age, any angle; reference 1 is the only face authority, never copy a different face).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`,
       priority: 0,
       fixed: true,
     },
     { text: input.identity, priority: 0, fixed: true },
     { text: NO_TEXT_RULE, priority: 0, fixed: true },
     { text: FACE_RULE, priority: 0, fixed: true },
-    { text: REFERENCE_STYLE_RULE, priority: 1, fixed: true },
+    { text: input.cinematic ? CINEMATIC_STYLE_RULE : REFERENCE_STYLE_RULE, priority: 1, fixed: true },
     { text: stripDialogue(input.scene), priority: 1 },
     { text: input.continuity, priority: 2 },
     { text: input.shot, priority: 3 },

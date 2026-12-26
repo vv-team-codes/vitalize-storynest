@@ -49,6 +49,8 @@ export interface FilmJob {
   quality: '720p' | '1080p';
   language: 'en' | 'ta';
   styleId?: string;
+  /** Video look: true = photorealistic live-action cinematic; false/omitted = cartoon animation. */
+  cinematic?: boolean;
   captionStyle: CaptionStyle;
   storyTextEnabled: boolean;
   verifyWithAsr: boolean;
@@ -185,7 +187,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
       job.onScene(i, 'still');
       job.onStatus(`Scene ${i + 1}/${N}: composing the first frame…`);
       const extra = [prev?.endFrame, firstStill].filter((x): x is string => !!x).slice(0, 2);
-      const prompt = buildStillPrompt({ identity: lock, continuity: directive, scene: sc.visual, shot: shotPrompt(plans[i]), hasPrevFrame: !!prev?.endFrame });
+      const prompt = buildStillPrompt({ identity: lock, continuity: directive, scene: sc.visual, shot: shotPrompt(plans[i]), hasPrevFrame: !!prev?.endFrame, cinematic: !!job.cinematic });
       let img = await submitRealImage({ prompt, aspectRatio: job.ratio === '1:1' ? '1:1' : job.ratio, referenceImage: job.photo, extraReferences: extra.length ? extra : undefined, seed: job.seed });
       if (!('jobId' in img) && img.error === 'unavailable') { await sleep(4000); img = await submitRealImage({ prompt, aspectRatio: job.ratio === '1:1' ? '1:1' : job.ratio, referenceImage: job.photo, extraReferences: extra.length ? extra : undefined, seed: job.seed }); }
       if ('jobId' in img) {
@@ -210,12 +212,15 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     job.onScene(i, 'clip');
     job.onStatus(`Scene ${i + 1}/${N}: filming…`);
     const clipPrompt = buildClipPrompt({
-      styleLine: `Feature-quality cartoon animation, ${style.label.toLowerCase()} mood, expressive faces, fluid natural movement with weight.`,
+      styleLine: job.cinematic
+        ? `Photorealistic live-action Hollywood film, ${style.label.toLowerCase()} mood, real actors, expressive faces, fluid natural movement with weight.`
+        : `Feature-quality cartoon animation, ${style.label.toLowerCase()} mood, expressive faces, fluid natural movement with weight.`,
       identityLock: '',
       continuity: directive,
       scene: sc.visual,
       shot: shotPrompt(plans[i]),
       hasAudio: caps.hasAudio,
+      cinematic: !!job.cinematic,
     });
     let url: string | null = null;
     for (let a = 0; a < 3 && !url; a++) {
