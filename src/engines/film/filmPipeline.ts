@@ -35,6 +35,10 @@ export interface FilmScene {
   line: string; // the character's spoken dialogue for this scene (may be '')
   narration?: string; // storyteller voice-over text for this scene (may be '')
   speaker?: string; // profile name; defaults to the hero
+  durationSec?: number; // per-scene clip length (else the job default)
+  usePhoto?: boolean; // false = film this scene without the child's photo (e.g. a villain close-up)
+  narratorDelaySec?: number; // when the narration starts inside this scene
+  dialogueDelaySec?: number; // when the dialogue starts inside this scene (caption timing)
 }
 
 export type SceneState = 'pending' | 'voice' | 'still' | 'clip' | 'reused' | 'done' | 'failed';
@@ -61,6 +65,9 @@ export interface FilmJob {
    *  clips are generated with no talking and no lip movement at all,
    *  so nothing on screen can clash with the narration. */
   narratorMode?: boolean;
+  /** Full style block from a shooting script (STYLE section); replaces
+   *  the built-in style line in every clip prompt when provided. */
+  styleBlock?: string;
   /** Target total film length; per-clip duration is derived from it. */
   targetDurationSec?: number;
   captionStyle: CaptionStyle;
@@ -148,32 +155,33 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
   for (const i of regen) delete job.resume.clips[i];
   if (regen.size) await saveResume(job.resume);
 
-  // Spoken line per scene. Native speech mode: the storyteller's
-  // narration wins when a scene has one — it carries the story
-  // (cause, action, outcome); the character's dialogue is used when
-  // the scene has no narration. Legacy mode keeps the caller's line.
-  const maxLineSec = clipSec / MIN_RATE;
-  const spoken: { text: string; narration: boolean }[] = job.scenes.map((sc) => {
-    if (narratorMode) {
-      // The storyteller reads the scene's narration (which may quote
-      // the hero's words); dialogue is never pasted over a clip.
-      return { text: fitLine((sc.narration || '').trim() || sc.line, maxLineSec), narration: true };
-    }
-    if (nativeSpeech) {
-      const narr = (sc.narration || '').trim();
-      if (narr) return { text: fitLine(narr, maxLineSec), narration: true };
-      return { text: fitLine(sc.line, maxLineSec), narration: false };
-    }
-    return { text: fitLine(sc.line, maxLineSec), narration: false };
+  // Per-scene clip length (a script may mix 5 s and 15 s scenes).
+  const sceneSec = (i: number): number => {
+    const want = job.scenes[i].durationSec ?? clipSec;
+    if (caps.durationRange) return Math.min(caps.durationRange[1], Math.max(caps.durationRange[0], want));
+    if (caps.durations.length) return caps.durations.reduce((b, d) => (Math.abs(d - want) < Math.abs(b - want) ? d : b), caps.durations[0]);
+    return want;
+  };
+  // Per-scene spoken content. `dialogue` is spoken by the character
+  // inside the clip (native audio, lip-synced); `narration` is
+  // recorded by the storyteller (TTS) and laid over the clip at the
+  // join. A scene may carry both, timed by its delay fields.
+  // narratorMode forces everything into narration; nativeSpeech
+  // folds the scene's line into the clip instead of recording it.
+  const spoken: { dialogue: string; narration: string }[] = job.scenes.map((sc, i) => {
+    const maxFor = sceneSec(i) / MIN_RATE;
+    const narr = (sc.narration || '').trim();
+    if (narratorMode) return { dialogue: '', narration: fitLine(narr || sc.line, maxFor) };
+    return { dialogue: fitLine(sc.line, maxFor), narration: fitLine(narr, maxFor) };
   });
+  const clipLine = (i: number): string => (nativeSpeech ? spoken[i].narration || spoken[i].dialogue : spoken[i].dialogue);
 
   // ---- 1. voice lines (sequential: the speech service rate-limits) ----
-  job.onStatus(nativeSpeech ? 'Preparing the storyteller’s lines…' : narratorMode ? 'Recording the storyteller…' : 'Recording character voices…');
+  job.onStatus(nativeSpeech ? 'Preparing the spoken lines…' : 'Recording the storyteller…');
   const lines: { text: string; blob: Blob | null; words: TimedWord[] | null }[] = [];
   for (let i = 0; i < N; i++) {
     if (job.isCancelled()) return { error: 'cancelled' };
-    const sc = job.scenes[i];
-    const text = spoken[i].text;
+    const text = nativeSpeech ? clipLine(i) : spoken[i].narration;
     if (nativeSpeech) {
       // No TTS: the clip itself will speak this line when filmed.
       lines.push({ text, blob: null, words: null });
@@ -186,11 +194,12 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     }
     if (!text) { lines.push({ text: '', blob: null, words: null }); continue; }
     job.onScene(i, 'voice');
-    const speaker = narratorMode ? undefined : (job.profiles.find((p) => p.name === sc.speaker) || hero);
+    // Only narration is recorded, always in the storyteller's voice —
+    // dialogue lives inside the clips, never in a pasted-on track.
     let got: Awaited<ReturnType<typeof fetchVoiceLine>> | null = null;
     for (let a = 0; a < 3; a++) {
       if (a) await sleep(2500);
-      got = await fetchVoiceLine({ text, voice: speaker?.voice || 'narrator', language: job.language, previousText: spoken[i - 1]?.text, nextText: spoken[i + 1]?.text });
+      got = await fetchVoiceLine({ text, voice: 'narrator', language: job.language, previousText: spoken[i - 1]?.narration, nextText: spoken[i + 1]?.narration });
       if ('audioUrl' in got || got.error !== 'unavailable') break;
     }
     if (got && 'audioUrl' in got) {
@@ -223,18 +232,18 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     // the script, the spoken line or the look refilms the scene
     // instead of silently reusing an outdated clip.
     const clipPrompt = buildClipPrompt({
-      styleLine: job.cinematic
+      styleLine: job.styleBlock || (job.cinematic
         ? `Photorealistic live-action Hollywood film, ${style.label.toLowerCase()} mood, real actors, expressive faces, fluid natural movement with weight.`
-        : `Feature-quality cartoon animation, ${style.label.toLowerCase()} mood, expressive faces, fluid natural movement with weight.`,
+        : `Feature-quality cartoon animation, ${style.label.toLowerCase()} mood, expressive faces, fluid natural movement with weight.`),
       identityLock: '',
       continuity: directive,
       scene: sc.visual,
       shot: shotPrompt(plans[i]),
       hasAudio: caps.hasAudio,
       cinematic: !!job.cinematic,
-      noTalk: narratorMode,
-      speech: nativeSpeech && spoken[i].text
-        ? { text: spoken[i].text, narration: spoken[i].narration, speaker: hero?.name }
+      noTalk: !clipLine(i),
+      speech: clipLine(i)
+        ? { text: clipLine(i), narration: nativeSpeech && !!spoken[i].narration && !spoken[i].dialogue, speaker: sc.speaker || hero?.name }
         : undefined,
     });
 
@@ -251,7 +260,24 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
 
     // First frame.
     let firstFrame: string | null = null;
-    if (job.photo) {
+    if (sc.usePhoto === false) {
+      // Scene filmed WITHOUT the child's photo (e.g. a villain
+      // close-up): draw a text-only still so the reference-to-video
+      // route still gets a first frame, with no likeness to bleed.
+      job.onScene(i, 'still');
+      job.onStatus(`Scene ${i + 1}/${N}: composing the first frame…`);
+      const prompt = buildStillPrompt({ identity: '', continuity: directive, scene: sc.visual, shot: shotPrompt(plans[i]), hasPrevFrame: false, cinematic: !!job.cinematic });
+      let img = await submitRealImage({ prompt, aspectRatio: job.ratio === '1:1' ? '1:1' : job.ratio, seed: job.seed });
+      if (!('jobId' in img) && img.error === 'unavailable') { await sleep(4000); img = await submitRealImage({ prompt, aspectRatio: job.ratio === '1:1' ? '1:1' : job.ratio, seed: job.seed }); }
+      if ('jobId' in img) {
+        const done = await waitForRealImage(img.jobId, () => undefined, job.isCancelled);
+        if ('image' in done) {
+          try { firstFrame = await downscaleDataUrl(done.image, 1280); } catch { firstFrame = done.image; }
+          entry.startFrameSource = 'text still';
+        }
+      }
+      if (!firstFrame) entry.startFrameSource = 'text-to-video';
+    } else if (job.photo) {
       job.onScene(i, 'still');
       job.onStatus(`Scene ${i + 1}/${N}: composing the first frame…`);
       const extra = [prev?.endFrame, firstStill].filter((x): x is string => !!x).slice(0, 2);
@@ -283,7 +309,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     for (let a = 0; a < 3 && !url; a++) {
       if (job.isCancelled()) return { error: 'cancelled' };
       if (a) await sleep(4000 * a);
-      const sub = await submitVideoClip({ prompt: safeRewrite(clipPrompt, a), duration: clipSec, aspectRatio: job.ratio, withAudio: caps.hasAudio, firstFrameImage: firstFrame, characterImage: firstStill || job.photo, identityLock: !!hero, characterLock: lock, seed: job.seed });
+      const sub = await submitVideoClip({ prompt: safeRewrite(clipPrompt, a), duration: sceneSec(i), aspectRatio: job.ratio, withAudio: caps.hasAudio, firstFrameImage: firstFrame, characterImage: sc.usePhoto === false ? undefined : (firstStill || job.photo), identityLock: !!hero && sc.usePhoto !== false, characterLock: lock, seed: job.seed });
       if ('error' in sub) { if (sub.error === 'limit' || sub.error === 'paid-plan' || sub.error === 'not-configured') break; continue; }
       const w = await waitForVideoClip(sub.jobId, (p) => job.onProgress(Math.round(base + (70 / N) * (p / 100))), job.isCancelled);
       if ('videoUrl' in w) url = w.videoUrl;
@@ -315,8 +341,18 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     if (buf) voiceDur.set(i, buf.duration);
   }
   const timingInput = [];
-  for (const i of order) timingInput.push({ sceneIndex: i, clipSec: await clipDuration(clipUrls.get(i)!, clipSec), voiceSec: voiceDur.get(i) ?? null });
+  for (const i of order) timingInput.push({ sceneIndex: i, clipSec: await clipDuration(clipUrls.get(i)!, sceneSec(i)), voiceSec: voiceDur.get(i) ?? null });
   const timings = planTimeline(timingInput);
+  // A script may place the narration later inside its scene (e.g.
+  // dialogue first, narrator after): shift its window accordingly.
+  for (const tm of timings) {
+    const d = job.scenes[tm.sceneIndex].narratorDelaySec;
+    if (d && tm.voiceStart !== null && tm.voiceEnd !== null) {
+      tm.voiceStart = Math.round((tm.voiceStart + d) * 1000) / 1000;
+      tm.voiceEnd = Math.round((tm.voiceEnd + d) * 1000) / 1000;
+      tm.fits = tm.voiceEnd <= tm.filmEnd + 1e-6;
+    }
+  }
 
   // ---- 4. captions from the generated audio ----
   const cues: CaptionCue[] = [];
@@ -324,19 +360,16 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
   const clipSecByScene = new Map(timingInput.map((t) => [t.sceneIndex, t.clipSec]));
   for (const tm of timings) {
     const l = lines[tm.sceneIndex];
-    if (!l?.text) continue;
-    if (tm.voiceStart === null && !nativeSpeech) continue;
     // Speaker label only for a real character name on a dialogue line —
     // never for narration, never a placeholder like "the hero".
     const heroName = hero?.name && !/^(the\s+)?(hero|child)$/i.test(hero.name.trim()) ? hero.name : undefined;
-    const speaker = spoken[tm.sceneIndex].narration ? undefined : (job.scenes[tm.sceneIndex].speaker || heroName);
-    if (tm.voiceStart === null) {
+    if (l?.text && tm.voiceStart === null && nativeSpeech) {
       // Native speech: the line is spoken inside the clip; estimate
       // word timings across the scene so captions follow the script.
+      const speaker = spoken[tm.sceneIndex].narration ? undefined : (job.scenes[tm.sceneIndex].speaker || heroName);
       const est = estimateWordTimes(l.text, Math.max(1.2, (clipSecByScene.get(tm.sceneIndex) || clipSec) - 0.6));
       cues.push(...cuesFromWords(est, { offset: tm.filmStart + LEAD_IN_SEC, sceneIndex: tm.sceneIndex, speaker, lang, source: 'estimated' }));
-      continue;
-    }
+    } else if (l?.text && tm.voiceStart !== null) {
     let words = l.words;
     let source: CaptionCue['source'] = 'tts-alignment';
     if (job.verifyWithAsr && l.blob) {
@@ -349,7 +382,20 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     }
     if (!words || !words.length) { words = estimateWordTimes(l.text, voiceDur.get(tm.sceneIndex) || 2); source = 'estimated'; }
     // Speech playback is 1.0x (only the picture is slowed), so word times map 1:1.
-    cues.push(...cuesFromWords(words, { offset: tm.voiceStart, sceneIndex: tm.sceneIndex, speaker, lang, source }));
+    // Narration cues never carry a speaker label.
+    cues.push(...cuesFromWords(words, { offset: tm.voiceStart, sceneIndex: tm.sceneIndex, speaker: undefined, lang, source }));
+    }
+    // Dialogue cues: the line is spoken inside the clip, so its
+    // timing is estimated at the scene's dialogue position.
+    const dlg = spoken[tm.sceneIndex].dialogue;
+    if (dlg && !nativeSpeech) {
+      const start = tm.filmStart + (job.scenes[tm.sceneIndex].dialogueDelaySec ?? (tm.voiceStart !== null && tm.voiceEnd !== null ? (tm.voiceEnd - tm.filmStart) + 1.0 : 0.3));
+      if (start < tm.filmEnd - 0.5) {
+        const est = estimateWordTimes(dlg, Math.max(1.2, tm.filmEnd - start - 0.3));
+        const sp = job.scenes[tm.sceneIndex].speaker || heroName;
+        cues.push(...cuesFromWords(est, { offset: start, sceneIndex: tm.sceneIndex, speaker: sp, lang, source: 'estimated' }));
+      }
+    }
   }
   const capCheck = validateCaptions(
     cues,
@@ -361,6 +407,10 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
   // Title/end cards only: location cards were built from raw scene
   // text fragments and leaked prompt wording onto the screen.
   const storyText = buildStoryText({ title: job.title, tagline: job.tagline, scenes: timings.map((t) => ({ ...t, environment: ledger[t.sceneIndex]?.environment })), locationCards: false });
+  if (job.storyTextEnabled && timings.length) {
+    const last = timings[timings.length - 1];
+    storyText.push({ id: 'end', kind: 'end', text: (job.title || '').toUpperCase(), start: Math.max(last.filmStart + 1, last.filmEnd - 4), end: last.filmEnd - 0.2 });
+  }
   const { width, height } = dimensionsFor(job.ratio, job.quality);
   job.onStatus('Rendering the final movie…');
   const out = await renderFilm({
@@ -373,9 +423,10 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     captionStyle: job.captionStyle,
     storyTextStyle: { enabled: job.storyTextEnabled, font: '"Cinzel", "Playfair Display", Georgia, serif', color: '#FFFFFF', accent: '#F2C46D' },
     clipAudio: caps.hasAudio,
-    // Native speech lives inside the clips: keep their audio at full
-    // level and never duck it under itself.
-    clipGain: nativeSpeech ? { bed: 1, duck: 1 } : undefined,
+    // Speech lives inside the clips (native dialogue, or fully native
+    // mode): keep clip audio near full level; duck only under the
+    // storyteller's narration windows.
+    clipGain: nativeSpeech ? { bed: 1, duck: 1 } : (spoken.some((s) => s.dialogue) ? { bed: 0.9, duck: 0.1 } : undefined),
     onProgress: (p) => job.onProgress(80 + Math.round(p * 0.17)),
     isCancelled: job.isCancelled,
   });
@@ -422,13 +473,15 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     checks.push({ id: 'appearance', category: 'character', label: 'Outfit/colour consistency (proxy)', status: s >= 55 ? 'passed' : s >= 35 ? 'warning' : 'failed', detail: `Centre-frame colour match ${s}% across scenes. A colour proxy, not face recognition.`, score: s });
   }
   // Audio.
-  const withLine = job.scenes.map((_s, i) => i).filter((i) => clipUrls.has(i) && spoken[i].text);
+  const withLine = job.scenes.map((_s, i) => i).filter((i) => clipUrls.has(i) && (spoken[i].narration || spoken[i].dialogue));
   if (nativeSpeech) {
     checks.push({ id: 'voice', category: 'audio', label: 'Speech inside the clips', status: 'passed', detail: 'Narration and dialogue were generated inside the video clips, so voices match the picture.', score: 100 });
   } else {
-    const voiced = withLine.filter((i) => lines[i]?.blob);
-    checks.push({ id: 'voice', category: 'audio', label: 'Dialogue present', status: voiced.length === withLine.length ? 'passed' : 'failed', detail: `${voiced.length}/${withLine.length} lines recorded.`, score: Math.round((100 * voiced.length) / Math.max(1, withLine.length)) });
-    withLine.filter((i) => !lines[i]?.blob).forEach((i) => checks.push({ id: `voice-${i}`, category: 'audio', label: `Scene ${i + 1} voice`, status: 'failed', detail: 'Voice line missing.', sceneIndex: i }));
+    // Narration scenes need their recorded storyteller line; dialogue
+    // scenes carry their speech inside the finished clip itself.
+    const voiced = withLine.filter((i) => (spoken[i].narration ? !!lines[i]?.blob : true));
+    checks.push({ id: 'voice', category: 'audio', label: 'Narration & dialogue present', status: voiced.length === withLine.length ? 'passed' : 'failed', detail: `${voiced.length}/${withLine.length} spoken parts ready (storyteller recorded; dialogue spoken inside the clips).`, score: Math.round((100 * voiced.length) / Math.max(1, withLine.length)) });
+    withLine.filter((i) => spoken[i].narration && !lines[i]?.blob).forEach((i) => checks.push({ id: `voice-${i}`, category: 'audio', label: `Scene ${i + 1} narration`, status: 'failed', detail: 'Storyteller line missing.', sceneIndex: i }));
   }
   const cut = timings.filter((t) => !t.fits);
   checks.push({ id: 'fit', category: 'audio', label: 'Speech fits scenes', status: cut.length ? 'warning' : 'passed', detail: cut.length ? `Scenes ${cut.map((c) => c.sceneIndex + 1).join(', ')} end slightly before their line.` : 'Every line finishes inside its scene.', score: cut.length ? 70 : 100 });

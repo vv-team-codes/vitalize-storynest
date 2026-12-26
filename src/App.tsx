@@ -6,7 +6,7 @@ import { BookReaderModal } from './components/modals/BookReaderModal';
 import { InstallAppModal } from './components/modals/InstallAppModal';
 import { EkiddyProvider, useEkiddy } from './context/EkiddyContext';
 import { AdminPage } from './pages/AdminPage';
-import { AnimationStudioPage } from './pages/AnimationStudioPage';
+import CineStudioPage from './pages/CineStudioPage';
 import { BookStudioPage } from './pages/BookStudioPage';
 import { ComicCreatorPage } from './pages/ComicCreatorPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -42,7 +42,7 @@ const ActiveRouteView: React.FC = () => {
     case 'book':
       return <BookStudioPage />;
     case 'animation':
-      return <AnimationStudioPage />;
+      return <CineStudioPage />;
     case 'music':
       return <MusicVideoPage />;
     case 'comic':

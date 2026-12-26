@@ -24,7 +24,7 @@ export interface LedgerEntry {
   sceneIndex: number;
   endFrame?: string; // data URL of the clip's last frame
   startFrame?: string; // data URL actually used as this clip's first frame
-  startFrameSource?: 'identity+continuity still' | 'previous end frame' | 'identity still' | 'text-to-video';
+  startFrameSource?: 'identity+continuity still' | 'previous end frame' | 'identity still' | 'text-to-video' | 'text still';
   characterPosition: string;
   characterAppearance: string;
   environment: string;

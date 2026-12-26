@@ -12,11 +12,15 @@ export const HIDDEN_ROUTES: ReadonlySet<RouteId> = new Set<RouteId>([
   'dashboard',
   'pricing',
   'admin',
+  // Owner, 26 Dec 2026: the Video Studio (Cinematic Film) is the ONE
+  // video generator on the site; every other video option is disabled.
+  'heromovie',
 ]);
 
 export const isRouteHidden = (route: RouteId): boolean => HIDDEN_ROUTES.has(route);
 
 /** Where a link to a hidden page goes instead. */
 export const hiddenRouteRedirect = (route: RouteId): RouteId =>
-  route === 'story' || route === 'music' || route === 'comic' ? 'book' : 'home';
+  route === 'heromovie' ? 'animation'
+    : route === 'story' || route === 'music' || route === 'comic' ? 'book' : 'home';
 
