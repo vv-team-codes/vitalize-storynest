@@ -93,7 +93,16 @@ export function buildClipPrompt(input: {
   shot: string;
   hasAudio: boolean;
   cinematic?: boolean;
+  /** Native speech: the clip itself speaks this line (voice-over narration
+   *  or the named character's dialogue), so voice and picture match.
+   *  Used when the video model has audio; TTS overlay is then skipped. */
+  speech?: { text: string; narration?: boolean; speaker?: string };
 }): string {
+  const speechPart = input.speech && input.hasAudio && input.speech.text.trim()
+    ? input.speech.narration
+      ? `Sound: a warm storyteller narrates in voice-over, saying exactly: "${input.speech.text.trim()}" The characters act the scene out and do not speak over the narration. Natural ambience and a soft score underneath.`
+      : `Sound: ${input.speech.speaker || 'The hero'} speaks aloud with clear matching lip movement, saying exactly: "${input.speech.text.trim()}" Natural ambience and a soft score underneath.`
+    : null;
   return assemble([
     // Written like a shot: what happens, camera, place, look, sound, then the locks.
     { text: `ACTION: ${stripDialogue(input.scene)}`, priority: 1, order: 1 },
@@ -106,11 +115,13 @@ export function buildClipPrompt(input: {
     { text: NO_TEXT_RULE, priority: 0, order: 9, fixed: true },
     {
       order: 6,
-      text: input.hasAudio
-        ? 'Sound: natural ambience and effects that match the action, with a soft score. No speech.'
-        : input.cinematic
-          ? 'Natural, smooth photorealistic live-action motion; no morphing; face and outfit stay clearly visible and unchanged.'
-          : 'Natural, smooth cartoon animation motion; no morphing; face and outfit stay clearly visible and unchanged.',
+      text: speechPart
+        ? speechPart
+        : input.hasAudio
+          ? 'Sound: natural ambience and effects that match the action, with a soft score. No speech.'
+          : input.cinematic
+            ? 'Natural, smooth photorealistic live-action motion; no morphing; face and outfit stay clearly visible and unchanged.'
+            : 'Natural, smooth cartoon animation motion; no morphing; face and outfit stay clearly visible and unchanged.',
       priority: 5,
     },
   ]);

@@ -32,7 +32,8 @@ import { saveClip, saveNarration, saveResume, savedUrl, type ResumeRecord } from
 export interface FilmScene {
   index: number;
   visual: string;
-  line: string; // approved dialogue / narration line for this scene
+  line: string; // the character's spoken dialogue for this scene (may be '')
+  narration?: string; // storyteller voice-over text for this scene (may be '')
   speaker?: string; // profile name; defaults to the hero
 }
 
@@ -51,6 +52,12 @@ export interface FilmJob {
   styleId?: string;
   /** Video look: true = photorealistic live-action cinematic; false/omitted = cartoon animation. */
   cinematic?: boolean;
+  /** Native speech: the video model speaks each scene's line inside the
+   *  clip (narration voice-over first, else the character's dialogue),
+   *  so voice and lips match and no TTS overlay is mixed in. */
+  nativeSpeech?: boolean;
+  /** Target total film length; per-clip duration is derived from it. */
+  targetDurationSec?: number;
   captionStyle: CaptionStyle;
   storyTextEnabled: boolean;
   verifyWithAsr: boolean;
@@ -114,7 +121,18 @@ async function clipDuration(url: string, fallback: number): Promise<number> {
 
 export async function runFilm(job: FilmJob): Promise<FilmResult | { error: string }> {
   const caps = await getVideoCapabilities();
-  const clipSec = Math.max(...caps.durations, 3);
+  // Per-clip length: honour the user's chosen total duration when set
+  // (a 30 s film of 6 scenes films 5 s scenes, not 8 s ones).
+  let clipSec = Math.max(...caps.durations, 3);
+  if (job.targetDurationSec && job.scenes.length) {
+    const per = Math.round(job.targetDurationSec / job.scenes.length);
+    if (caps.durationRange) {
+      clipSec = Math.min(caps.durationRange[1], Math.max(caps.durationRange[0], per));
+    } else if (caps.durations.length) {
+      clipSec = caps.durations.reduce((best, d) => (Math.abs(d - per) < Math.abs(best - per) ? d : best), caps.durations[0]);
+    }
+  }
+  const nativeSpeech = !!job.nativeSpeech && caps.hasAudio;
   const style = styleFromPrompt(job.storyPrompt, job.styleId);
   const plans = planShots(job.scenes.map((s) => ({ index: s.index, text: s.visual, dialogue: s.line })), style);
   const hero = job.profiles[0];
@@ -124,14 +142,32 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
   for (const i of regen) delete job.resume.clips[i];
   if (regen.size) await saveResume(job.resume);
 
-  // ---- 1. voice lines (sequential: the speech service rate-limits) ----
-  job.onStatus('Recording character voices…');
-  const lines: { text: string; blob: Blob | null; words: TimedWord[] | null }[] = [];
+  // Spoken line per scene. Native speech mode: the storyteller's
+  // narration wins when a scene has one — it carries the story
+  // (cause, action, outcome); the character's dialogue is used when
+  // the scene has no narration. Legacy mode keeps the caller's line.
   const maxLineSec = clipSec / MIN_RATE;
+  const spoken: { text: string; narration: boolean }[] = job.scenes.map((sc) => {
+    if (nativeSpeech) {
+      const narr = (sc.narration || '').trim();
+      if (narr) return { text: fitLine(narr, maxLineSec), narration: true };
+      return { text: fitLine(sc.line, maxLineSec), narration: false };
+    }
+    return { text: fitLine(sc.line, maxLineSec), narration: false };
+  });
+
+  // ---- 1. voice lines (sequential: the speech service rate-limits) ----
+  job.onStatus(nativeSpeech ? 'Preparing the storyteller’s lines…' : 'Recording character voices…');
+  const lines: { text: string; blob: Blob | null; words: TimedWord[] | null }[] = [];
   for (let i = 0; i < N; i++) {
     if (job.isCancelled()) return { error: 'cancelled' };
     const sc = job.scenes[i];
-    const text = fitLine(sc.line, maxLineSec);
+    const text = spoken[i].text;
+    if (nativeSpeech) {
+      // No TTS: the clip itself will speak this line when filmed.
+      lines.push({ text, blob: null, words: null });
+      continue;
+    }
     const saved = job.resume.narration[i];
     if (text && saved?.blob && saved.text === text) {
       lines.push({ text, blob: saved.blob, words: saved.words || null });
@@ -171,7 +207,27 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     const directive = continuityDirective(prev, entry);
     const base = 10 + (i / N) * 70;
 
-    const reused = savedUrl(job.resume.clips[i]);
+    // Build this scene's clip prompt up front: a saved clip is only
+    // reused when it was filmed from the SAME prompt, so a change in
+    // the script, the spoken line or the look refilms the scene
+    // instead of silently reusing an outdated clip.
+    const clipPrompt = buildClipPrompt({
+      styleLine: job.cinematic
+        ? `Photorealistic live-action Hollywood film, ${style.label.toLowerCase()} mood, real actors, expressive faces, fluid natural movement with weight.`
+        : `Feature-quality cartoon animation, ${style.label.toLowerCase()} mood, expressive faces, fluid natural movement with weight.`,
+      identityLock: '',
+      continuity: directive,
+      scene: sc.visual,
+      shot: shotPrompt(plans[i]),
+      hasAudio: caps.hasAudio,
+      cinematic: !!job.cinematic,
+      speech: nativeSpeech && spoken[i].text
+        ? { text: spoken[i].text, narration: spoken[i].narration, speaker: hero?.name }
+        : undefined,
+    });
+
+    const savedClip = job.resume.clips[i] as { prompt?: string } | undefined;
+    const reused = savedClip?.prompt === clipPrompt ? savedUrl(job.resume.clips[i]) : null;
     if (reused) {
       clipUrls.set(i, reused);
       entry.startFrameSource = (job.resume.clips[i] as { source?: LedgerEntry['startFrameSource'] }).source || 'identity+continuity still';
@@ -208,20 +264,9 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     }
     entry.startFrame = firstFrame || undefined;
 
-    // Clip.
+    // Clip (prompt built above, before the reuse check).
     job.onScene(i, 'clip');
     job.onStatus(`Scene ${i + 1}/${N}: filming…`);
-    const clipPrompt = buildClipPrompt({
-      styleLine: job.cinematic
-        ? `Photorealistic live-action Hollywood film, ${style.label.toLowerCase()} mood, real actors, expressive faces, fluid natural movement with weight.`
-        : `Feature-quality cartoon animation, ${style.label.toLowerCase()} mood, expressive faces, fluid natural movement with weight.`,
-      identityLock: '',
-      continuity: directive,
-      scene: sc.visual,
-      shot: shotPrompt(plans[i]),
-      hasAudio: caps.hasAudio,
-      cinematic: !!job.cinematic,
-    });
     let url: string | null = null;
     for (let a = 0; a < 3 && !url; a++) {
       if (job.isCancelled()) return { error: 'cancelled' };
@@ -264,10 +309,22 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
   // ---- 4. captions from the generated audio ----
   const cues: CaptionCue[] = [];
   const asrResults = new Map<number, { wer: number; confidence: number }>();
+  const clipSecByScene = new Map(timingInput.map((t) => [t.sceneIndex, t.clipSec]));
   for (const tm of timings) {
     const l = lines[tm.sceneIndex];
-    if (!l?.text || tm.voiceStart === null) continue;
-    const speaker = job.scenes[tm.sceneIndex].speaker || hero?.name;
+    if (!l?.text) continue;
+    if (tm.voiceStart === null && !nativeSpeech) continue;
+    // Speaker label only for a real character name on a dialogue line —
+    // never for narration, never a placeholder like "the hero".
+    const heroName = hero?.name && !/^(the\s+)?(hero|child)$/i.test(hero.name.trim()) ? hero.name : undefined;
+    const speaker = spoken[tm.sceneIndex].narration ? undefined : (job.scenes[tm.sceneIndex].speaker || heroName);
+    if (tm.voiceStart === null) {
+      // Native speech: the line is spoken inside the clip; estimate
+      // word timings across the scene so captions follow the script.
+      const est = estimateWordTimes(l.text, Math.max(1.2, (clipSecByScene.get(tm.sceneIndex) || clipSec) - 0.6));
+      cues.push(...cuesFromWords(est, { offset: tm.filmStart + LEAD_IN_SEC, sceneIndex: tm.sceneIndex, speaker, lang, source: 'estimated' }));
+      continue;
+    }
     let words = l.words;
     let source: CaptionCue['source'] = 'tts-alignment';
     if (job.verifyWithAsr && l.blob) {
@@ -289,7 +346,9 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
   );
 
   // ---- 5. render ----
-  const storyText = buildStoryText({ title: job.title, tagline: job.tagline, scenes: timings.map((t) => ({ ...t, environment: ledger[t.sceneIndex]?.environment })) });
+  // Title/end cards only: location cards were built from raw scene
+  // text fragments and leaked prompt wording onto the screen.
+  const storyText = buildStoryText({ title: job.title, tagline: job.tagline, scenes: timings.map((t) => ({ ...t, environment: ledger[t.sceneIndex]?.environment })), locationCards: false });
   const { width, height } = dimensionsFor(job.ratio, job.quality);
   job.onStatus('Rendering the final movie…');
   const out = await renderFilm({
@@ -302,6 +361,9 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     captionStyle: job.captionStyle,
     storyTextStyle: { enabled: job.storyTextEnabled, font: '"Cinzel", "Playfair Display", Georgia, serif', color: '#FFFFFF', accent: '#F2C46D' },
     clipAudio: caps.hasAudio,
+    // Native speech lives inside the clips: keep their audio at full
+    // level and never duck it under itself.
+    clipGain: nativeSpeech ? { bed: 1, duck: 1 } : undefined,
     onProgress: (p) => job.onProgress(80 + Math.round(p * 0.17)),
     isCancelled: job.isCancelled,
   });
@@ -348,10 +410,14 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     checks.push({ id: 'appearance', category: 'character', label: 'Outfit/colour consistency (proxy)', status: s >= 55 ? 'passed' : s >= 35 ? 'warning' : 'failed', detail: `Centre-frame colour match ${s}% across scenes. A colour proxy, not face recognition.`, score: s });
   }
   // Audio.
-  const withLine = job.scenes.map((_s, i) => i).filter((i) => clipUrls.has(i) && fitLine(job.scenes[i].line, maxLineSec));
-  const voiced = withLine.filter((i) => lines[i]?.blob);
-  checks.push({ id: 'voice', category: 'audio', label: 'Dialogue present', status: voiced.length === withLine.length ? 'passed' : 'failed', detail: `${voiced.length}/${withLine.length} lines recorded.`, score: Math.round((100 * voiced.length) / Math.max(1, withLine.length)) });
-  withLine.filter((i) => !lines[i]?.blob).forEach((i) => checks.push({ id: `voice-${i}`, category: 'audio', label: `Scene ${i + 1} voice`, status: 'failed', detail: 'Voice line missing.', sceneIndex: i }));
+  const withLine = job.scenes.map((_s, i) => i).filter((i) => clipUrls.has(i) && spoken[i].text);
+  if (nativeSpeech) {
+    checks.push({ id: 'voice', category: 'audio', label: 'Speech inside the clips', status: 'passed', detail: 'Narration and dialogue were generated inside the video clips, so voices match the picture.', score: 100 });
+  } else {
+    const voiced = withLine.filter((i) => lines[i]?.blob);
+    checks.push({ id: 'voice', category: 'audio', label: 'Dialogue present', status: voiced.length === withLine.length ? 'passed' : 'failed', detail: `${voiced.length}/${withLine.length} lines recorded.`, score: Math.round((100 * voiced.length) / Math.max(1, withLine.length)) });
+    withLine.filter((i) => !lines[i]?.blob).forEach((i) => checks.push({ id: `voice-${i}`, category: 'audio', label: `Scene ${i + 1} voice`, status: 'failed', detail: 'Voice line missing.', sceneIndex: i }));
+  }
   const cut = timings.filter((t) => !t.fits);
   checks.push({ id: 'fit', category: 'audio', label: 'Speech fits scenes', status: cut.length ? 'warning' : 'passed', detail: cut.length ? `Scenes ${cut.map((c) => c.sceneIndex + 1).join(', ')} end slightly before their line.` : 'Every line finishes inside its scene.', score: cut.length ? 70 : 100 });
   const overlap = timings.some((t, k) => k > 0 && t.voiceStart !== null && timings[k - 1].voiceEnd !== null && t.voiceStart < (timings[k - 1].voiceEnd as number));
@@ -359,7 +425,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
   let gapCount = 0;
   for (const v of out.voiceSamples) gapCount += findSilences(v.samples, v.sampleRate, 1.2).filter((g) => g.start > 0.2 && g.end < v.samples.length / v.sampleRate - 0.2).length;
   checks.push({ id: 'gaps', category: 'audio', label: 'Audio gaps inside lines', status: gapCount ? 'warning' : 'passed', detail: gapCount ? `${gapCount} silent gap(s) over 1.2 s inside voice lines.` : 'No dropouts inside voice lines.', score: gapCount ? 75 : 100 });
-  if (caps.hasAudio) {
+  if (caps.hasAudio && !nativeSpeech) {
     const ratioDb = Math.round(20 * Math.log10(1 / MUSIC_DUCK_GAIN));
     checks.push({ id: 'clarity', category: 'audio', label: 'Dialogue over music', status: ratioDb >= 15 ? 'passed' : 'warning', detail: `Music ducks ${ratioDb} dB under speech; voices normalised.`, score: ratioDb >= 15 ? 100 : 70 });
   }

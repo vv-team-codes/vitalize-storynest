@@ -151,7 +151,7 @@ export const AnimationStudioPage: React.FC = () => {
   const [, setRvJoinFailed] = useState(false);
   const rvCancelRef = useRef(false);
   // Film Studio (Dec 2026 rebuild)
-  const [filmSettings, setFilmSettings] = useState<FilmSettings>({ language: 'en', styleId: '', look: 'cinematic', captions: true, showSpeaker: true, storyText: true, verifyAsr: true });
+  const [filmSettings, setFilmSettings] = useState<FilmSettings>({ language: 'en', styleId: '', look: 'cinematic', captions: true, showSpeaker: true, storyText: false, verifyAsr: true });
   const [sceneStates, setSceneStates] = useState<Record<number, SceneState>>({});
   const [sceneContinuity, setSceneContinuity] = useState<Record<number, string | undefined>>({});
   const [filmPlans, setFilmPlans] = useState<ShotPlan[]>([]);
@@ -285,7 +285,12 @@ export const AnimationStudioPage: React.FC = () => {
     const ideaText = charUploadUrl ? superheroIdea(rawIdea, photoHeroName, costume) : rawIdea;
     const templateLine = selectedTemplate ? ` Follow the ${selectedTemplate} theme and style.` : '';
     const charactersLine = ` ${heroPromptLine}`;
-    const combinedIdea = `${ideaText}${templateLine}${charactersLine}`;
+    // Narration-first storytelling (user, 26 Dec 2026): the film is told
+    // by a storyteller, so page 1 must state the problem and its cause,
+    // page texts narrate in third person, and dialogue is only a short
+    // line a character actually says — never the hero narrating himself.
+    const narrationLine = ' Narration-first: page 1 text must clearly state the problem and its cause (why it happens); every page text is third-person storyteller narration that moves the story forward; dialogue holds only one short line a character truly speaks in that scene.';
+    const combinedIdea = `${ideaText}${templateLine}${charactersLine}${narrationLine}`;
     // Concept picked: complete script prepared locally, free —
     // no paid credits for prompt/script preparation.
     if (selectedConcept) {
@@ -293,7 +298,7 @@ export const AnimationStudioPage: React.FC = () => {
       const nextScenes: AnimationScene[] = beats.map((b, idx) => ({
         id: `scene-${Date.now()}-${idx + 1}`, index: idx + 1,
         title: selectedConcept.title, dialogue: b.dialogue,
-        narration: b.dialogue,
+        narration: '',
         visualPrompt: `${b.action}. The hero speaks aloud with clear lip movement: "${b.dialogue}" ${heroPromptLine}`,
         durationSec: perScene, motion,
         seed: (idx + 1) * 131,
@@ -591,7 +596,7 @@ export const AnimationStudioPage: React.FC = () => {
       title,
       tagline: childName.trim() ? `Starring ${childName.trim()}` : undefined,
       storyPrompt: `${prompt} ${topic}`,
-      scenes: clipScenes.map((sc, i) => ({ index: i, visual: sc.visualPrompt, line: (sc.dialogue || sc.narration || '').trim() })),
+      scenes: clipScenes.map((sc, i) => ({ index: i, visual: sc.visualPrompt, line: (sc.dialogue || '').trim(), narration: (sc.narration || '').trim() })),
       profiles: heroProfile ? [heroProfile] : [],
       photo: charUploadUrl,
       ratio,
@@ -599,6 +604,8 @@ export const AnimationStudioPage: React.FC = () => {
       language: filmSettings.language,
       styleId: filmSettings.styleId || undefined,
       cinematic: filmSettings.look === 'cinematic',
+      nativeSpeech: true,
+      targetDurationSec: parseDurationSec(),
       captionStyle: { enabled: filmSettings.captions, showSpeaker: filmSettings.showSpeaker },
       storyTextEnabled: filmSettings.storyText,
       verifyWithAsr: filmSettings.verifyAsr,

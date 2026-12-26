@@ -239,7 +239,7 @@ export function cuesFromWords(
       const candidate = `${group.map((g) => g.text).join(' ')} ${w.text}`;
       const tooLong = glen(candidate) > maxCueChars;
       const tooSlow = w.end - group[0].start > MAX_CUE_SEC;
-      const sentenceEnd = /[.!?।]$/.test(prev.text) && glen(candidate) > lang.maxLineChars * 0.6;
+      const sentenceEnd = /[.!?।]$/.test(prev.text) && glen(candidate) > lang.maxLineChars;
       if (gap > SILENCE_BREAK_SEC || tooLong || tooSlow || sentenceEnd) flush();
     }
     group.push(w);
