@@ -85,6 +85,18 @@ export function assemble(parts: PromptPart[], limit = PROMPT_LIMIT): string {
   return out.length > limit ? cutAtBoundary(out, limit) : out;
 }
 
+const NO_TALK_RULE = 'No character speaks or talks in this clip; every mouth stays closed and still, nobody mouths words — an off-screen narrator tells the story, so lip movement would clash with the narration.';
+
+/** Removes speaking instructions from scene text for narrator mode
+ *  (storyboard visuals sometimes embed "speaks aloud…" directions). */
+export function muteSpeechDirections(text: string): string {
+  return (text || '')
+    .replace(/the hero speaks the line aloud with clear lip movement/gi, 'the moment plays out silently, mouth closed')
+    .replace(/[^.!?]*\bspeaks?\s+aloud\b[^.!?]*/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 export function buildClipPrompt(input: {
   styleLine: string;
   identityLock: string;
@@ -97,15 +109,20 @@ export function buildClipPrompt(input: {
    *  or the named character's dialogue), so voice and picture match.
    *  Used when the video model has audio; TTS overlay is then skipped. */
   speech?: { text: string; narration?: boolean; speaker?: string };
+  /** Narrator mode: nobody on screen speaks or moves their lips; a
+   *  separate storyteller voice-over (TTS) carries the story. */
+  noTalk?: boolean;
 }): string {
-  const speechPart = input.speech && input.hasAudio && input.speech.text.trim()
-    ? input.speech.narration
-      ? `Sound: a warm storyteller narrates in voice-over, saying exactly: "${input.speech.text.trim()}" The characters act the scene out and do not speak over the narration. Natural ambience and a soft score underneath.`
-      : `Sound: ${input.speech.speaker || 'The hero'} speaks aloud with clear matching lip movement, saying exactly: "${input.speech.text.trim()}" Natural ambience and a soft score underneath.`
-    : null;
+  const speechPart = input.noTalk
+    ? 'Sound: natural ambience and effects that match the action, with a soft score. Absolutely no speech, no talking, no voices.'
+    : input.speech && input.hasAudio && input.speech.text.trim()
+      ? input.speech.narration
+        ? `Sound: a warm storyteller narrates in voice-over, saying exactly: "${input.speech.text.trim()}" The characters act the scene out and do not speak over the narration. Natural ambience and a soft score underneath.`
+        : `Sound: ${input.speech.speaker || 'The hero'} speaks aloud with clear matching lip movement, saying exactly: "${input.speech.text.trim()}" Natural ambience and a soft score underneath.`
+      : null;
   return assemble([
     // Written like a shot: what happens, camera, place, look, sound, then the locks.
-    { text: `ACTION: ${stripDialogue(input.scene)}`, priority: 1, order: 1 },
+    { text: `ACTION: ${input.noTalk ? muteSpeechDirections(stripDialogue(input.scene)) : stripDialogue(input.scene)}`, priority: 1, order: 1 },
     { text: `CAMERA: ${input.shot}`, priority: 3, order: 2 },
     { text: input.continuity, priority: 2, order: 3 },
     { text: input.styleLine, priority: 4, order: 4 },
@@ -113,6 +130,7 @@ export function buildClipPrompt(input: {
     { text: input.identityLock, priority: 0, order: 7, fixed: true },
     { text: FACE_RULE, priority: 0, order: 8, fixed: true },
     { text: NO_TEXT_RULE, priority: 0, order: 9, fixed: true },
+    ...(input.noTalk ? [{ text: NO_TALK_RULE, priority: 0, order: 10, fixed: true }] : []),
     {
       order: 6,
       text: speechPart

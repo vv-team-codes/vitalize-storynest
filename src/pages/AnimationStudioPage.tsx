@@ -289,7 +289,7 @@ export const AnimationStudioPage: React.FC = () => {
     // by a storyteller, so page 1 must state the problem and its cause,
     // page texts narrate in third person, and dialogue is only a short
     // line a character actually says — never the hero narrating himself.
-    const narrationLine = ' Narration-first: page 1 text must clearly state the problem and its cause (why it happens); every page text is third-person storyteller narration that moves the story forward; dialogue holds only one short line a character truly speaks in that scene.';
+    const narrationLine = ' Narration-first: page 1 text must clearly state the problem and its cause (why it happens); every page text is third-person storyteller narration that moves the story forward and may quote the hero inside the narration (for example: "Hold on!" cried the hero); dialogue holds only one short line a character truly speaks in that scene.';
     const combinedIdea = `${ideaText}${templateLine}${charactersLine}${narrationLine}`;
     // Concept picked: complete script prepared locally, free —
     // no paid credits for prompt/script preparation.
@@ -604,7 +604,7 @@ export const AnimationStudioPage: React.FC = () => {
       language: filmSettings.language,
       styleId: filmSettings.styleId || undefined,
       cinematic: filmSettings.look === 'cinematic',
-      nativeSpeech: true,
+      narratorMode: true,
       targetDurationSec: parseDurationSec(),
       captionStyle: { enabled: filmSettings.captions, showSpeaker: filmSettings.showSpeaker },
       storyTextEnabled: filmSettings.storyText,

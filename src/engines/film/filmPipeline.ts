@@ -56,6 +56,11 @@ export interface FilmJob {
    *  clip (narration voice-over first, else the character's dialogue),
    *  so voice and lips match and no TTS overlay is mixed in. */
   nativeSpeech?: boolean;
+  /** Narrator mode (the Video Studio default): a real storyteller
+   *  voice-over (TTS, narrator voice) tells the whole story while the
+   *  clips are generated with no talking and no lip movement at all,
+   *  so nothing on screen can clash with the narration. */
+  narratorMode?: boolean;
   /** Target total film length; per-clip duration is derived from it. */
   targetDurationSec?: number;
   captionStyle: CaptionStyle;
@@ -133,6 +138,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     }
   }
   const nativeSpeech = !!job.nativeSpeech && caps.hasAudio;
+  const narratorMode = !!job.narratorMode && !nativeSpeech;
   const style = styleFromPrompt(job.storyPrompt, job.styleId);
   const plans = planShots(job.scenes.map((s) => ({ index: s.index, text: s.visual, dialogue: s.line })), style);
   const hero = job.profiles[0];
@@ -148,6 +154,11 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
   // the scene has no narration. Legacy mode keeps the caller's line.
   const maxLineSec = clipSec / MIN_RATE;
   const spoken: { text: string; narration: boolean }[] = job.scenes.map((sc) => {
+    if (narratorMode) {
+      // The storyteller reads the scene's narration (which may quote
+      // the hero's words); dialogue is never pasted over a clip.
+      return { text: fitLine((sc.narration || '').trim() || sc.line, maxLineSec), narration: true };
+    }
     if (nativeSpeech) {
       const narr = (sc.narration || '').trim();
       if (narr) return { text: fitLine(narr, maxLineSec), narration: true };
@@ -157,7 +168,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
   });
 
   // ---- 1. voice lines (sequential: the speech service rate-limits) ----
-  job.onStatus(nativeSpeech ? 'Preparing the storyteller’s lines…' : 'Recording character voices…');
+  job.onStatus(nativeSpeech ? 'Preparing the storyteller’s lines…' : narratorMode ? 'Recording the storyteller…' : 'Recording character voices…');
   const lines: { text: string; blob: Blob | null; words: TimedWord[] | null }[] = [];
   for (let i = 0; i < N; i++) {
     if (job.isCancelled()) return { error: 'cancelled' };
@@ -175,11 +186,11 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     }
     if (!text) { lines.push({ text: '', blob: null, words: null }); continue; }
     job.onScene(i, 'voice');
-    const speaker = job.profiles.find((p) => p.name === sc.speaker) || hero;
+    const speaker = narratorMode ? undefined : (job.profiles.find((p) => p.name === sc.speaker) || hero);
     let got: Awaited<ReturnType<typeof fetchVoiceLine>> | null = null;
     for (let a = 0; a < 3; a++) {
       if (a) await sleep(2500);
-      got = await fetchVoiceLine({ text, voice: speaker?.voice || 'narrator', language: job.language, previousText: job.scenes[i - 1]?.line, nextText: job.scenes[i + 1]?.line });
+      got = await fetchVoiceLine({ text, voice: speaker?.voice || 'narrator', language: job.language, previousText: spoken[i - 1]?.text, nextText: spoken[i + 1]?.text });
       if ('audioUrl' in got || got.error !== 'unavailable') break;
     }
     if (got && 'audioUrl' in got) {
@@ -221,6 +232,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
       shot: shotPrompt(plans[i]),
       hasAudio: caps.hasAudio,
       cinematic: !!job.cinematic,
+      noTalk: narratorMode,
       speech: nativeSpeech && spoken[i].text
         ? { text: spoken[i].text, narration: spoken[i].narration, speaker: hero?.name }
         : undefined,
