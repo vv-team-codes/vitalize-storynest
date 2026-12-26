@@ -5,6 +5,7 @@ import { firebaseAuth, PRIVATE_LOGIN_DOMAIN } from '../lib/firebase';
 import { hiddenRouteRedirect, isRouteHidden } from '../data/hiddenStudios';
 import { LOGIN_REQUIRED } from '../data/siteConfig';
 import { mergeProjects, normalizeOwner, projectStore, stampProjectOwner } from '../engines/projectStore';
+import { pullProjectsFromCloud, pushProjectToCloud, removeProjectFromCloud } from '../engines/cloudSync';
 import type {
   AppNotification,
   AppSettings,
@@ -226,6 +227,29 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (!cancelled) {
         setState((prev) => ({ ...prev, projects: mergeProjects(saved, migrated) }));
       }
+      // Cloud library: pull this account's creations from Firebase
+      // Storage so a login on any browser/device sees the same
+      // library, then mirror local-only creations up. Best-effort —
+      // any failure leaves the local library untouched.
+      try {
+        const local = mergeProjects(saved, migrated);
+        const remote = await pullProjectsFromCloud();
+        if (remote.length) {
+          const localById = new Map(local.map((p) => [p.id, p]));
+          const merged = mergeProjects(
+            local,
+            remote.filter((rp) => {
+              const lp = localById.get(rp.id);
+              return !lp || new Date(rp.updatedAt).getTime() > new Date(lp.updatedAt).getTime();
+            }),
+          );
+          for (const p of merged) await projectStore.save(currentUsername, p).catch(() => undefined);
+          if (!cancelled) setState((prev) => ({ ...prev, projects: merged }));
+        }
+        for (const p of local) void pushProjectToCloud(p);
+      } catch {
+        // Cloud sync is best-effort; local storage remains the fallback.
+      }
     })();
     return () => {
       cancelled = true;
@@ -358,6 +382,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     void projectStore.save(owner, project).catch(() => {
       pushToast({ type: 'error', title: 'Could not save to My Creations', description: 'Browser storage is full or unavailable.' });
     });
+    void pushProjectToCloud(project);
     setState((prev) => {
       const exists = prev.projects.some((p) => p.id === project.id);
       const updated = exists
@@ -381,6 +406,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const deleteProject = (id: string) => {
     void projectStore.remove(id).catch(() => undefined);
+    void removeProjectFromCloud(id);
     setState((prev) => ({
       ...prev,
       projects: prev.projects.filter((p) => p.id !== id),

@@ -10,8 +10,10 @@ import type { EkiddyProject } from '../types/ekiddy';
 // Projects now live in IndexedDB, stamped with the logged-in
 // username, so they persist across reload and re-login on the same
 // browser/account and only that username's creations are listed.
-// Honest limit: this is still on-device storage. True cross-device
-// sync needs a backend/Firestore rules change, which is not claimed.
+// Cross-device: engines/cloudSync.ts mirrors each signed-in user's
+// projects to Firebase Storage under their account and pulls them
+// back on login, so the same library appears on any device. The
+// mirror is best-effort; IndexedDB remains the local source of truth.
 
 export function normalizeOwner(username: string | undefined | null): string {
   return (username || '').trim().toLowerCase() || 'guest';
