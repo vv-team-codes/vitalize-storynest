@@ -52,13 +52,16 @@ export interface VideoClipRequest {
   // Photo films: server appends a face + shirt/costume colour lock
   // to every clip prompt, so identity cannot drift between clips.
   identityLock?: boolean;
-  // Fixed seed for every clip of one film (model supports seed):
-  // same seed + same identity stills = far less face drift.
+  // Seed is honoured only by the OpenRouter fallback route; the Muse
+  // routes (fal/Meta) ignore it — face consistency there comes from
+  // the identity stills and locks, not from a seed.
   seed?: number;
   /** Structured per-character lock text (Character Identity Profile). */
   characterLock?: string;
   /** Clear picture of the hero (same art style), so the face holds in wide shots. */
   characterImage?: string | null;
+  /** Frame the clip should end on (sent to Muse as an end reference). */
+  lastFrameImage?: string | null;
   /** The prompt has spoken lines: characters talk in the clip. */
   speech?: boolean;
 }
@@ -82,6 +85,7 @@ export async function submitVideoClip(
         ...(req.characterLock ? { character_lock: req.characterLock } : {}),
         ...(req.speech ? { speech: true } : {}),
         ...(req.characterImage ? { character_image: req.characterImage } : {}),
+        ...(req.lastFrameImage ? { last_image: req.lastFrameImage } : {}),
       }),
     });
     const data = await res.json().catch(() => null);

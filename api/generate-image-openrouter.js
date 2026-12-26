@@ -100,7 +100,7 @@ const OPENAI_EDITS_URL = 'https://api.openai.com/v1/images/edits';
 const META_MODEL = process.env.META_IMAGE_MODEL || 'muse-image-2.0';
 const META_EDITS_URL = 'https://api.meta.ai/v1/images/edits';
 // fal bills per picture whatever its size, so ask for more pixels there.
-const FAL_IMAGE_SIZES = { '9:16': [1152, 2048], '3:4': [1280, 1920], '1:1': [1536, 1536] };
+const FAL_IMAGE_SIZES = { '9:16': [1152, 2048], '3:4': [1440, 1920], '2:3': [1024, 1536], '1:2': [1024, 2048], '1:1': [1536, 1536], '16:9': [2048, 1152] };
 const FAL_IMAGE_WIDE = [1920, 1280];
 
 // Storybook provider selection: Meta first when its key is
@@ -262,7 +262,7 @@ async function handleSubmit(req, res, key) {
   if (requestId && requestResults.has(requestId)) {
     return send(res, 200, requestResults.get(requestId));
   }
-  if (storybook && !reference) return send(res, 400, { error: 'reference-required', reason: 'reference-missing-or-too-large' });
+  if ((storybook || body.require_reference) && !reference) return send(res, 400, { error: 'reference-required', reason: 'reference-missing-or-too-large' });
 
   resetIfNewDay();
   if (globalCount >= GLOBAL_DAY_LIMIT) return send(res, 429, { error: 'limit' });
@@ -284,7 +284,7 @@ async function handleSubmit(req, res, key) {
   // that take input_references), then text-only as a last resort.
   const sbProvider = storybook ? storybookProvider() : null;
   const attempts = [];
-  const size = ar === '9:16' || ar === '3:4' ? '1024x1536' : (ar === '1:1' ? '1024x1024' : '1536x1024');
+  const size = ar === '9:16' || ar === '3:4' || ar === '2:3' || ar === '1:2' ? '1024x1536' : (ar === '1:1' ? '1024x1024' : '1536x1024');
   const orHeaders = { 'HTTP-Referer': 'https://ekiddy.com', 'X-Title': 'ekiddy' };
   if (storybook) {
     // One model only, ONE upstream attempt per call: the site
@@ -357,6 +357,7 @@ async function handleSubmit(req, res, key) {
           aspect_ratio: ar,
           input_references: allRefs.map(function (r) { return { type: 'image_url', image_url: { url: r } }; }),
         };
+        if (Number.isInteger(body.seed) && body.seed >= 0) payload.seed = body.seed;
         const extraNames = Object.keys(m.extra);
         for (let e = 0; e < extraNames.length; e++) payload[extraNames[e]] = m.extra[extraNames[e]];
         if (want2K && r === 0) payload.resolution = '2K';
@@ -444,6 +445,21 @@ async function handleSubmit(req, res, key) {
         const pic = data && Array.isArray(data.images) && data.images[0];
         const m = /^data:(image\/[a-z]+);base64,(.+)$/.exec((pic && pic.url) || '');
         if (m) { falMime = m[1]; b64 = m[2]; }
+        else if (pic && /^https:\/\//.test(pic.url || '')) {
+          // fal usually returns a hosted file URL, not a data URL:
+          // fetch it server-side instead of throwing a paid, finished
+          // picture away as 'empty'.
+          try {
+            const fr = await fetch(pic.url);
+            if (fr.ok) {
+              const buf = Buffer.from(await fr.arrayBuffer());
+              if (buf.length && buf.length <= 12000000) {
+                b64 = buf.toString('base64');
+                falMime = (fr.headers.get('content-type') || 'image/jpeg').split(';')[0];
+              }
+            }
+          } catch (e) { /* fall through as empty/transient */ }
+        }
       }
       if (typeof b64 !== 'string' || !b64) { tried.push('empty'); lastKind = 'transient'; continue; }
       const mime = item && typeof item.media_type === 'string' && item.media_type.indexOf('image/') === 0

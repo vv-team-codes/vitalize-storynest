@@ -224,9 +224,16 @@ async function handleSubmit(req, res, key) {
       refs.push({ image_url: body.last_image });
       lead += 'End on @Image' + refs.length + '. ';
     }
+    const promptSuffix = (body.speech === true || /no speech/i.test(prompt) ? '' : NO_SPEECH_SUFFIX) + (withAudio ? '' : ' No music.') + META_QUALITY_SUFFIX;
+    // Final budget check AFTER lead/locks/suffixes are known: trim the
+    // scene text, never the identity lead or the suffix rules, so the
+    // assembled prompt can never exceed Muse's working limit and get
+    // its locks cut off upstream.
+    const sceneBudget = Math.max(0, META_MAX_PROMPT - lead.length - promptSuffix.length);
+    const scenePrompt = prompt.length > sceneBudget ? prompt.slice(0, sceneBudget) : prompt;
     payload = {
       model: META_VIDEO_MODEL,
-      prompt: lead + prompt + (body.speech === true || /no speech/i.test(prompt) ? '' : NO_SPEECH_SUFFIX) + (withAudio ? '' : ' No music.') + META_QUALITY_SUFFIX,
+      prompt: lead + scenePrompt + promptSuffix,
       duration: duration,
       ratio: aspect,
       resolution: '720p',
@@ -280,8 +287,11 @@ async function handleSubmit(req, res, key) {
     } finally {
       clearTimeout(timer);
     }
-    // Retry once on temporary upstream failure (5xx / network).
-    if (upstream && upstream.status < 500) break;
+    // Never resubmit after ANY upstream response: a 5xx can mean the
+    // job was created but its reply was lost, and a second POST would
+    // charge the same clip twice. Retry only when no response arrived
+    // at all (network error / timeout before the request was sent).
+    if (upstream) break;
     if (attempt === 0) await new Promise(function (r) { setTimeout(r, 1500); });
     }
     if (!upstream || !upstream.ok) {
@@ -289,6 +299,9 @@ async function handleSubmit(req, res, key) {
       let reason = '';
       if (upstream) { try { reason = (await upstream.text()).slice(0, 300); } catch (e) { /* ignore */ } }
       console.error('video service submit HTTP', st, reason.replace(/LLM_[A-Za-z0-9_-]+/g, '[redacted]'));
+      // A failed submit made no clip: give the caller's daily slot back.
+      entry.count = Math.max(0, entry.count - 1);
+      perIp.set(ip, entry);
       if (!upstream) return send(res, 502, { error: 'unavailable' });
       const real = falVideo() ? muse.falErrorStatus(st, reason) : st;
       return send(res, upstreamErrorStatus(real), { error: upstreamErrorName(real) });

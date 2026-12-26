@@ -333,7 +333,6 @@ export async function generateThemeFilm(args: {
           firstFrameImage,
           characterImage: attempt < 2 ? characterImage : undefined,
           identityLock: true,
-          seed: 42,
           characterLock: plan.characterLock,
         });
         if ('error' in sub) { if (['not-configured', 'paid-plan', 'limit'].includes(sub.error)) { fatal = sub.error; failed.push(shot.id); args.onShot?.(shot.id, 'fail'); return; } continue; }

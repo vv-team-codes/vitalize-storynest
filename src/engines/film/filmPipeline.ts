@@ -221,7 +221,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     for (let a = 0; a < 3 && !url; a++) {
       if (job.isCancelled()) return { error: 'cancelled' };
       if (a) await sleep(4000 * a);
-      const sub = await submitVideoClip({ prompt: safeRewrite(clipPrompt, a), duration: clipSec, aspectRatio: job.ratio, withAudio: caps.hasAudio, firstFrameImage: firstFrame, identityLock: !!hero, characterLock: lock, seed: job.seed });
+      const sub = await submitVideoClip({ prompt: safeRewrite(clipPrompt, a), duration: clipSec, aspectRatio: job.ratio, withAudio: caps.hasAudio, firstFrameImage: firstFrame, characterImage: firstStill || job.photo, identityLock: !!hero, characterLock: lock, seed: job.seed });
       if ('error' in sub) { if (sub.error === 'limit' || sub.error === 'paid-plan' || sub.error === 'not-configured') break; continue; }
       const w = await waitForVideoClip(sub.jobId, (p) => job.onProgress(Math.round(base + (70 / N) * (p / 100))), job.isCancelled);
       if ('videoUrl' in w) url = w.videoUrl;

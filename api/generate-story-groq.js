@@ -636,15 +636,17 @@ function validateStory(data, pageCount) {
     const p = data.pages[i];
     if (!p || typeof p !== 'object') continue;
     const text = cleanStr(p.text, 600);
-    const imagePrompt = cleanStr(p.imagePrompt, 400);
-    const videoPrompt = cleanStr(p.videoPrompt, 400);
+    const imagePrompt = cleanStr(p.imagePrompt, 900);
+    const videoPrompt = cleanStr(p.videoPrompt, 900);
     const dialogue = cleanStr(p.dialogue, 200);
     if (!text || !imagePrompt || !videoPrompt) continue;
     totalWords += wordCount(text) + wordCount(imagePrompt) + wordCount(videoPrompt) + (dialogue ? wordCount(dialogue) : 0);
     pages.push({ text: text, imagePrompt: imagePrompt, videoPrompt: videoPrompt, dialogue: dialogue || '' });
   }
   if (pages.length < 3) return null;
-  if (totalWords > MAX_TOTAL_WORDS) return null;
+  // The cap scales with the book: a flat cap made full 10-12 page
+  // books fail validation and silently fall back to the local engine.
+  if (totalWords > Math.max(MAX_TOTAL_WORDS, pageCount * 420)) return null;
   return { title: title, pages: pages };
 }
 
@@ -734,7 +736,7 @@ module.exports = async function handler(req, res) {
     'Write all story text (title, page text, dialogue) in ' + language + '.',
     'Write imagePrompt and videoPrompt in English.',
     'Pages: ' + pageCount + '.',
-    character ? 'Character Bible — repeat this description verbatim at the start of every imagePrompt and videoPrompt, and keep this character identical on every page: ' + character : '',
+    character ? 'Character Bible — keep this character identical on every page. The site adds this description to every picture itself, so do NOT repeat it inside imagePrompt or videoPrompt: ' + character : '',
     picture ? 'Picture description — the story must follow this picture: ' + picture : '',
     career ? 'Career template — the whole book is built on this career theme; follow it closely: ' + career : '',
     region === 'US' ? 'Audience: families in the United States. Use American English and US spelling, US settings, US place types and everyday US details (for example a US hospital, a hometown police department, an American elementary school). Keep it inclusive and respectful.' : '',
