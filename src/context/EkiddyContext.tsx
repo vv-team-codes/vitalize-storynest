@@ -233,7 +233,7 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // any failure leaves the local library untouched.
       try {
         const local = mergeProjects(saved, migrated);
-        const remote = await pullProjectsFromCloud();
+        const remote = await pullProjectsFromCloud(local);
         if (remote.length) {
           const localById = new Map(local.map((p) => [p.id, p]));
           const merged = mergeProjects(

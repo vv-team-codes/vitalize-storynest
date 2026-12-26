@@ -1,24 +1,35 @@
-import { getStorage, ref, uploadBytes, getBlob, listAll, deleteObject } from 'firebase/storage';
-import { firebaseApp, firebaseAuth } from '../lib/firebase';
+import { firebaseAuth } from '../lib/firebase';
 import type { EkiddyProject } from '../types/ekiddy';
 
 // Cloud library (user request, 26 Dec 2026): a signed-in user's
 // creations must survive refresh, a new browser and a new device.
-// Projects already persist locally in IndexedDB; this module mirrors
-// them to Firebase Storage under the user's own account
-// (users/<uid>/projects/<id>/), so a login anywhere pulls the same
-// library down. Everything here is best-effort: if Storage is not
-// enabled on the Firebase project or the user is signed out, every
+// Projects persist locally in IndexedDB; this module mirrors them
+// to Vercel Blob through the site's own /api/cloud-library endpoint
+// (the endpoint verifies the user's Firebase ID token and stores
+// files under users/<uid>/projects/<id>/), so a login anywhere
+// pulls the same library down. Everything is best-effort: if the
+// Blob store is not connected yet or the user is signed out, every
 // call quietly no-ops and the local library keeps working as before.
 
-type CloudFilm = { extension: string; srt?: string; madeAt: string; cloud?: boolean };
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
+const CLOUD_URL = `${API_BASE}/api/cloud-library`;
+const PART_BYTES = 2_500_000; // ~3.3 MB as base64 — safely under the request limit
+
+type CloudFilm = { extension: string; srt?: string; madeAt: string; cloud?: boolean; parts?: number };
 type ParsedProject = Omit<EkiddyProject, 'film'> & { film?: CloudFilm & { video?: Blob } };
 
-const base = (uid: string, id: string) => `users/${uid}/projects/${id}`;
-
-function currentUid(): string | null {
+async function call(payload: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  const user = firebaseAuth.currentUser;
+  if (!user) return null;
   try {
-    return firebaseAuth.currentUser?.uid || null;
+    const idToken = await user.getIdToken();
+    const res = await fetch(CLOUD_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload, idToken }),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as Record<string, unknown>;
   } catch {
     return null;
   }
@@ -44,79 +55,102 @@ function markPushed(uid: string, project: EkiddyProject): void {
   }
 }
 
-/** Upload one project (and its film file, when present) to the user's cloud library. */
-export async function pushProjectToCloud(project: EkiddyProject): Promise<boolean> {
-  const uid = currentUid();
-  if (!uid) return false;
-  if (pushedMap(uid)[project.id] === project.updatedAt) return true; // already mirrored
-  try {
-    const storage = getStorage(firebaseApp);
-    const copy: ParsedProject = { ...project };
-    if (project.film?.video instanceof Blob) {
-      const ext = project.film.extension || 'webm';
-      await uploadBytes(ref(storage, `${base(uid, project.id)}/film.${ext}`), project.film.video);
-      copy.film = { extension: ext, srt: project.film.srt, madeAt: project.film.madeAt, cloud: true };
-    }
-    const json = new Blob([JSON.stringify(copy)], { type: 'application/json' });
-    await uploadBytes(ref(storage, `${base(uid, project.id)}/project.json`), json);
-    markPushed(uid, project);
-    return true;
-  } catch {
-    return false;
+function base64(bytes: Uint8Array): string {
+  let bin = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
   }
+  return btoa(bin);
 }
 
-/** Download every project in the user's cloud library, film files re-attached as Blobs. */
-export async function pullProjectsFromCloud(): Promise<EkiddyProject[]> {
-  const uid = currentUid();
-  if (!uid) return [];
-  try {
-    const storage = getStorage(firebaseApp);
-    const root = ref(storage, `users/${uid}/projects`);
-    const listing = await listAll(root);
-    const out: EkiddyProject[] = [];
-    for (const folder of listing.prefixes) {
-      try {
-        const jsonBlob = await getBlob(ref(storage, `${folder.fullPath}/project.json`));
-        const project = JSON.parse(await jsonBlob.text()) as ParsedProject;
-        if (project.film && (project.film as CloudFilm).cloud) {
-          try {
-            const video = await getBlob(ref(storage, `${folder.fullPath}/film.${project.film.extension || 'webm'}`));
-            project.film = { video, extension: project.film.extension, srt: project.film.srt, madeAt: project.film.madeAt };
-          } catch {
-            project.film = undefined;
-          }
-        }
-        // Film was re-attached above (or dropped if its file is gone),
-        // so the project matches EkiddyProject again here.
-        out.push(project as EkiddyProject);
-        markPushed(uid, project as EkiddyProject);
-      } catch {
-        // Skip a broken entry; the rest of the library still loads.
+function fromBase64(data: string): Uint8Array {
+  const bin = atob(data);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Upload one project (and its film file, in parts) to the user's cloud library. */
+export async function pushProjectToCloud(project: EkiddyProject): Promise<boolean> {
+  const user = firebaseAuth.currentUser;
+  if (!user) return false;
+  if (pushedMap(user.uid)[project.id] === project.updatedAt) return true; // already mirrored
+  const copy: ParsedProject = { ...project };
+  if (project.film?.video instanceof Blob) {
+    const buf = new Uint8Array(await project.film.video.arrayBuffer());
+    const parts = Math.max(1, Math.ceil(buf.length / PART_BYTES));
+    for (let i = 0; i < parts; i++) {
+      const slice = buf.subarray(i * PART_BYTES, (i + 1) * PART_BYTES);
+      const ok = await call({ action: 'put-film-part', projectId: project.id, index: i, data: base64(slice) });
+      if (!ok) return false;
+    }
+    copy.film = { extension: project.film.extension || 'webm', srt: project.film.srt, madeAt: project.film.madeAt, cloud: true, parts };
+  }
+  const ok = await call({ action: 'put-project', project: copy });
+  if (!ok) return false;
+  markPushed(user.uid, project);
+  return true;
+}
+
+/**
+ * Download the user's cloud library. Projects that exist locally at
+ * the same or a newer version are skipped (their film is not
+ * re-downloaded); the caller merges by updatedAt as a second guard.
+ */
+export async function pullProjectsFromCloud(local: EkiddyProject[] = []): Promise<EkiddyProject[]> {
+  const user = firebaseAuth.currentUser;
+  if (!user) return [];
+  const listed = await call({ action: 'list' });
+  const ids = (listed?.projects as string[] | undefined) || [];
+  const localById = new Map(local.map((p) => [p.id, p]));
+  const out: EkiddyProject[] = [];
+  for (const id of ids) {
+    const got = await call({ action: 'get-project', projectId: id });
+    const project = got?.project as ParsedProject | undefined;
+    if (!project?.id) continue;
+    const localCopy = localById.get(project.id);
+    if (localCopy && new Date(localCopy.updatedAt).getTime() >= new Date(project.updatedAt).getTime()) continue;
+    if (project.film?.cloud) {
+      const parts = project.film.parts || 0;
+      const chunks: Uint8Array[] = [];
+      let failed = false;
+      for (let i = 0; i < parts; i++) {
+        const part = await call({ action: 'get-film-part', projectId: project.id, index: i });
+        if (!part?.data) { failed = true; break; }
+        chunks.push(fromBase64(part.data as string));
+      }
+      if (failed) {
+        project.film = undefined;
+      } else {
+        const total = chunks.reduce((n, c) => n + c.length, 0);
+        const all = new Uint8Array(total);
+        let off = 0;
+        for (const c of chunks) { all.set(c, off); off += c.length; }
+        project.film = {
+          video: new Blob([all], { type: 'video/mp4' }),
+          extension: project.film.extension,
+          srt: project.film.srt,
+          madeAt: project.film.madeAt,
+        };
       }
     }
-    return out;
-  } catch {
-    return [];
+    out.push(project as EkiddyProject);
+    markPushed(user.uid, project as EkiddyProject);
   }
+  return out;
 }
 
 /** Remove one project from the user's cloud library. */
 export async function removeProjectFromCloud(id: string): Promise<void> {
-  const uid = currentUid();
-  if (!uid) return;
+  const user = firebaseAuth.currentUser;
+  if (!user) return;
+  await call({ action: 'delete-project', projectId: id });
   try {
-    const storage = getStorage(firebaseApp);
-    const folder = await listAll(ref(storage, base(uid, id)));
-    await Promise.all(folder.items.map((item) => deleteObject(item).catch(() => undefined)));
-    const map = pushedMap(uid);
+    const map = pushedMap(user.uid);
     delete map[id];
-    try {
-      localStorage.setItem(pushedKey(uid), JSON.stringify(map));
-    } catch {
-      // ignore
-    }
+    localStorage.setItem(pushedKey(user.uid), JSON.stringify(map));
   } catch {
-    // best-effort
+    // ignore
   }
 }
