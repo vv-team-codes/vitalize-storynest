@@ -26,6 +26,14 @@ const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || 'AIzaSyBsjgGNMjSpuwfd8F
 const token = () => process.env.BLOB_READ_WRITE_TOKEN || '';
 const base = (uid, id) => `users/${uid}/projects/${id}`;
 
+// Background film jobs live in a sibling module (api/_film-job.js —
+// underscore-prefixed, so Vercel does not deploy it as a function of
+// its own; api/_muse.js is the existing precedent) and are routed
+// from here: requests whose action starts with 'film-' are delegated
+// to that handler with the prefix stripped. This keeps the project
+// within the Hobby plan's 12 Serverless Function limit.
+const filmJobHandler = require('./_film-job.js');
+
 async function verifyUid(idToken) {
   if (!idToken || typeof idToken !== 'string') return null;
   try {
@@ -97,17 +105,39 @@ module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(204).end();
 
+  // Film-job routing (GET): film-capabilities and film-status arrive
+  // as query actions. Strip the prefix and delegate before this
+  // module's method/readiness/auth checks — the film handler makes
+  // its own (readiness for capabilities, token + owner for status).
+  const queryAction = req.query?.action;
+  if (req.method === 'GET' && typeof queryAction === 'string' && queryAction.startsWith('film-')) {
+    req.query.action = queryAction.slice('film-'.length);
+    return filmJobHandler(req, res);
+  }
+
   if (req.method === 'GET' && req.query?.action === 'capabilities') {
     return res.status(200).json({ ready: !!token() });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'method' });
-  if (!token()) return res.status(503).json({ error: 'not-ready' });
 
   let body = req.body;
   if (typeof body === 'string') {
     try { body = JSON.parse(body); } catch { body = {}; }
   }
   body = body || {};
+  req.body = body;
+
+  // Film-job routing (POST): film-create, film-list, film-step,
+  // film-drive, film-complete. The film handler receives the body
+  // already parsed (it tolerates a raw string too) and performs its
+  // own readiness and owner checks, so delegate before this
+  // module's token check and Firebase-only auth below.
+  if (typeof body.action === 'string' && body.action.startsWith('film-')) {
+    body.action = body.action.slice('film-'.length);
+    return filmJobHandler(req, res);
+  }
+
+  if (!token()) return res.status(503).json({ error: 'not-ready' });
 
   const uid = await verifyUid(body.idToken);
   if (!uid) return res.status(401).json({ error: 'auth' });

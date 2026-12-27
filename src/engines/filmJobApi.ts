@@ -1,6 +1,9 @@
 import { firebaseAuth } from '../lib/firebase';
 
-// Client for the background film jobs endpoint (/api/film-job).
+// Client for the background film jobs endpoint. Film jobs are
+// routed through /api/cloud-library with 'film-'-prefixed actions
+// (the server delegates them to the film-job handler) so the project
+// stays within Vercel's 12-function Hobby limit.
 //
 // A job is created from the Video Studio after the user approves the
 // script; the server then films it step by step (still -> clip ->
@@ -12,7 +15,7 @@ import { firebaseAuth } from '../lib/firebase';
 // exists, plus the dummy-login username header as a fallback.
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || 'https://vitalize-storynest.vercel.app';
-const FILM_JOB_URL = `${API_BASE}/api/film-job`;
+const FILM_JOB_URL = `${API_BASE}/api/cloud-library`;
 
 export interface FilmJobSceneData {
   durationSec: number;
@@ -103,14 +106,14 @@ async function post(body: Record<string, unknown>, username?: string): Promise<R
 }
 
 export async function createFilmJob(payload: FilmJobCreatePayload, username?: string): Promise<{ jobId: string } | { error: string }> {
-  const r = await post({ action: 'create', ...payload }, username);
+  const r = await post({ action: 'film-create', ...payload }, username);
   if (r && typeof r.jobId === 'string') return { jobId: r.jobId };
   return { error: 'The background film service is not ready yet — use "Generate now" instead.' };
 }
 
 export async function getFilmJob(jobId: string, username?: string): Promise<FilmJobData | null> {
   try {
-    const res = await fetch(`${FILM_JOB_URL}?action=status&id=${encodeURIComponent(jobId)}`, {
+    const res = await fetch(`${FILM_JOB_URL}?action=film-status&id=${encodeURIComponent(jobId)}`, {
       headers: await filmJobHeaders(username),
     });
     if (!res.ok) return null;
@@ -122,17 +125,17 @@ export async function getFilmJob(jobId: string, username?: string): Promise<Film
 }
 
 export async function listFilmJobs(username?: string): Promise<FilmJobSummary[]> {
-  const r = await post({ action: 'list' }, username);
+  const r = await post({ action: 'film-list' }, username);
   return (r?.jobs as FilmJobSummary[] | undefined) || [];
 }
 
 /** Advance one job by one step; returns the updated job when available. */
 export async function stepFilmJob(jobId: string, username?: string): Promise<FilmJobData | null> {
-  const r = await post({ action: 'step', jobId }, username);
+  const r = await post({ action: 'film-step', jobId }, username);
   return (r?.job as FilmJobData | undefined) || null;
 }
 
 export async function completeFilmJob(jobId: string, username?: string): Promise<boolean> {
-  const r = await post({ action: 'complete', jobId }, username);
+  const r = await post({ action: 'film-complete', jobId }, username);
   return !!r?.ok;
 }
