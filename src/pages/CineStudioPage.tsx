@@ -97,7 +97,10 @@ export default function CineStudioPage() {
 
     const scenes: Parameters<typeof runFilm>[0]['scenes'] = script.clips.map((c, i) => ({
       index: i,
-      visual: `${c.action} Camera: ${c.camera} Soundscape: ${c.sound}`,
+      // The HERO block (age, boy/girl, costume, face lock) is part of
+      // every hero clip's prompt text, so what the user approved on
+      // screen is literally what gets filmed.
+      visual: `${c.usePhoto ? `${script.heroBlock} ` : ''}${c.action} Camera: ${c.camera} Soundscape: ${c.sound}`,
       line: c.dialogue?.line || '',
       speaker: c.dialogue?.speaker,
       narration: c.narrator || '',
@@ -123,6 +126,9 @@ export default function CineStudioPage() {
 
     const heroProfile = createProfile({
       name: name.trim() || 'the hero',
+      // Age + boy/girl from the form, so the identity lock built for
+      // filming actually carries them (gender/age are read from notes).
+      notes: { character: `a brave ${age}-year-old ${gender}` },
       referenceImage: photo,
       outfitOverride: ARMOR,
     });
@@ -282,7 +288,7 @@ export default function CineStudioPage() {
                 )}
                 {filmUrl && !busy && (
                   <button type="button" onClick={() => void generate([i])} style={{ marginTop: 8, padding: '0.4rem 0.9rem', borderRadius: 8, border: '1px solid var(--color-border, #d8d8e0)', background: 'transparent', cursor: 'pointer', fontWeight: 600 }}>
-                    Refilm this clip only (≈ ${(c.durationSec * VIDEO_USD_PER_SEC).toFixed(2)})
+                    Refilm this clip only (≈ ${(c.durationSec * VIDEO_USD_PER_SEC).toFixed(2)} + a new first frame)
                   </button>
                 )}
               </div>

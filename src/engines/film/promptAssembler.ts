@@ -87,6 +87,11 @@ export function assemble(parts: PromptPart[], limit = PROMPT_LIMIT): string {
 
 const NO_TALK_RULE = 'No character speaks or talks in this clip; every mouth stays closed and still, nobody mouths words — an off-screen narrator tells the story, so lip movement would clash with the narration.';
 
+/** For scenes filmed without the child's photo (villains, crowds,
+ *  places): the face-lock rule must not appear, or the model may
+ *  invent a child to satisfy it. */
+const NO_HERO_RULE = 'This scene contains no child hero: every character is an original character created for this scene only.';
+
 /** Removes speaking instructions from scene text for narrator mode
  *  (storyboard visuals sometimes embed "speaks aloud…" directions). */
 export function muteSpeechDirections(text: string): string {
@@ -108,17 +113,22 @@ export function buildClipPrompt(input: {
   /** Native speech: the clip itself speaks this line (voice-over narration
    *  or the named character's dialogue), so voice and picture match.
    *  Used when the video model has audio; TTS overlay is then skipped. */
-  speech?: { text: string; narration?: boolean; speaker?: string };
+  speech?: { text: string; narration?: boolean; speaker?: string; atSec?: number };
   /** Narrator mode: nobody on screen speaks or moves their lips; a
    *  separate storyteller voice-over (TTS) carries the story. */
   noTalk?: boolean;
+  /** Scene filmed with NO reference photo (e.g. a villain close-up):
+   *  no face-lock wording may appear — there is no photo to lock to. */
+  noReference?: boolean;
 }): string {
   const speechPart = input.noTalk
     ? 'Sound: natural ambience and effects that match the action, with a soft score. Absolutely no speech, no talking, no voices.'
     : input.speech && input.hasAudio && input.speech.text.trim()
       ? input.speech.narration
         ? `Sound: a warm storyteller narrates in voice-over, saying exactly: "${input.speech.text.trim()}" The characters act the scene out and do not speak over the narration. Natural ambience and a soft score underneath.`
-        : `Sound: ${input.speech.speaker || 'The hero'} speaks aloud with clear matching lip movement, saying exactly: "${input.speech.text.trim()}" Natural ambience and a soft score underneath.`
+        : input.speech.atSec && input.speech.atSec >= 2
+          ? `Sound: ${input.speech.speaker || 'The hero'} stays silent, mouth closed, for the first ${Math.round(input.speech.atSec)} seconds of the clip, then speaks aloud with clear matching lip movement, saying exactly: "${input.speech.text.trim()}" Only that one line is spoken in this clip. Natural ambience and a soft score underneath.`
+          : `Sound: ${input.speech.speaker || 'The hero'} speaks aloud with clear matching lip movement, saying exactly: "${input.speech.text.trim()}" Natural ambience and a soft score underneath.`
       : null;
   return assemble([
     // Written like a shot: what happens, camera, place, look, sound, then the locks.
@@ -128,7 +138,7 @@ export function buildClipPrompt(input: {
     { text: input.styleLine, priority: 4, order: 4 },
     { text: input.cinematic ? CINEMATIC_STYLE_RULE : REFERENCE_STYLE_RULE, priority: 1, order: 5, fixed: true },
     { text: input.identityLock, priority: 0, order: 7, fixed: true },
-    { text: FACE_RULE, priority: 0, order: 8, fixed: true },
+    { text: input.noReference ? NO_HERO_RULE : FACE_RULE, priority: 0, order: 8, fixed: true },
     { text: NO_TEXT_RULE, priority: 0, order: 9, fixed: true },
     ...(input.noTalk ? [{ text: NO_TALK_RULE, priority: 0, order: 10, fixed: true }] : []),
     {
@@ -152,18 +162,23 @@ export function buildStillPrompt(input: {
   shot: string;
   hasPrevFrame: boolean;
   cinematic?: boolean;
+  /** Scene drawn with NO reference photo: no face-lock wording. */
+  noReference?: boolean;
 }): string {
+  const faceSentence = input.noReference
+    ? 'Every character is an original character created for this scene; no child hero appears in this scene.'
+    : 'Main character IS the exact person in reference image 1 (same face, eyes, nose, skin, hair, age, any angle; reference 1 is the only face authority, never copy a different face).';
   return assemble([
     {
       text: input.cinematic
-        ? `Photorealistic live-action film still, real actor and real location, natural skin and light, cinematic colour grade, detailed environment, people/animals only where logically fitting (Doctor=human patients only, never animal patients). Main character IS the exact person in reference image 1 (same face, eyes, nose, skin, hair, age, any angle; reference 1 is the only face authority, never copy a different face).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`
-        : `Cartoonistic animation illustration still, hand-painted, NOT semi-realistic/photorealistic, lush magical background, people/animals only where logically fitting (Doctor=human patients only, never animal patients). Main character IS the exact person in reference image 1 (same face, eyes, nose, skin, hair, age, any angle; reference 1 is the only face authority, never copy a different face).${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`,
+        ? `Photorealistic live-action film still, real actor and real location, natural skin and light, cinematic colour grade, detailed environment, people/animals only where logically fitting (Doctor=human patients only, never animal patients). ${faceSentence}${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`
+        : `Cartoonistic animation illustration still, hand-painted, NOT semi-realistic/photorealistic, lush magical background, people/animals only where logically fitting (Doctor=human patients only, never animal patients). ${faceSentence}${input.hasPrevFrame ? ' Reference image 2 is the previous shot: keep its location, background layout, lighting and the character\'s position so this frame continues it.' : ''}`,
       priority: 0,
       fixed: true,
     },
     { text: input.identity, priority: 0, fixed: true },
     { text: NO_TEXT_RULE, priority: 0, fixed: true },
-    { text: FACE_RULE, priority: 0, fixed: true },
+    ...(input.noReference ? [] : [{ text: FACE_RULE, priority: 0, fixed: true }]),
     { text: input.cinematic ? CINEMATIC_STYLE_RULE : REFERENCE_STYLE_RULE, priority: 1, fixed: true },
     { text: stripDialogue(input.scene), priority: 1 },
     { text: input.continuity, priority: 2 },

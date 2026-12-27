@@ -236,14 +236,15 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
         ? `Photorealistic live-action Hollywood film, ${style.label.toLowerCase()} mood, real actors, expressive faces, fluid natural movement with weight.`
         : `Feature-quality cartoon animation, ${style.label.toLowerCase()} mood, expressive faces, fluid natural movement with weight.`),
       identityLock: '',
-      continuity: directive,
+      continuity: sc.usePhoto === false ? '' : directive,
       scene: sc.visual,
       shot: shotPrompt(plans[i]),
       hasAudio: caps.hasAudio,
       cinematic: !!job.cinematic,
       noTalk: !clipLine(i),
+      noReference: sc.usePhoto === false,
       speech: clipLine(i)
-        ? { text: clipLine(i), narration: nativeSpeech && !!spoken[i].narration && !spoken[i].dialogue, speaker: sc.speaker || hero?.name }
+        ? { text: clipLine(i), narration: nativeSpeech && !!spoken[i].narration && !spoken[i].dialogue, speaker: sc.speaker || hero?.name, atSec: sc.dialogueDelaySec }
         : undefined,
     });
 
@@ -266,7 +267,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
       // route still gets a first frame, with no likeness to bleed.
       job.onScene(i, 'still');
       job.onStatus(`Scene ${i + 1}/${N}: composing the first frame…`);
-      const prompt = buildStillPrompt({ identity: '', continuity: directive, scene: sc.visual, shot: shotPrompt(plans[i]), hasPrevFrame: false, cinematic: !!job.cinematic });
+      const prompt = buildStillPrompt({ identity: '', continuity: '', scene: sc.visual, shot: shotPrompt(plans[i]), hasPrevFrame: false, cinematic: !!job.cinematic, noReference: true });
       let img = await submitRealImage({ prompt, aspectRatio: job.ratio === '1:1' ? '1:1' : job.ratio, seed: job.seed });
       if (!('jobId' in img) && img.error === 'unavailable') { await sleep(4000); img = await submitRealImage({ prompt, aspectRatio: job.ratio === '1:1' ? '1:1' : job.ratio, seed: job.seed }); }
       if ('jobId' in img) {
@@ -280,8 +281,12 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     } else if (job.photo) {
       job.onScene(i, 'still');
       job.onStatus(`Scene ${i + 1}/${N}: composing the first frame…`);
-      const extra = [prev?.endFrame, firstStill].filter((x): x is string => !!x).slice(0, 2);
-      const prompt = buildStillPrompt({ identity: lock, continuity: directive, scene: sc.visual, shot: shotPrompt(plans[i]), hasPrevFrame: !!prev?.endFrame, cinematic: !!job.cinematic });
+      // Chain the previous end frame only when the previous scene
+      // also featured the child — a villain/commander frame must not
+      // bleed into the hero's first frame.
+      const prevWasPhotoScene = i === 0 || job.scenes[i - 1].usePhoto !== false;
+      const extra = [prevWasPhotoScene ? prev?.endFrame : undefined, firstStill].filter((x): x is string => !!x).slice(0, 2);
+      const prompt = buildStillPrompt({ identity: lock, continuity: directive, scene: sc.visual, shot: shotPrompt(plans[i]), hasPrevFrame: prevWasPhotoScene && !!prev?.endFrame, cinematic: !!job.cinematic });
       let img = await submitRealImage({ prompt, aspectRatio: job.ratio === '1:1' ? '1:1' : job.ratio, referenceImage: job.photo, extraReferences: extra.length ? extra : undefined, seed: job.seed });
       if (!('jobId' in img) && img.error === 'unavailable') { await sleep(4000); img = await submitRealImage({ prompt, aspectRatio: job.ratio === '1:1' ? '1:1' : job.ratio, referenceImage: job.photo, extraReferences: extra.length ? extra : undefined, seed: job.seed }); }
       if ('jobId' in img) {
@@ -292,7 +297,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
           if (!firstStill) firstStill = firstFrame;
         }
       }
-      if (!firstFrame && prev?.endFrame) { firstFrame = prev.endFrame; entry.startFrameSource = 'previous end frame'; }
+      if (!firstFrame && prevWasPhotoScene && prev?.endFrame) { firstFrame = prev.endFrame; entry.startFrameSource = 'previous end frame'; }
       if (!firstFrame) return { error: 'The picture service could not draw the first frame from your photo. Please try again.' };
     } else if (prev?.endFrame) {
       firstFrame = prev.endFrame;
