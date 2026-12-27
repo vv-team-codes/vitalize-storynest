@@ -38,6 +38,10 @@
     "api/cloud-library.js": {
       "memory": 1024,
       "maxDuration": 60
+    },
+    "api/film-job.js": {
+      "memory": 1024,
+      "maxDuration": 60
     }
   }
 }

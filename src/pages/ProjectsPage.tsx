@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   BookText,
@@ -22,7 +22,9 @@ import { DREAM_JOBS, dreamBookFileName } from '../data/dreamJobs';
 import { buildDreamJobPdf } from '../engines/dreamJobPdf';
 import { HdImageDownloads } from '../components/common/HdImageDownloads';
 import { heroThemePdfBlob } from '../engines/heroThemeProject';
-import type { EkiddyProject, ProjectStatus, ProjectType } from '../types/ekiddy';
+import { completeFilmJob, getFilmJob, listFilmJobs, type FilmJobData, type FilmJobSummary } from '../engines/filmJobApi';
+import { finishFilmJob } from '../engines/film/jobFinisher';
+import type { AnimationScene, EkiddyProject, ProjectStatus, ProjectType } from '../types/ekiddy';
 
 type SectionTab = 'all' | 'recent' | 'draft' | 'completed';
 
@@ -35,7 +37,59 @@ export const ProjectsPage: React.FC = () => {
     duplicateProject,
     toggleShareToLibrary,
     setReaderProject,
+    saveProject,
+    pushToast,
+    user,
   } = useEkiddy();
+
+  // Background film jobs (Video Studio): jobs still filming show a
+  // status line; jobs whose scenes are all filmed get a "Finish
+  // film" button that joins the movie here and saves it as a project.
+  const [bgReadyJobs, setBgReadyJobs] = useState<FilmJobData[]>([]);
+  const [bgActiveJobs, setBgActiveJobs] = useState<FilmJobSummary[]>([]);
+  const [finishingJobId, setFinishingJobId] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const summaries = await listFilmJobs(user.name).catch(() => [] as FilmJobSummary[]);
+      if (cancelled) return;
+      setBgActiveJobs(summaries.filter((j) => j.status === 'queued' || j.status === 'working'));
+      const full: FilmJobData[] = [];
+      for (const s of summaries.filter((j) => j.status === 'assets-ready')) {
+        const job = await getFilmJob(s.id, user.name).catch(() => null);
+        if (job) full.push(job);
+      }
+      if (!cancelled) setBgReadyJobs(full);
+    })();
+    return () => { cancelled = true; };
+  }, [user.name]);
+
+  const handleFinishBgJob = async (job: FilmJobData) => {
+    setFinishingJobId(job.id);
+    try {
+      const out = await finishFilmJob(job);
+      const now = new Date().toISOString();
+      const projScenes: AnimationScene[] = job.scenes.map((s, i) => ({
+        id: `cine-scene-${i + 1}`, index: i + 1, title: `Scene ${i + 1}`,
+        dialogue: s.dialogueText || '', narration: s.narrationText || '',
+        visualPrompt: '', durationSec: s.durationSec, motion: 'Run', seed: (i + 1) * 131,
+      }));
+      saveProject({
+        id: `filmjob-${job.id}`, type: 'animation', title: job.title,
+        idea: `${job.title} — cinematic film`, status: 'completed', sharedToLibrary: false,
+        createdAt: now, updatedAt: now, aspectRatio: '9:16', quality: '720p',
+        scenes: projScenes,
+        film: { video: out.blob, extension: out.extension, srt: out.srt, madeAt: now },
+      });
+      await completeFilmJob(job.id, user.name).catch(() => undefined);
+      setBgReadyJobs((prev) => prev.filter((j) => j.id !== job.id));
+      pushToast({ type: 'success', title: 'Your film is ready!', description: `"${job.title}" was joined and saved to My Creations.` });
+    } catch {
+      pushToast({ type: 'error', title: 'Could not finish the film', description: 'Please try again in a little while.' });
+    } finally {
+      setFinishingJobId(null);
+    }
+  };
 
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | ProjectType>('all');
@@ -192,6 +246,34 @@ export const ProjectsPage: React.FC = () => {
           ))}
         </div>
       </section>
+
+      {/* Background film jobs */}
+      {(bgReadyJobs.length > 0 || bgActiveJobs.length > 0) && (
+        <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+          <div>
+            <h2 className="section-title">Background films</h2>
+            <p className="section-subtitle">Films being made on the server from the Video Studio — no tab needs to stay open.</p>
+          </div>
+          {bgActiveJobs.map((j) => (
+            <div key={j.id} style={{ fontSize: '0.88rem' }}>
+              <strong>{j.title}</strong> — filming in the background ({j.doneScenes}/{j.scenes} scenes done). It will appear here when ready to finish.
+            </div>
+          ))}
+          {bgReadyJobs.map((job) => (
+            <div key={job.id} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.88rem' }}><strong>{job.title}</strong> — all scenes filmed.</span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={finishingJobId === job.id}
+                onClick={() => void handleFinishBgJob(job)}
+              >
+                {finishingJobId === job.id ? 'Joining…' : 'Finish film'}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {/* Project Grid */}
       {projects.length === 0 ? (

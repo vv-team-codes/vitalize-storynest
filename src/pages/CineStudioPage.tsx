@@ -8,16 +8,28 @@
 // this flow. Speech follows the validated pack design: a character's
 // dialogue is spoken inside their clip; the storyteller's narration
 // is recorded separately and laid over the join; the two never clash.
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useEkiddy } from '../context/EkiddyContext';
 import { buildEarthDefender, type CineClip, type CineScript } from '../engines/film/cineScript';
 import { runFilm, type SceneState } from '../engines/film/filmPipeline';
 import { createProfile } from '../engines/film/characterProfile';
+import { buildJobPayload } from '../engines/film/jobPayload';
+import { finishFilmJob } from '../engines/film/jobFinisher';
+import { createFilmJob, getFilmJob, stepFilmJob, completeFilmJob, type FilmJobData } from '../engines/filmJobApi';
+import { downscaleDataUrl } from '../engines/realImage';
 import { clearOtherResumes, clearResume, fingerprint, loadResume, saveResume, type ResumeRecord } from '../engines/clipResume';
 import type { AnimationScene, EkiddyProject } from '../types/ekiddy';
 
 const ARMOR = 'Sleek glowing blue armor with gold trim, a shining golden shield emblem on the chest, glowing golden energy gauntlets, no cape';
 const VIDEO_USD_PER_SEC = 0.08;
+
+// Storyteller voices (role keys understood by /api/narrate).
+const VOICES = [
+  { id: 'narrator', label: 'Warm storyteller (man)' },
+  { id: 'luna', label: 'Bright and playful (woman)' },
+  { id: 'max', label: 'Deep and energetic (man)' },
+  { id: 'pip', label: 'Easygoing (woman)' },
+];
 
 function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -45,11 +57,16 @@ const STATE_LABEL: Record<SceneState, string> = {
 };
 
 export default function CineStudioPage() {
-  const { saveProject, logGenerationJob, pushToast } = useEkiddy();
+  const { saveProject, logGenerationJob, pushToast, user } = useEkiddy();
   const [photo, setPhoto] = useState<string>('');
   const [name, setName] = useState('');
   const [age, setAge] = useState(10);
   const [gender, setGender] = useState<'boy' | 'girl'>('boy');
+  const [voice, setVoice] = useState('narrator');
+  const [bgJobId, setBgJobId] = useState('');
+  const [bgStatus, setBgStatus] = useState('');
+  const [bgBusy, setBgBusy] = useState(false);
+  const bgCancelRef = useRef(false);
   const [script, setScript] = useState<CineScript | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -59,6 +76,7 @@ export default function CineStudioPage() {
   const [filmExt, setFilmExt] = useState<'mp4' | 'webm'>('mp4');
   const [quality, setQuality] = useState<number | null>(null);
   const cancelRef = useRef(false);
+  useEffect(() => () => { bgCancelRef.current = true; }, []);
   const projectRef = useRef<string>(`cine-${Date.now()}`);
   const lastRunRef = useRef<{ resume: ResumeRecord; scenes: Parameters<typeof runFilm>[0]['scenes'] } | null>(null);
 
@@ -145,6 +163,7 @@ export default function CineStudioPage() {
       cinematic: true,
       language: 'en',
       verifyWithAsr: false,
+      narratorVoice: voice,
       styleBlock: script.styleBlock,
       captionStyle: { enabled: false, showSpeaker: true },
       storyTextEnabled: true,
@@ -187,6 +206,96 @@ export default function CineStudioPage() {
     if (result.report.failedScenes.length === 0) await clearResume(resume.key);
     logGenerationJob({ type: 'animation', title: script.title, provider: 'Real Video Service', status: 'completed', summary: `${script.clips.length} clips · 9:16 · ${script.totalSec}s · quality ${result.report.overall ?? '—'}/100` });
     pushToast({ type: 'success', title: 'Your film is ready!', description: `Quality score ${result.report.overall ?? '—'}/100.` });
+  };
+
+  // Background generation: the server films the approved script step
+  // by step (api/film-job.js), so the user can close this tab. While
+  // this page IS open we poll every 20 s, step the job, and join the
+  // film here as soon as its assets are ready; if the tab was closed,
+  // My Creations offers the same "Finish film" join instead.
+  const generateBackground = async () => {
+    if (!script || !photo || busy || bgBusy) return;
+    bgCancelRef.current = false;
+    setBgBusy(true);
+    setBgJobId('');
+    setBgStatus('Saving your film job…');
+    const heroProfile = createProfile({
+      name: name.trim() || 'the hero',
+      notes: { character: `a brave ${age}-year-old ${gender}` },
+      referenceImage: photo,
+      outfitOverride: ARMOR,
+    });
+    const scenesPayload = buildJobPayload(script, { name, age, gender }, photo, heroProfile);
+    let photoForJob = photo;
+    if (photoForJob.length > 780000) {
+      try { photoForJob = await downscaleDataUrl(photo, 768); } catch { /* server enforces the cap */ }
+    }
+    const created = await createFilmJob({
+      title: script.title,
+      endTitle: script.endTitle,
+      tagline: name.trim() ? `Starring ${name.trim()}` : undefined,
+      voice,
+      hero: { name: name.trim(), age, gender },
+      photo: photoForJob,
+      scenes: scenesPayload,
+    }, user.name);
+    if ('error' in created) {
+      setBgStatus(created.error);
+      setBgBusy(false);
+      return;
+    }
+    const jobId = created.jobId;
+    setBgJobId(jobId);
+    setBgStatus('Job saved — filming in the background. You can close this tab; your film will be in My Creations.');
+    pushToast({ type: 'success', title: 'Background film started', description: 'You can close this tab — the film will be finished in My Creations.' });
+    logGenerationJob({ type: 'animation', title: script.title, provider: 'Background Film Service', status: 'completed', summary: `Background job ${jobId} created · ${script.clips.length} clips · 9:16 · ${script.totalSec}s` });
+
+    const poll = async (): Promise<void> => {
+      if (bgCancelRef.current) { setBgBusy(false); return; }
+      const stepped = await stepFilmJob(jobId, user.name).catch(() => null);
+      const job: FilmJobData | null = stepped || (await getFilmJob(jobId, user.name).catch(() => null));
+      if (job) {
+        if (job.status === 'error') {
+          setBgStatus(`Background filming stopped: ${job.error || 'a scene failed'} — open My Creations or try "Generate now in this tab".`);
+          setBgBusy(false);
+          return;
+        }
+        if (job.status === 'assets-ready') {
+          setBgStatus('All scenes filmed — joining your film…');
+          try {
+            const out = await finishFilmJob(job, { isCancelled: () => bgCancelRef.current });
+            const now = new Date().toISOString();
+            const projScenes: AnimationScene[] = script.clips.map((c, i) => ({
+              id: `cine-scene-${i + 1}`, index: i + 1, title: c.title,
+              dialogue: c.dialogue?.line || '', narration: c.narrator || '',
+              visualPrompt: c.action, durationSec: c.durationSec, motion: 'Run', seed: (i + 1) * 131,
+            }));
+            const proj: EkiddyProject = {
+              id: `filmjob-${jobId}`, type: 'animation', title: script.title,
+              idea: `${script.title} — cinematic film`, status: 'completed', sharedToLibrary: false,
+              createdAt: now, updatedAt: now, aspectRatio: '9:16', quality: '720p',
+              characterUploadDataUrl: photo, scenes: projScenes,
+              film: { video: out.blob, extension: out.extension, srt: out.srt, madeAt: now },
+            };
+            saveProject(proj);
+            await completeFilmJob(jobId, user.name).catch(() => undefined);
+            if (filmUrl) URL.revokeObjectURL(filmUrl);
+            setFilmUrl(URL.createObjectURL(out.blob));
+            setFilmExt(out.extension as 'mp4' | 'webm');
+            setBgStatus('Your film is ready — watch it below. It is also saved in My Creations.');
+            pushToast({ type: 'success', title: 'Your film is ready!', description: 'Your background film finished and was saved to My Creations.' });
+          } catch {
+            setBgStatus('All scenes are filmed. The join will finish from My Creations — use "Finish film" there.');
+          }
+          setBgBusy(false);
+          return;
+        }
+        const doneCount = job.scenes.filter((s) => s.state === 'done').length;
+        setBgStatus(`Filming in the background — ${doneCount}/${job.scenes.length} scenes done. You can close this tab; the film will be in My Creations.`);
+      }
+      window.setTimeout(() => { void poll(); }, 20000);
+    };
+    window.setTimeout(() => { void poll(); }, 20000);
   };
 
   const inputStyle: React.CSSProperties = { width: '100%', padding: '0.55rem 0.7rem', borderRadius: 10, border: '1px solid var(--color-border, #d8d8e0)', background: 'var(--color-surface, #fff)', color: 'inherit', fontSize: '0.95rem' };
@@ -295,16 +404,31 @@ export default function CineStudioPage() {
             ))}
           </div>
 
+          <div style={{ marginTop: '0.9rem', maxWidth: 360 }}>
+            <label style={labelStyle}>Storyteller voice</label>
+            <select style={inputStyle} value={voice} onChange={(e) => setVoice(e.target.value)} disabled={busy || bgBusy}>
+              {VOICES.map((v) => (<option key={v.id} value={v.id}>{v.label}</option>))}
+            </select>
+          </div>
+
           {!filmUrl && (
             <div style={{ marginTop: '1rem', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="button" onClick={() => void generate()} disabled={busy} style={{ padding: '0.75rem 1.6rem', borderRadius: 10, border: 'none', background: '#1d9e75', color: '#fff', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.6 : 1 }}>
-                {busy ? 'Filming…' : `Generate the film — ≈ $${estCost.toFixed(2)}`}
+              <button type="button" onClick={() => void generateBackground()} disabled={busy || bgBusy} style={{ padding: '0.75rem 1.6rem', borderRadius: 10, border: 'none', background: '#1d9e75', color: '#fff', fontWeight: 700, cursor: bgBusy ? 'wait' : 'pointer', opacity: busy || bgBusy ? 0.6 : 1 }}>
+                {bgBusy ? 'Filming in background…' : `Generate in background (recommended) — ≈ $${estCost.toFixed(2)}`}
+              </button>
+              <button type="button" onClick={() => void generate()} disabled={busy || bgBusy} style={{ padding: '0.75rem 1.6rem', borderRadius: 10, border: '1px solid var(--color-border, #d8d8e0)', background: 'transparent', color: 'inherit', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', opacity: busy || bgBusy ? 0.6 : 1 }}>
+                {busy ? 'Filming…' : 'Generate now in this tab'}
               </button>
               {busy && (
                 <button type="button" onClick={() => { cancelRef.current = true; }} style={{ padding: '0.75rem 1.2rem', borderRadius: 10, border: '1px solid var(--color-border, #d8d8e0)', background: 'transparent', cursor: 'pointer', fontWeight: 600 }}>
                   Cancel
                 </button>
               )}
+            </div>
+          )}
+          {bgStatus && (
+            <div style={{ marginTop: '0.9rem', border: '1px solid var(--color-border, #e8e8ef)', borderRadius: 12, padding: '0.7rem 0.9rem', fontSize: '0.9rem' }}>
+              <strong>Background film{bgJobId ? ` · job ${bgJobId.slice(-6)}` : ''}:</strong> {bgStatus}
             </div>
           )}
           {(busy || status) && (

@@ -6,6 +6,7 @@ import { hiddenRouteRedirect, isRouteHidden } from '../data/hiddenStudios';
 import { LOGIN_REQUIRED } from '../data/siteConfig';
 import { mergeProjects, normalizeOwner, projectStore, stampProjectOwner } from '../engines/projectStore';
 import { pullProjectsFromCloud, pushProjectToCloud, removeProjectFromCloud } from '../engines/cloudSync';
+import { listFilmJobs, stepFilmJob } from '../engines/filmJobApi';
 import type {
   AppNotification,
   AppSettings,
@@ -255,6 +256,36 @@ export const EkiddyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       cancelled = true;
     };
   }, [currentUsername]);
+
+  // Background film jobs: while any tab of the site is open, advance
+  // the signed-in user's queued/working jobs one step every 30 s
+  // (best-effort and silent). A scheduled driver also steps jobs when
+  // no tab is open; the finished assets are joined from My Creations.
+  const filmJobUsername = state.user.signedIn ? state.user.name : '';
+  useEffect(() => {
+    if (!filmJobUsername) return;
+    let stopped = false;
+    const tick = async () => {
+      try {
+        const jobs = await listFilmJobs(filmJobUsername);
+        for (const j of jobs) {
+          if (stopped) return;
+          if (j.status === 'queued' || j.status === 'working') {
+            await stepFilmJob(j.id, filmJobUsername).catch(() => null);
+          }
+        }
+      } catch {
+        // Background stepping is best-effort; failures stay silent.
+      }
+    };
+    const first = window.setTimeout(() => { void tick(); }, 5000);
+    const iv = window.setInterval(() => { void tick(); }, 30000);
+    return () => {
+      stopped = true;
+      window.clearTimeout(first);
+      window.clearInterval(iv);
+    };
+  }, [filmJobUsername]);
 
   // Private username/password sign-in (Firebase Auth). Only the single
   // owner account is accepted; any other Firebase session, including an

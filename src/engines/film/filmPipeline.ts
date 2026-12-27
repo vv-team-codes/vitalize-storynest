@@ -68,6 +68,9 @@ export interface FilmJob {
   /** Full style block from a shooting script (STYLE section); replaces
    *  the built-in style line in every clip prompt when provided. */
   styleBlock?: string;
+  /** Storyteller voice role key for /api/narrate ('narrator' default,
+   *  also 'luna' | 'max' | 'pip'), chosen by the user in the studio. */
+  narratorVoice?: string;
   /** Target total film length; per-clip duration is derived from it. */
   targetDurationSec?: number;
   captionStyle: CaptionStyle;
@@ -199,7 +202,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     let got: Awaited<ReturnType<typeof fetchVoiceLine>> | null = null;
     for (let a = 0; a < 3; a++) {
       if (a) await sleep(2500);
-      got = await fetchVoiceLine({ text, voice: 'narrator', language: job.language, previousText: spoken[i - 1]?.narration, nextText: spoken[i + 1]?.narration });
+      got = await fetchVoiceLine({ text, voice: job.narratorVoice || 'narrator', language: job.language, previousText: spoken[i - 1]?.narration, nextText: spoken[i + 1]?.narration });
       if ('audioUrl' in got || got.error !== 'unavailable') break;
     }
     if (got && 'audioUrl' in got) {
