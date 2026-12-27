@@ -417,7 +417,7 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
   const storyText = buildStoryText({ title: job.title, tagline: job.tagline, scenes: timings.map((t) => ({ ...t, environment: ledger[t.sceneIndex]?.environment })), locationCards: false });
   if (job.storyTextEnabled && timings.length) {
     const last = timings[timings.length - 1];
-    storyText.push({ id: 'end', kind: 'end', text: (job.title || '').toUpperCase(), start: Math.max(last.filmStart + 1, last.filmEnd - 4), end: last.filmEnd - 0.2 });
+    storyText.push({ id: 'end', kind: 'end', text: (job.title || '').toUpperCase(), sub: job.tagline, start: Math.max(last.filmStart + 1, last.filmEnd - 4), end: last.filmEnd - 0.2 });
   }
   const { width, height } = dimensionsFor(job.ratio, job.quality);
   job.onStatus('Rendering the final movie…');

@@ -81,9 +81,10 @@ export async function finishFilmJob(
   }
 
   // Title + end cards only (no location cards — see filmPipeline).
+  const tagline = job.tagline || (heroName ? `Starring ${heroName}` : undefined);
   const storyText = buildStoryText({
     title: job.title,
-    tagline: job.tagline || (heroName ? `Starring ${heroName}` : undefined),
+    tagline,
     scenes: timings.map((t) => ({ sceneIndex: t.sceneIndex, filmStart: t.filmStart, filmEnd: t.filmEnd })),
     locationCards: false,
   });
@@ -92,6 +93,7 @@ export async function finishFilmJob(
     storyText.push({
       id: 'end', kind: 'end',
       text: (job.endTitle || job.title || '').toUpperCase(),
+      sub: tagline,
       start: Math.max(last.filmStart + 1, last.filmEnd - 4),
       end: last.filmEnd - 0.2,
     });
