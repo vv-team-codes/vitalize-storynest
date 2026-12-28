@@ -21,7 +21,7 @@ import { buildEntry, continuityDirective, type LedgerEntry } from './continuityL
 import { buildClipPrompt, buildStillPrompt } from './promptAssembler';
 import { alignScriptToAsr, cuesFromWords, estimateWordTimes, LANGS, toSrt, validateCaptions, wordErrorRate, type CaptionCue, type TimedWord } from './captions';
 import { decodeAudio, fetchVoiceLine, transcribe } from './speechService';
-import { LEAD_IN_SEC, MIN_RATE, TAIL_SEC, filmDuration, findSilences, planTimeline, type SceneTiming, MUSIC_DUCK_GAIN } from './timeline';
+import { LEAD_IN_SEC, MIN_RATE, TAIL_SEC, bridgeNarrationTimings, filmDuration, findSilences, planTimeline, type SceneTiming, MUSIC_DUCK_GAIN } from './timeline';
 import { buildStoryText } from './storyText';
 import { dimensionsFor, extractEndFrame, renderFilm, type CaptionStyle } from './filmRenderer';
 import { buildReport, detectBlackFrames, detectFreezes, grade, histogramSimilarity, type QualityCheck, type QualityReport } from './qualityChecker';
@@ -234,22 +234,30 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     // reused when it was filmed from the SAME prompt, so a change in
     // the script, the spoken line or the look refilms the scene
     // instead of silently reusing an outdated clip.
-    const clipPrompt = buildClipPrompt({
-      styleLine: job.styleBlock || (job.cinematic
-        ? `Photorealistic live-action Hollywood film, ${style.label.toLowerCase()} mood, real actors, expressive faces, fluid natural movement with weight.`
-        : `Feature-quality cartoon animation, ${style.label.toLowerCase()} mood, expressive faces, fluid natural movement with weight.`),
-      identityLock: '',
-      continuity: sc.usePhoto === false ? '' : directive,
-      scene: sc.visual,
-      shot: shotPrompt(plans[i]),
-      hasAudio: caps.hasAudio,
-      cinematic: !!job.cinematic,
-      noTalk: !clipLine(i),
-      noReference: sc.usePhoto === false,
-      speech: clipLine(i)
-        ? { text: clipLine(i), narration: nativeSpeech && !!spoken[i].narration && !spoken[i].dialogue, speaker: sc.speaker || hero?.name, atSec: sc.dialogueDelaySec }
-        : undefined,
-    });
+    let clipPrompt: string;
+    try {
+      clipPrompt = buildClipPrompt({
+        styleLine: job.styleBlock || (job.cinematic
+          ? `Photorealistic live-action Hollywood film, ${style.label.toLowerCase()} mood, real actors, expressive faces, fluid natural movement with weight.`
+          : `Feature-quality cartoon animation, ${style.label.toLowerCase()} mood, expressive faces, fluid natural movement with weight.`),
+        identityLock: '',
+        continuity: sc.usePhoto === false ? '' : directive,
+        scene: sc.visual,
+        shot: shotPrompt(plans[i]),
+        hasAudio: caps.hasAudio,
+        cinematic: !!job.cinematic,
+        noTalk: !clipLine(i),
+        noReference: sc.usePhoto === false,
+        speech: clipLine(i)
+          ? { text: clipLine(i), narration: nativeSpeech && !!spoken[i].narration && !spoken[i].dialogue, speaker: sc.speaker || hero?.name, atSec: sc.dialogueDelaySec }
+          : undefined,
+      });
+    } catch (e) {
+      // The prompt assembler refuses to build a prompt that would
+      // lose a scene's spoken line — surface that instead of
+      // silently filming a mute clip.
+      return { error: e instanceof Error ? e.message : 'A scene prompt could not be built.' };
+    }
 
     const savedClip = job.resume.clips[i] as { prompt?: string } | undefined;
     const reused = savedClip?.prompt === clipPrompt ? savedUrl(job.resume.clips[i]) : null;
@@ -317,7 +325,12 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
     for (let a = 0; a < 3 && !url; a++) {
       if (job.isCancelled()) return { error: 'cancelled' };
       if (a) await sleep(4000 * a);
-      const sub = await submitVideoClip({ prompt: safeRewrite(clipPrompt, a), duration: sceneSec(i), aspectRatio: job.ratio, withAudio: caps.hasAudio, firstFrameImage: firstFrame, characterImage: sc.usePhoto === false ? undefined : (firstStill || job.photo), identityLock: !!hero && sc.usePhoto !== false, characterLock: lock, seed: job.seed });
+      // `speech` must be declared when the clip has a spoken line:
+      // the video endpoint appends "No speech, mouths stay closed"
+      // to every prompt unless speech is set (the background path's
+      // server sets it from the scene's dialogue — the in-tab path
+      // never did, which helped mute the hero's lines on 28 Dec).
+      const sub = await submitVideoClip({ prompt: safeRewrite(clipPrompt, a), duration: sceneSec(i), aspectRatio: job.ratio, withAudio: caps.hasAudio, speech: !!clipLine(i), firstFrameImage: firstFrame, characterImage: sc.usePhoto === false ? undefined : (firstStill || job.photo), identityLock: !!hero && sc.usePhoto !== false, characterLock: lock, seed: job.seed });
       if ('error' in sub) { if (sub.error === 'limit' || sub.error === 'paid-plan' || sub.error === 'not-configured') break; continue; }
       const w = await waitForVideoClip(sub.jobId, (p) => job.onProgress(Math.round(base + (70 / N) * (p / 100))), job.isCancelled);
       if ('videoUrl' in w) url = w.videoUrl;
@@ -350,17 +363,21 @@ export async function runFilm(job: FilmJob): Promise<FilmResult | { error: strin
   }
   const timingInput = [];
   for (const i of order) timingInput.push({ sceneIndex: i, clipSec: await clipDuration(clipUrls.get(i)!, sceneSec(i)), voiceSec: voiceDur.get(i) ?? null });
-  const timings = planTimeline(timingInput);
-  // A script may place the narration later inside its scene (e.g.
-  // dialogue first, narrator after): shift its window accordingly.
-  for (const tm of timings) {
-    const d = job.scenes[tm.sceneIndex].narratorDelaySec;
-    if (d && tm.voiceStart !== null && tm.voiceEnd !== null) {
-      tm.voiceStart = Math.round((tm.voiceStart + d) * 1000) / 1000;
-      tm.voiceEnd = Math.round((tm.voiceEnd + d) * 1000) / 1000;
-      tm.fits = tm.voiceEnd <= tm.filmEnd + 1e-6;
-    }
-  }
+  // No dissolve overlap at the joins: the title and end cards are
+  // OVERLAYS on the first/last clips (see buildStoryText and the end
+  // card below), not extra time, so the delivered film is exactly
+  // the sum of the clip durations the script promises (the 0.35 s
+  // dissolve used to shave ~2.5 s off a 90 s film).
+  const timings = planTimeline(timingInput, { dissolve: 0 });
+  // Narration placement: a scene's own delay is honoured (finale),
+  // otherwise the storyteller bridges each join — starting up to
+  // 1.5 s before the scene's visual, over the previous clip's tail,
+  // with 1 s of clearance after any previous dialogue window.
+  bridgeNarrationTimings(timings, job.scenes.map((s, i) => ({
+    narrationDelaySec: s.narratorDelaySec,
+    dialogueText: spoken[i]?.dialogue || '',
+    dialogueDelaySec: s.dialogueDelaySec,
+  })));
 
   // ---- 4. captions from the generated audio ----
   const cues: CaptionCue[] = [];

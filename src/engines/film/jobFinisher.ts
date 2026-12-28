@@ -9,7 +9,7 @@
 
 import { cuesFromWords, estimateWordTimes, LANGS, toSrt, type CaptionCue } from './captions';
 import { decodeAudio } from './speechService';
-import { planTimeline } from './timeline';
+import { bridgeNarrationTimings, planTimeline } from './timeline';
 import { buildStoryText } from './storyText';
 import { dimensionsFor, renderFilm } from './filmRenderer';
 import type { FilmJobData } from '../filmJobApi';
@@ -45,18 +45,21 @@ export async function finishFilmJob(
     if (buf) voiceDur.set(i, buf.duration);
   }
 
-  // Timeline (speech-fitted), then the narration-delay shift.
+  // Timeline (speech-fitted) with NO dissolve overlap — the title
+  // and end cards overlay the first/last clips, so the film is
+  // exactly the sum of its clip durations — then narration
+  // placement identical to the in-tab finisher: a scene's own delay
+  // is honoured (finale), otherwise the storyteller bridges each
+  // join (up to 1.5 s early, 1 s clear of any previous dialogue).
   const timings = planTimeline(
     scenes.map((s, i) => ({ sceneIndex: i, clipSec: s.durationSec, voiceSec: voiceDur.get(i) ?? null })),
+    { dissolve: 0 },
   );
-  for (const tm of timings) {
-    const d = scenes[tm.sceneIndex].narrationDelaySec;
-    if (d && tm.voiceStart !== null && tm.voiceEnd !== null) {
-      tm.voiceStart = Math.round((tm.voiceStart + d) * 1000) / 1000;
-      tm.voiceEnd = Math.round((tm.voiceEnd + d) * 1000) / 1000;
-      tm.fits = tm.voiceEnd <= tm.filmEnd + 1e-6;
-    }
-  }
+  bridgeNarrationTimings(timings, scenes.map((s) => ({
+    narrationDelaySec: s.narrationDelaySec,
+    dialogueText: s.dialogueText || '',
+    dialogueDelaySec: s.dialogueDelaySec,
+  })));
 
   // Captions: narration from estimated word times at its timeline
   // position (no speaker label); dialogue estimated at its position

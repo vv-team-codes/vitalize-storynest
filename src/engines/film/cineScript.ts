@@ -62,14 +62,14 @@ export function buildEarthDefender(hero: CineHero): CineScript {
     {
       id: 'invasion', title: 'The Invasion', durationSec: 15, usePhoto: false,
       camera: 'Smooth aerial shot rising over New York Harbor and the eco-city, then tilting up to the sky.',
-      action: `0–5s: a bright, peaceful futuristic eco-city — Manhattan's skyline across the Hudson River, sleek white-and-glass towers, lush green parks and flying monorails over New York Harbor. 5–10s: fluffy clouds swirl into deep purple storm clouds above the harbor. 10–15s: ${WARSHIP} emerges from the clouds and casts a huge shadow over the city; dozens of small alien scout drones fly out; people in the streets look up in amazement.`,
+      action: `0–5s: a bright, peaceful futuristic eco-city — Manhattan's skyline across the Hudson River, sleek white-and-glass towers, lush green parks and flying monorails over New York Harbor. 5–10s: fluffy clouds swirl into deep purple storm clouds above the harbor. 10–15s: ${WARSHIP} emerges from the clouds and casts a huge shadow over the city; dozens of small alien scout drones fly out; far below, the tiny silhouettes of distant crowds in the streets look up in amazement — no person close to the camera, no child anywhere in the scene.`,
       sound: 'Cheerful futuristic synth turning into an adventurous orchestral swell, low ship hum, rushing wind.',
       narrator: "It was a bright, peaceful day on Earth. Suddenly, a giant alien warship appeared from a distant galaxy, coming to steal Earth's precious resources!",
     },
     {
       id: 'jets', title: 'Jets Launch', durationSec: 8, usePhoto: false,
-      camera: 'Low angle on the runway as sleek jets take off.',
-      action: 'Sleek futuristic fighter jets blast off from a runway on the New Jersey side of New York Harbor, climbing into the stormy purple sky over the bay toward the alien warship.',
+      camera: 'Low angle on the empty runway as sleek jets take off.',
+      action: 'Sleek futuristic fighter jets blast off from a runway on the New Jersey side of New York Harbor, climbing into the stormy purple sky over the bay toward the alien warship. The runway and the sky are empty of people — jets, machines and clouds only; no person runs, stands or appears anywhere in this scene.',
       sound: 'Roaring jet engines, rushing wind.',
       narrator: "Earth's fighter jets launched and defences activated, but the warship was too powerful!",
     },
@@ -99,8 +99,8 @@ export function buildEarthDefender(hero: CineHero): CineScript {
     },
     {
       id: 'alien', title: 'The Alien Commander', durationSec: 5, usePhoto: false,
-      camera: 'Steady close-up of the alien commander.',
-      action: 'A funny, round green alien commander with big eyes panics on the bridge of his warship as the lights flicker and fail around him.',
+      camera: 'Steady close-up of the alien commander — only the alien commander in frame, no other characters, no one listening in the foreground.',
+      action: 'A funny, round green alien commander with big eyes panics on the bridge of his warship as the lights flicker and fail around him. He is completely alone in the shot — only the alien commander in frame, no other characters anywhere in the picture.',
       sound: 'Power-down hum, flickering electrical sparks.',
       dialogue: { speaker: 'Alien Commander', line: "Impossible! We're losing power! Retreat!", delaySec: 0 },
     },

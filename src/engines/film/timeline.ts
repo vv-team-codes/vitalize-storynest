@@ -80,6 +80,80 @@ export function filmDuration(t: SceneTiming[]): number {
   return t.length ? t[t.length - 1].filmEnd : 0;
 }
 
+export interface NarrationSceneInfo {
+  /** Scene's own narration delay (e.g. the finale, where the hero's
+   *  line opens the clip and the storyteller follows at 6 s). A scene
+   *  with a delay keeps it exactly — it is never bridged earlier. */
+  narrationDelaySec?: number;
+  /** The scene's in-clip dialogue line ('' / omitted = none). */
+  dialogueText?: string;
+  /** When the dialogue starts inside its scene. */
+  dialogueDelaySec?: number;
+}
+
+const WORDS_PER_SEC_NARRATION = 2.5;
+const lineSeconds = (text: string) => text.trim().split(/\s+/).filter(Boolean).length / WORDS_PER_SEC_NARRATION;
+
+/**
+ * Narration placement at the join (owner request, 28 Dec 2026): the
+ * storyteller BRIDGES the cuts — each scene's narration (except the
+ * first scene's, and except a scene with its own narration delay)
+ * starts up to `bridgeSec` BEFORE its scene's visual start, over the
+ * tail of the previous clip, so the story flows across the join
+ * instead of restarting at every cut. Two hard limits:
+ *  - it never crowds the previous scene's dialogue: at least
+ *    `clearanceSec` (default 1 s) must remain after the previous
+ *    dialogue window (its delay + estimated line length) ends; if
+ *    bridging would collide, the narration stays at its planned
+ *    in-scene start instead;
+ *  - it never overlaps the previous scene's narration or its OWN
+ *    scene's dialogue window (shifted later if it ever would).
+ * Mutates and returns the timings (both finishers share this).
+ */
+export function bridgeNarrationTimings(
+  timings: SceneTiming[],
+  scenes: NarrationSceneInfo[],
+  opts: { bridgeSec?: number; clearanceSec?: number } = {},
+): SceneTiming[] {
+  const bridgeSec = opts.bridgeSec ?? 1.5;
+  const clearanceSec = opts.clearanceSec ?? 1.0;
+  const shift = (tm: SceneTiming, by: number) => {
+    tm.voiceStart = round((tm.voiceStart as number) + by);
+    tm.voiceEnd = round((tm.voiceEnd as number) + by);
+    tm.fits = (tm.voiceEnd as number) <= tm.filmEnd + 1e-6;
+  };
+  timings.forEach((tm, i) => {
+    if (tm.voiceStart === null || tm.voiceEnd === null) return;
+    const info = scenes[tm.sceneIndex] || {};
+    const delay = info.narrationDelaySec ?? 0;
+    if (delay > 0) {
+      // The scene's own delay wins outright (finale: hero speaks
+      // first, storyteller at +6 s) — apply it, never bridge.
+      shift(tm, delay);
+    } else if (i > 0) {
+      let earliest = tm.filmStart - bridgeSec;
+      const prev = timings[i - 1];
+      const prevInfo = scenes[prev.sceneIndex] || {};
+      if (prevInfo.dialogueText && prevInfo.dialogueText.trim()) {
+        const prevDlgEnd = prev.filmStart + (prevInfo.dialogueDelaySec ?? 0.3) + lineSeconds(prevInfo.dialogueText);
+        earliest = Math.max(earliest, prevDlgEnd + clearanceSec);
+      }
+      if (prev.voiceEnd !== null) earliest = Math.max(earliest, prev.voiceEnd + 0.15);
+      if (earliest < tm.voiceStart) shift(tm, earliest - tm.voiceStart);
+      // else: bridging would collide — narration starts at the
+      // scene boundary as planned.
+    }
+    // Own-scene dialogue guard: the storyteller never talks over
+    // this scene's own spoken line.
+    if (info.dialogueText && info.dialogueText.trim() && tm.voiceStart !== null && tm.voiceEnd !== null) {
+      const dStart = tm.filmStart + (info.dialogueDelaySec ?? 0.3);
+      const dEnd = dStart + lineSeconds(info.dialogueText);
+      if (tm.voiceStart < dEnd && tm.voiceEnd > dStart) shift(tm, dEnd + 0.3 - tm.voiceStart);
+    }
+  });
+  return timings;
+}
+
 /** Music gain automation: ducks under every voice line. */
 export function duckingPoints(t: SceneTiming[]): { time: number; gain: number }[] {
   const pts: { time: number; gain: number }[] = [{ time: 0, gain: MUSIC_BED_GAIN }];

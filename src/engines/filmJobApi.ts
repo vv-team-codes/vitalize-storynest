@@ -105,9 +105,40 @@ async function post(body: Record<string, unknown>, username?: string): Promise<R
   }
 }
 
+// Plain-language versions of the server's create-job error codes
+// (api/_film-job.js). The old code discarded the server's response
+// and always claimed the service "is not ready yet" — which is how a
+// simple "photo-too-large" rejection sent the owner hunting for a
+// broken service on 28 Dec 2026.
+const CREATE_ERROR_MESSAGES: Record<string, string> = {
+  'photo-too-large': 'That photo is too large to start a background film — try a smaller photo or use "Generate now" instead.',
+  'bad-photo': 'That photo could not be read by the background film service — try a different photo or use "Generate now" instead.',
+  'bad-scenes': 'The background film service could not read this film script — please use "Generate now" instead.',
+  'bad-request': 'The background film service could not read that request — please use "Generate now" instead.',
+  'auth': 'Your sign-in was not accepted by the background film service — sign in again, or use "Generate now" instead.',
+  'not-ready': 'The background film service is not ready yet — use "Generate now" instead.',
+  'storage': 'The background film service could not save the job just now — please try again, or use "Generate now" instead.',
+};
+
 export async function createFilmJob(payload: FilmJobCreatePayload, username?: string): Promise<{ jobId: string } | { error: string }> {
-  const r = await post({ action: 'film-create', ...payload }, username);
-  if (r && typeof r.jobId === 'string') return { jobId: r.jobId };
+  let data: Record<string, unknown> | null = null;
+  try {
+    const res = await fetch(FILM_JOB_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(await filmJobHeaders(username)) },
+      body: JSON.stringify({ action: 'film-create', ...payload }),
+    });
+    // Read the body even on an error status: the server explains
+    // itself in its JSON `error` field, and the user deserves the
+    // real reason, not a generic guess.
+    data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (res.ok && data && typeof data.jobId === 'string') return { jobId: data.jobId };
+  } catch {
+    data = null; // network failure — generic fallback below
+  }
+  const code = data && typeof data.error === 'string' ? data.error : '';
+  if (code && CREATE_ERROR_MESSAGES[code]) return { error: CREATE_ERROR_MESSAGES[code] };
+  if (code) return { error: `The background film service reported a problem (${code}) — use "Generate now" instead.` };
   return { error: 'The background film service is not ready yet — use "Generate now" instead.' };
 }
 

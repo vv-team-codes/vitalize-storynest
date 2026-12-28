@@ -89,8 +89,14 @@ const NO_TALK_RULE = 'No character speaks or talks in this clip; every mouth sta
 
 /** For scenes filmed without the child's photo (villains, crowds,
  *  places): the face-lock rule must not appear, or the model may
- *  invent a child to satisfy it. */
-const NO_HERO_RULE = 'This scene contains no child hero: every character is an original character created for this scene only.';
+ *  invent a child to satisfy it. Hardened after the 28 Dec 2026 test
+ *  film, where the model invented a different girl as the "hero" of
+ *  the no-photo invasion/runway scenes: the rule now explicitly
+ *  forbids any child/superhero/protagonist figure and overrides the
+ *  "same child" wording in the style rule. The scene's OWN described
+ *  adult characters (a commander, an alien) are unaffected — what is
+ *  banned is an invented child or any extra foreground person. */
+const NO_HERO_RULE = 'NO CHILD IN THIS SCENE: no child, no kid, no superhero, no main character and no protagonist appears in this scene at all — any "same child" continuity wording elsewhere in this prompt does NOT apply here. The only people are the adult characters this scene itself describes; background crowds, if any, are only distant adult silhouettes far away, tiny in frame, never in the foreground, never looking at the camera. Never invent a child, a young hero, or any extra foreground person.';
 
 /** Removes speaking instructions from scene text for narrator mode
  *  (storyboard visuals sometimes embed "speaks aloud…" directions). */
@@ -130,7 +136,7 @@ export function buildClipPrompt(input: {
           ? `Sound: ${input.speech.speaker || 'The hero'} stays silent, mouth closed, for the first ${Math.round(input.speech.atSec)} seconds of the clip, then speaks aloud with clear matching lip movement, saying exactly: "${input.speech.text.trim()}" Only that one line is spoken in this clip. Natural ambience and a soft score underneath.`
           : `Sound: ${input.speech.speaker || 'The hero'} speaks aloud with clear matching lip movement, saying exactly: "${input.speech.text.trim()}" Natural ambience and a soft score underneath.`
       : null;
-  return assemble([
+  const out = assemble([
     // Written like a shot: what happens, camera, place, look, sound, then the locks.
     { text: `ACTION: ${input.noTalk ? muteSpeechDirections(stripDialogue(input.scene)) : stripDialogue(input.scene)}`, priority: 1, order: 1 },
     { text: `CAMERA: ${input.shot}`, priority: 3, order: 2 },
@@ -143,6 +149,14 @@ export function buildClipPrompt(input: {
     ...(input.noTalk ? [{ text: NO_TALK_RULE, priority: 0, order: 10, fixed: true }] : []),
     {
       order: 6,
+      // The speech instruction is FIXED (never shrunk). Root cause of
+      // the mute hero lines in the 28 Dec 2026 test film: this part
+      // used to be the least-important flexible part (priority 5), so
+      // assemble() deleted it entirely whenever a photo scene's prompt
+      // ran over the limit — the model was then filmed with no Sound
+      // section at all and stayed silent. Style/camera/continuity now
+      // absorb the trimming instead.
+      fixed: !!speechPart,
       text: speechPart
         ? speechPart
         : input.hasAudio
@@ -153,6 +167,16 @@ export function buildClipPrompt(input: {
       priority: 5,
     },
   ]);
+  // Guard: a scene with a spoken line must never reach the video
+  // service without that line in its prompt. Fail loudly instead of
+  // silently generating a mute clip.
+  if (!input.noTalk && input.hasAudio && input.speech && input.speech.text.trim()) {
+    const line = input.speech.text.trim();
+    if (!out.includes(`"${line}"`)) {
+      throw new Error(`The spoken line would be lost in this scene's filming prompt: "${line}". The prompt ran over the length limit even after trimming — shorten the scene's action text and try again.`);
+    }
+  }
+  return out;
 }
 
 export function buildStillPrompt(input: {
@@ -166,7 +190,7 @@ export function buildStillPrompt(input: {
   noReference?: boolean;
 }): string {
   const faceSentence = input.noReference
-    ? 'Every character is an original character created for this scene; no child hero appears in this scene.'
+    ? 'No child, no superhero and no main character appears in this scene. Every character is an original character created for this scene only — the adult characters this scene itself describes; background people, if any, are only distant adult silhouettes far away, never in the foreground, never a child. (The still sets the clip\'s first frame, so an invented child here would star in the clip.)'
     : 'Main character IS the exact person in reference image 1 (same face, eyes, nose, skin, hair, age, any angle; reference 1 is the only face authority, never copy a different face).';
   return assemble([
     {

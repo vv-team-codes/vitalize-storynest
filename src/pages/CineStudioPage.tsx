@@ -225,10 +225,41 @@ export default function CineStudioPage() {
       referenceImage: photo,
       outfitOverride: ARMOR,
     });
-    const scenesPayload = buildJobPayload(script, { name, age, gender }, photo, heroProfile);
+    let scenesPayload: ReturnType<typeof buildJobPayload>;
+    try {
+      scenesPayload = buildJobPayload(script, { name, age, gender }, photo, heroProfile);
+    } catch (e) {
+      // The prompt assembler refuses to build a payload that would
+      // lose a scene's spoken line — show that instead of starting
+      // a job that films mute clips.
+      const msg = e instanceof Error ? e.message : 'The film script could not be prepared for background filming.';
+      setBgStatus(msg);
+      pushToast({ type: 'error', title: 'Background film not started', description: msg });
+      setBgBusy(false);
+      return;
+    }
+    // The server caps the job photo at 700 KB. NEVER fall back to
+    // the original oversized photo (the old code did exactly that
+    // when downscaling failed, and the create call bounced with
+    // "photo-too-large"): shrink stepwise 768 → 640 → 512 px until
+    // it fits, and stop with a clear error if it still doesn't.
+    const photoBytes = (d: string) => Math.floor(((d.split(',')[1] || '').length * 3) / 4);
     let photoForJob = photo;
-    if (photoForJob.length > 780000) {
-      try { photoForJob = await downscaleDataUrl(photo, 768); } catch { /* server enforces the cap */ }
+    if (photoBytes(photoForJob) > 650000) {
+      let shrunk = '';
+      for (const w of [768, 640, 512]) {
+        try { shrunk = await downscaleDataUrl(photo, w); } catch { shrunk = ''; }
+        if (shrunk && photoBytes(shrunk) <= 650000) break;
+        shrunk = '';
+      }
+      if (!shrunk) {
+        const msg = 'That photo is too large to start a background film — try a smaller photo or use "Generate now in this tab" instead.';
+        setBgStatus(msg);
+        pushToast({ type: 'error', title: 'Photo too large', description: msg });
+        setBgBusy(false);
+        return;
+      }
+      photoForJob = shrunk;
     }
     const created = await createFilmJob({
       title: script.title,
