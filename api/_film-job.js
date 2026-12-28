@@ -90,7 +90,10 @@ async function blobPut(pathname, bytes, contentType) {
     },
     body: bytes,
   });
-  if (!res.ok) throw new Error(`blob put ${res.status}`);
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`blob put ${res.status}: ${detail.slice(0, 200)}`);
+  }
   return res.json();
 }
 
@@ -469,7 +472,7 @@ module.exports = async function handler(req, res) {
       default:
         return res.status(400).json({ error: 'bad-request' });
     }
-  } catch {
-    return res.status(502).json({ error: 'storage' });
+  } catch (err) {
+    return res.status(502).json({ error: 'storage', detail: String((err && err.message) || err).slice(0, 300) });
   }
 };
