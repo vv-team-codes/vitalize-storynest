@@ -26,7 +26,7 @@ export function buildKnightKingdom(hero: CineHero): CineScript {
   const styleBlock =
     'Filmed on location in a Bavarian castle kingdom: a tall white storybook castle with blue turrets on a green hill above a colourful half-timbered village, market square and mountain meadows — under bright alpine sunshine. High-end live-action cinematic family adventure film: photorealistic real actors and real locations, Hollywood production quality, vibrant colours, expressive performances, soft dramatic lighting, glowing energy effects, smooth camera motion, vertical 9:16 framing. Exciting and heroic, never scary. Not a cartoon, not animation.';
   const heroBlock =
-    `The ${g} is the same child as in @Image1: same face and hair, face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old knight superhero with a confident smile and expressive eyes. Shining silver knight armor with gold trim, a glowing sun emblem on the chest, silver gauntlets, no helmet, no cape.`;
+    `The ${g} is the same child as in @Image1 — face a 100% match to the photo: same facial features, eyes, nose, mouth, face shape, skin tone and hairstyle; never beautified, never age-shifted, never swapped for a different or generic child; face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old knight superhero with a confident smile and expressive eyes. Shining silver knight armor with gold trim, a glowing sun emblem on the chest, silver gauntlets, no helmet, no cape.`;
   const clips: CineClip[] = [
     {
       id: 'kingdom', title: 'The Castle Kingdom', durationSec: 15, usePhoto: false,

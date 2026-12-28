@@ -22,7 +22,7 @@ export function buildStarDefender(hero: CineHero): CineScript {
   const styleBlock =
     'Filmed on location at a Moon base and the orbiting station above it: white habitat domes in a grey lunar crater, the blue Earth shining in the black sky, and a great ring station in orbit — under crisp starlight. High-end live-action cinematic family adventure film: photorealistic real actors and real locations, Hollywood production quality, vibrant colours, expressive performances, soft dramatic lighting, glowing energy effects, smooth camera motion, vertical 9:16 framing. Exciting and heroic, never scary. Not a cartoon, not animation.';
   const heroBlock =
-    `The ${g} is the same child as in @Image1: same face and hair, face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old space superhero with a confident smile and expressive eyes. Sleek white-and-orange space armor, a glowing star emblem on the chest, silver gauntlets, the clear helmet visor flipped up so the face is uncovered, no cape.`;
+    `The ${g} is the same child as in @Image1 — face a 100% match to the photo: same facial features, eyes, nose, mouth, face shape, skin tone and hairstyle; never beautified, never age-shifted, never swapped for a different or generic child; face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old space superhero with a confident smile and expressive eyes. Sleek white-and-orange space armor, a glowing star emblem on the chest, silver gauntlets, the clear helmet visor flipped up so the face is uncovered, no cape.`;
   const clips: CineClip[] = [
     {
       id: 'moon-base', title: 'The Moon Base', durationSec: 15, usePhoto: false,

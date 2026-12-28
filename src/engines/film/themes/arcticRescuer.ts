@@ -22,7 +22,7 @@ export function buildArcticRescuer(hero: CineHero): CineScript {
   const styleBlock =
     'Filmed on location at an Arctic ice village under the northern lights: colourful wooden houses on the snow, a frozen bay of blue-white ice, and green and violet aurora rippling across the dusk sky. High-end live-action cinematic family adventure film: photorealistic real actors and real locations, Hollywood production quality, vibrant colours, expressive performances, soft dramatic lighting, glowing energy effects, smooth camera motion, vertical 9:16 framing. Exciting and heroic, never scary. Not a cartoon, not animation.';
   const heroBlock =
-    `The ${g} is the same child as in @Image1: same face and hair, face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old arctic superhero with a confident smile and expressive eyes. Warm white-and-ice-blue polar armor with silver trim, a glowing snowflake emblem on the chest, cosy fur-lined gauntlets, the hood down so the face is uncovered, no cape.`;
+    `The ${g} is the same child as in @Image1 — face a 100% match to the photo: same facial features, eyes, nose, mouth, face shape, skin tone and hairstyle; never beautified, never age-shifted, never swapped for a different or generic child; face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old arctic superhero with a confident smile and expressive eyes. Warm white-and-ice-blue polar armor with silver trim, a glowing snowflake emblem on the chest, cosy fur-lined gauntlets, the hood down so the face is uncovered, no cape.`;
   const clips: CineClip[] = [
     {
       id: 'ice-village', title: 'The Ice Village', durationSec: 15, usePhoto: false,

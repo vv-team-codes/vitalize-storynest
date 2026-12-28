@@ -26,8 +26,16 @@ export const NO_GARLAND_RULE =
 // copies of the hero. Both rules are now fixed parts of every prompt.
 export const OCCUPATION_LOGIC_RULE =
   'OCCUPATION LOGIC: Doctor treats HUMAN patients only, NEVER animal patients; Veterinarian treats animal patients; Teacher teaches human students; Police/Firefighter help the public; animals only where logically fitting, never illogical patient/client/student.';
+// Face identity (owner requirement, 28 Dec 2026): the hero's face
+// must be a 100% match to the uploaded photo. This ONE constant is
+// the only place that wording lives — FACE_RULE carries it into
+// every clip prompt AND every still prompt (buildStillPrompt includes
+// FACE_RULE and points at this rule), so stills and clips can never
+// drift apart.
+export const FACE_IDENTITY_RULE =
+  "FACE IDENTITY — 100% MATCH REQUIRED: the hero's face must be identical to the child in the reference photo at ANY angle (front, side profile, three-quarter view, turned head) — same facial features, eyes, nose, mouth, face shape, skin tone and hairstyle. Do not beautify, do not age-shift, do not substitute a different or generic child. The face stays fully uncovered — no mask, no eye mask, no helmet, no visor — and recognisably the same child in every shot. Any other people have their own clearly different faces, hair and clothes — never copies of the hero.";
 export const FACE_RULE =
-  "FACE LOCK: same child as the original photo at ANY angle (front, side profile, three-quarter view, turned head) — same face shape, eyes, nose, skin tone and hair, recognisably the same person in every frame, never a different or generic face. Hero's face fully visible and uncovered: no mask, no eye mask, no helmet, no visor. Any other people have their own clearly different faces, hair and clothes — never copies of the hero. " + NO_GARLAND_RULE + " " + OCCUPATION_LOGIC_RULE;
+  FACE_IDENTITY_RULE + " " + NO_GARLAND_RULE + " " + OCCUPATION_LOGIC_RULE;
 
 export const REFERENCE_STYLE_RULE =
   'Cartoonistic animation illustration like the reference storybook: hand-painted animated-film art, NOT semi-realistic/photorealistic/anime/chibi; rich lush magical background (flowers, lanterns, waterfalls, golden light), people/animals only where logically fitting for the job/story (Doctor=HUMAN patients only, never animal patients; Veterinarian=animal patients). Same child, same face and same outfit every scene.';
@@ -191,7 +199,7 @@ export function buildStillPrompt(input: {
 }): string {
   const faceSentence = input.noReference
     ? 'No child, no superhero and no main character appears in this scene. Every character is an original character created for this scene only — the adult characters this scene itself describes; background people, if any, are only distant adult silhouettes far away, never in the foreground, never a child. (The still sets the clip\'s first frame, so an invented child here would star in the clip.)'
-    : 'Main character IS the exact person in reference image 1 (same face, eyes, nose, skin, hair, age, any angle; reference 1 is the only face authority, never copy a different face).';
+    : 'Main character IS the exact person in reference image 1 — the only face authority; never copy a different face (the FACE IDENTITY 100% MATCH rule in this prompt applies in full).';
   return assemble([
     {
       text: input.cinematic

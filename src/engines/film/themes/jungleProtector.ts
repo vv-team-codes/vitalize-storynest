@@ -22,7 +22,7 @@ export function buildJungleProtector(hero: CineHero): CineScript {
   const styleBlock =
     'Filmed on location in the Amazon rainforest: a canopy village of wooden walkways and treehouses high in the giant kapok trees, a winding brown river below and a sunny animal sanctuary in a forest clearing — under warm tropical light. High-end live-action cinematic family adventure film: photorealistic real actors and real locations, Hollywood production quality, vibrant colours, expressive performances, soft dramatic lighting, glowing energy effects, smooth camera motion, vertical 9:16 framing. Exciting and heroic, never scary. Not a cartoon, not animation.';
   const heroBlock =
-    `The ${g} is the same child as in @Image1: same face and hair, face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old jungle superhero with a confident smile and expressive eyes. Rugged emerald explorer armor with vine-green trim, a glowing leaf emblem on the chest, sturdy vine-weave gauntlets, no cape.`;
+    `The ${g} is the same child as in @Image1 — face a 100% match to the photo: same facial features, eyes, nose, mouth, face shape, skin tone and hairstyle; never beautified, never age-shifted, never swapped for a different or generic child; face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old jungle superhero with a confident smile and expressive eyes. Rugged emerald explorer armor with vine-green trim, a glowing leaf emblem on the chest, sturdy vine-weave gauntlets, no cape.`;
   const clips: CineClip[] = [
     {
       id: 'canopy-village', title: 'The Canopy Village', durationSec: 15, usePhoto: false,

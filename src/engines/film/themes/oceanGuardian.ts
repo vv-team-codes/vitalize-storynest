@@ -22,7 +22,7 @@ export function buildOceanGuardian(hero: CineHero): CineScript {
   const styleBlock =
     'Filmed on location at Miami Beach and the coral reef below it: pastel Art Deco beachfront, white sand and turquoise water above, and beneath the surface a hidden glass-domed reef city among coral gardens — under bright tropical sunshine. High-end live-action cinematic family adventure film: photorealistic real actors and real locations, Hollywood production quality, vibrant colours, expressive performances, soft dramatic lighting, glowing energy effects, smooth camera motion, vertical 9:16 framing. Exciting and heroic, never scary. Not a cartoon, not animation.';
   const heroBlock =
-    `The ${g} is the same child as in @Image1: same face and hair, face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old ocean superhero with a confident smile and expressive eyes. Sleek teal-and-silver ocean armor, a glowing wave emblem on the chest, pearl-white gauntlets that ripple with water light, no cape.`;
+    `The ${g} is the same child as in @Image1 — face a 100% match to the photo: same facial features, eyes, nose, mouth, face shape, skin tone and hairstyle; never beautified, never age-shifted, never swapped for a different or generic child; face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old ocean superhero with a confident smile and expressive eyes. Sleek teal-and-silver ocean armor, a glowing wave emblem on the chest, pearl-white gauntlets that ripple with water light, no cape.`;
   const clips: CineClip[] = [
     {
       id: 'reef-kingdom', title: 'The Reef Kingdom', durationSec: 15, usePhoto: false,

@@ -22,7 +22,7 @@ export function buildDinoRanger(hero: CineHero): CineScript {
   const styleBlock =
     'Filmed on location in a hidden dinosaur valley in Utah red-rock canyon country: towering red cliffs, a clear river, fern meadows and an old wooden bridge across the canyon — under golden desert light. High-end live-action cinematic family adventure film: photorealistic real actors and real locations, Hollywood production quality, vibrant colours, expressive performances, soft dramatic lighting, glowing energy effects, smooth camera motion, vertical 9:16 framing. Exciting and heroic, never scary. Not a cartoon, not animation.';
   const heroBlock =
-    `The ${g} is the same child as in @Image1: same face and hair, face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old dinosaur ranger superhero with a confident smile and expressive eyes. Sturdy khaki ranger armor with fern-green trim, a glowing dinosaur-footprint emblem on the chest, sturdy gauntlets, no cape.`;
+    `The ${g} is the same child as in @Image1 — face a 100% match to the photo: same facial features, eyes, nose, mouth, face shape, skin tone and hairstyle; never beautified, never age-shifted, never swapped for a different or generic child; face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old dinosaur ranger superhero with a confident smile and expressive eyes. Sturdy khaki ranger armor with fern-green trim, a glowing dinosaur-footprint emblem on the chest, sturdy gauntlets, no cape.`;
   const clips: CineClip[] = [
     {
       id: 'hidden-valley', title: 'The Hidden Valley', durationSec: 15, usePhoto: false,

@@ -378,6 +378,9 @@ export default function CineStudioPage() {
             </div>
           </div>
         </div>
+        <p style={{ fontSize: '0.85rem', opacity: 0.75, margin: '0.7rem 0 0' }}>
+          Best results: a clear head-and-shoulders photo, face looking at the camera, well lit, nothing covering the face, one child only. A full-body photo also works, but the face will be smaller and the match weaker.
+        </p>
       </section>
 
       {/* 2 — Theme */}

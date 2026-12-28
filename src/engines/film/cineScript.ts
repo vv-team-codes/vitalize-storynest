@@ -57,7 +57,7 @@ export function buildEarthDefender(hero: CineHero): CineScript {
   const styleBlock =
     'Filmed on location over New York Harbor: a bright, futuristic eco–New York City across the Hudson River — white-and-glass towers, lush green parks, sleek flying monorails — under a bright sky. High-end live-action cinematic family adventure film: photorealistic real actors and real locations, Hollywood production quality, vibrant colours, expressive performances, soft dramatic lighting, glowing energy effects, smooth camera motion, vertical 9:16 framing. Exciting and heroic, never scary. Not a cartoon, not animation.';
   const heroBlock =
-    `The ${g} is the same child as in @Image1: same face and hair, face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old superhero with a confident smile and expressive eyes. Sleek glowing blue armor with gold trim, a shining golden shield emblem on the chest, glowing golden energy gauntlets, no cape.`;
+    `The ${g} is the same child as in @Image1 — face a 100% match to the photo: same facial features, eyes, nose, mouth, face shape, skin tone and hairstyle; never beautified, never age-shifted, never swapped for a different or generic child; face uncovered, identical costume in every shot. A brave, energetic ${hero.age}-year-old superhero with a confident smile and expressive eyes. Sleek glowing blue armor with gold trim, a shining golden shield emblem on the chest, glowing golden energy gauntlets, no cape.`;
   const clips: CineClip[] = [
     {
       id: 'invasion', title: 'The Invasion', durationSec: 15, usePhoto: false,
