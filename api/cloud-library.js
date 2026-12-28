@@ -60,6 +60,7 @@ async function blobPut(pathname, bytes, contentType) {
       'x-add-random-suffix': '0',
       'x-allow-overwrite': '1',
       'access': 'private',
+      'x-api-version': '10',
     },
     body: bytes,
   });
