@@ -177,6 +177,7 @@ async function submitStill(base, scene, photoDataUrl) {
   const { res, data } = await fetchJson(`${base}/api/generate-image-openrouter`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
+  if (res.status === 429 || (data && data.error === 'limit')) return { retry: true };
   if (!res.ok || !data) return { error: (data && data.error) || `image-${res.status}` };
   if (typeof data.image === 'string' && data.image.startsWith('data:image/')) return { imageDataUrl: data.image };
   if (typeof data.job_id === 'string') return { imageJobId: data.job_id };
@@ -238,6 +239,7 @@ async function makeNarration(base, owner, job, idx, scene) {
       body: JSON.stringify({ text: scene.narrationText, voice: job.voice || 'narrator' }),
       signal: controller.signal,
     });
+    if (res.status === 429) return { retry: true };
     if (!res.ok) return { error: `narrate-${res.status}` };
     const bytes = Buffer.from(await res.arrayBuffer());
     if (!bytes.length) return { error: 'narrate-empty' };
@@ -274,12 +276,20 @@ async function stepJob(base, owner, job, budgetMs = STEP_BUDGET_MS) {
     if (idx === -1) break;
     const scene = job.scenes[idx];
     let progressed = false;
+    // A provider/route limit is a pause, not a failure: count it and
+    // let the next step try again. Only after many consecutive limit
+    // hits does the scene fail, with the limit as its stated reason.
+    const onRetry = () => {
+      scene.retryCount = (scene.retryCount || 0) + 1;
+      if (scene.retryCount > 10) failScene(job, scene, idx, 'limit');
+    };
 
     if (!scene.stillUrl && !scene.imageJobId) {
       const photo = scene.usePhoto ? await getDataUrl(owner, job, 'photo.jpg') : null;
       const r = await submitStill(base, scene, photo);
+      if (r.retry) { onRetry(); break; }
       if (r.error) { failScene(job, scene, idx, r.error); break; }
-      if (r.imageDataUrl) { scene.stillUrl = await storeStill(owner, job, idx, r.imageDataUrl); scene.state = 'still-done'; }
+      if (r.imageDataUrl) { scene.stillUrl = await storeStill(owner, job, idx, r.imageDataUrl); scene.state = 'still-done'; delete scene.retryCount; }
       else scene.imageJobId = r.imageJobId;
       progressed = true;
     } else if (!scene.stillUrl && scene.imageJobId) {
@@ -296,6 +306,7 @@ async function stepJob(base, owner, job, budgetMs = STEP_BUDGET_MS) {
       const photo = scene.usePhoto ? await getDataUrl(owner, job, 'photo.jpg') : null;
       if (!stillDataUrl) { failScene(job, scene, idx, 'still-missing'); break; }
       const r = await submitClip(base, scene, stillDataUrl, photo);
+      if (r.retry) { onRetry(); break; }
       if (r.error) { failScene(job, scene, idx, r.error); break; }
       if (r.clipJobId) { scene.clipJobId = r.clipJobId; scene.state = 'clip-submitted'; progressed = true; }
       // r.retry: leave the scene as-is; the next step tries again.
@@ -305,6 +316,7 @@ async function stepJob(base, owner, job, budgetMs = STEP_BUDGET_MS) {
       if (r.videoUrl) { scene.clipUrl = r.videoUrl; progressed = true; }
     } else if (scene.clipUrl && scene.narrationText && !scene.narrationUrl) {
       const r = await makeNarration(base, owner, job, idx, scene);
+      if (r.retry) { onRetry(); break; }
       if (r.error) { failScene(job, scene, idx, r.error); break; }
       if (r.url) { scene.narrationUrl = r.url; progressed = true; }
     }
@@ -377,6 +389,41 @@ module.exports = async function handler(req, res) {
         advanced++;
       }
       return res.status(200).json({ ok: true, jobs: targets.length, advanced });
+    }
+
+    // retry: no identity — it can only resume a job that already
+    // exists. Resets an errored job's failed scenes from their saved
+    // assets (nothing already filmed is redone) and requeues it.
+    if (req.method === 'POST' && action === 'retry') {
+      const want = typeof body.jobId === 'string' ? body.jobId : '';
+      if (!want) return res.status(400).json({ error: 'bad-request' });
+      const blobs = await blobList('users/');
+      const jobFiles = blobs.filter((b) => b.pathname.includes('/jobs/') && b.pathname.endsWith('/job.json'));
+      for (const b of jobFiles) {
+        const parts = b.pathname.split('/');
+        if (parts.length !== 5) continue;
+        const owner = parts[1];
+        const jobId = parts[3];
+        if (jobId !== want && !jobId.endsWith(`-${want}`)) continue;
+        const job = await readJob(owner, jobId);
+        if (!job) continue;
+        if (job.status === 'error') {
+          for (const scene of job.scenes) {
+            if (scene.state !== 'error') continue;
+            delete scene.error;
+            delete scene.retryCount;
+            if (scene.clipUrl) scene.state = scene.narrationText && !scene.narrationUrl ? 'clip-submitted' : 'done';
+            else if (scene.clipJobId) scene.state = 'clip-submitted';
+            else if (scene.stillUrl) scene.state = 'still-done';
+            else scene.state = 'pending';
+          }
+          delete job.error;
+          job.status = 'queued';
+          await writeJob(owner, job);
+        }
+        return res.status(200).json({ ok: true, job: summarize(job) });
+      }
+      return res.status(404).json({ error: 'not-found' });
     }
 
     if (req.method === 'GET' && action !== 'status') return res.status(405).json({ error: 'method' });
