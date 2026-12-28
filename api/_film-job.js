@@ -40,6 +40,10 @@ const BLOB_API = 'https://blob.vercel-storage.com';
 const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || 'AIzaSyBsjgGNMjSpuwfd8FUt2gHSs8IdKs8N4ho';
 
 const token = () => process.env.BLOB_READ_WRITE_TOKEN || '';
+let PNGCodec = null;
+let JPEGCodec = null;
+try { PNGCodec = require('pngjs').PNG; } catch { /* shrink unavailable */ }
+try { JPEGCodec = require('jpeg-js'); } catch { /* shrink unavailable */ }
 const MAX_PHOTO_BYTES = 700000; // create accepts a photo data URL of ~600 KB
 const STEP_BUDGET_MS = 45000;
 const DRIVE_BUDGET_MS = 12000;
@@ -166,6 +170,72 @@ async function getDataUrl(owner, job, name) {
   const bytes = await blobGetBytes(`${jobBase(owner, job.id)}/${name}`);
   if (!bytes) return null;
   const ct = name.endsWith('.png') ? 'image/png' : 'image/jpeg';
+  return `data:${ct};base64,${bytes.toString('base64')}`;
+}
+
+/**
+ * The video endpoint refuses a first frame whose data URL exceeds
+ * ~3,000,000 chars, and the picture service returns ~3 MB PNGs
+ * (3.6M+ chars) — every background film used to die at Scene 1's
+ * clip submit with 'bad-request'. The in-tab flow shrinks the still
+ * in the browser before sending; this is the server-side equivalent:
+ * decode (PNG or JPEG), downscale to at most 1280px on the long
+ * side, re-encode as JPEG quality 85. Returns a data URL, or null
+ * when the codecs are unavailable or the bytes are unreadable.
+ */
+function shrinkStillToJpegDataUrl(bytes) {
+  if (!PNGCodec || !JPEGCodec || !bytes || !bytes.length) return null;
+  let width = 0;
+  let height = 0;
+  let data = null;
+  try {
+    if (bytes[0] === 0x89 && bytes[1] === 0x50) {
+      const png = PNGCodec.sync.read(bytes);
+      width = png.width; height = png.height; data = png.data;
+    } else if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+      const jpg = JPEGCodec.decode(bytes, { useTArray: true, formatAsRGBA: true });
+      if (!jpg || !jpg.data) return null;
+      width = jpg.width; height = jpg.height; data = Buffer.from(jpg.data);
+    } else {
+      return null;
+    }
+  } catch { return null; }
+  const maxDim = Math.max(width, height);
+  const scale = maxDim > 1280 ? 1280 / maxDim : 1;
+  const nw = Math.max(1, Math.round(width * scale));
+  const nh = Math.max(1, Math.round(height * scale));
+  const out = Buffer.alloc(nw * nh * 4);
+  for (let y = 0; y < nh; y++) {
+    const sy = Math.min(height - 1, (y + 0.5) / scale - 0.5);
+    const y0 = Math.max(0, Math.floor(sy));
+    const y1 = Math.min(height - 1, y0 + 1);
+    const fy = Math.min(1, Math.max(0, sy - y0));
+    for (let x = 0; x < nw; x++) {
+      const sx = Math.min(width - 1, (x + 0.5) / scale - 0.5);
+      const x0 = Math.max(0, Math.floor(sx));
+      const x1 = Math.min(width - 1, x0 + 1);
+      const fx = Math.min(1, Math.max(0, sx - x0));
+      const o = (y * nw + x) * 4;
+      for (let c = 0; c < 4; c++) {
+        const top = data[(y0 * width + x0) * 4 + c] * (1 - fx) + data[(y0 * width + x1) * 4 + c] * fx;
+        const bot = data[(y1 * width + x0) * 4 + c] * (1 - fx) + data[(y1 * width + x1) * 4 + c] * fx;
+        out[o + c] = Math.round(top * (1 - fy) + bot * fy);
+      }
+    }
+  }
+  try {
+    const enc = JPEGCodec.encode({ data: out, width: nw, height: nh }, 85);
+    if (!enc || !enc.data) return null;
+    return `data:image/jpeg;base64,${Buffer.from(enc.data).toString('base64')}`;
+  } catch { return null; }
+}
+
+async function getClipFrameDataUrl(owner, job, idx) {
+  const bytes = await blobGetBytes(`${jobBase(owner, job.id)}/scene-${idx}-still.jpg`);
+  if (!bytes) return null;
+  const shrunk = shrinkStillToJpegDataUrl(bytes);
+  if (shrunk) return shrunk;
+  const ct = bytes[0] === 0x89 && bytes[1] === 0x50 ? 'image/png' : 'image/jpeg';
   return `data:${ct};base64,${bytes.toString('base64')}`;
 }
 
@@ -302,7 +372,7 @@ async function stepJob(base, owner, job, budgetMs = STEP_BUDGET_MS) {
         progressed = true;
       }
     } else if (scene.state === 'still-done' && !scene.clipJobId) {
-      const stillDataUrl = await getDataUrl(owner, job, `scene-${idx}-still.jpg`);
+      const stillDataUrl = await getClipFrameDataUrl(owner, job, idx);
       const photo = scene.usePhoto ? await getDataUrl(owner, job, 'photo.jpg') : null;
       if (!stillDataUrl) { failScene(job, scene, idx, 'still-missing'); break; }
       const r = await submitClip(base, scene, stillDataUrl, photo);
