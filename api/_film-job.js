@@ -87,6 +87,7 @@ async function blobPut(pathname, bytes, contentType) {
       'x-content-type': contentType,
       'x-add-random-suffix': '0',
       'x-allow-overwrite': '1',
+      'x-access': 'private',
     },
     body: bytes,
   });
@@ -116,7 +117,7 @@ async function blobGetBytes(pathname) {
   const blobs = await blobList(pathname);
   const hit = blobs.find((b) => b.pathname === pathname);
   if (!hit) return null;
-  const res = await fetch(hit.url);
+  const res = await fetch(hit.url, { headers: { Authorization: `Bearer ${token()}` } });
   if (!res.ok) return null;
   return Buffer.from(await res.arrayBuffer());
 }
