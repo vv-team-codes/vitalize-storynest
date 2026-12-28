@@ -554,6 +554,25 @@ module.exports = async function handler(req, res) {
         await writeJob(owner, job);
         return res.status(200).json({ ok: true, jobId, job: summarize(job) });
       }
+      case 'asset': {
+        // Owner-only byte export of one stored job file (narration
+        // or still), base64 in JSON. The private store refuses
+        // direct browser fetches of these URLs (403), which broke
+        // the in-browser finisher's narration downloads; assets
+        // must come through the server instead.
+        const jobId = body.jobId || req.query?.id;
+        if (!validJobId(jobId)) return res.status(400).json({ error: 'bad-request' });
+        const file = String(body.file || req.query?.file || '');
+        if (!/^(narration-\d+\.mp3|scene-\d+-still\.jpg|photo\.jpg)$/.test(file)) {
+          return res.status(400).json({ error: 'bad-file' });
+        }
+        const job = await readJob(owner, jobId);
+        if (!job) return res.status(404).json({ error: 'not-found' });
+        const bytes = await blobGetBytes(`${jobBase(owner, job.id)}/${file}`);
+        if (!bytes) return res.status(404).json({ error: 'file-not-found' });
+        const contentType = file.endsWith('.mp3') ? 'audio/mpeg' : 'image/jpeg';
+        return res.status(200).json({ ok: true, contentType, dataBase64: bytes.toString('base64') });
+      }
       case 'status': {
         const jobId = body.jobId || req.query?.id;
         if (!validJobId(jobId)) return res.status(400).json({ error: 'bad-request' });
