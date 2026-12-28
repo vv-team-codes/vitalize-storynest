@@ -563,7 +563,7 @@ module.exports = async function handler(req, res) {
         const jobId = body.jobId || req.query?.id;
         if (!validJobId(jobId)) return res.status(400).json({ error: 'bad-request' });
         const file = String(body.file || req.query?.file || '');
-        if (!/^(narration-\d+\.mp3|scene-\d+-still\.jpg|photo\.jpg)$/.test(file)) {
+        if (!/^(narration-\d+\.mp3|scene-\d+-narration\.mp3|scene-\d+-still\.jpg|photo\.jpg)$/.test(file)) {
           return res.status(400).json({ error: 'bad-file' });
         }
         const job = await readJob(owner, jobId);
