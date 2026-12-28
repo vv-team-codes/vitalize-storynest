@@ -79,7 +79,7 @@ async function resolveOwner(req, body) {
 }
 
 async function blobPut(pathname, bytes, contentType) {
-  const res = await fetch(`${BLOB_API}/${pathname}`, {
+  const res = await fetch(`${BLOB_API}/?pathname=${encodeURIComponent(pathname)}`, {
     method: 'PUT',
     headers: {
       Authorization: `Bearer ${token()}`,
