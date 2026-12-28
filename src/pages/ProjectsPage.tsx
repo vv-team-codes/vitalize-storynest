@@ -256,7 +256,7 @@ export const ProjectsPage: React.FC = () => {
           </div>
           {bgActiveJobs.map((j) => (
             <div key={j.id} style={{ fontSize: '0.88rem' }}>
-              <strong>{j.title}</strong> — filming in the background ({j.doneScenes}/{j.scenes} scenes done). It will appear here when ready to finish.
+              <strong>{j.title}</strong> — filming in the background ({j.doneScenes}/{j.scenes} scenes done · {Math.round((j.doneScenes / j.scenes) * 100)}%). It will appear here when ready to finish.
             </div>
           ))}
           {bgReadyJobs.map((job) => (

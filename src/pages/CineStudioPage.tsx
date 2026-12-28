@@ -322,7 +322,7 @@ export default function CineStudioPage() {
           return;
         }
         const doneCount = job.scenes.filter((s) => s.state === 'done').length;
-        setBgStatus(`Filming in the background — ${doneCount}/${job.scenes.length} scenes done. You can close this tab; the film will be in My Creations.`);
+        setBgStatus(`Filming in the background — ${doneCount}/${job.scenes.length} scenes done · ${Math.round((doneCount / job.scenes.length) * 100)}%. You can close this tab; the film will be in My Creations.`);
       }
       window.setTimeout(() => { void poll(); }, 20000);
     };
